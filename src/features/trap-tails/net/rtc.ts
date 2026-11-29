@@ -69,6 +69,7 @@ export function connectRoom(session: Session, handlers: Handlers) {
   let pending = true;
   let error = '';
   let failedSince = performance.now();
+  let idlePolls = 0;
   let closed = false;
   let busy = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -237,6 +238,10 @@ export function connectRoom(session: Session, handlers: Handlers) {
       })) as RoomView;
       if (closed) return;
       members = state.members;
+      idlePolls =
+        host && members.filter(Boolean).length === 1
+          ? Math.min(3, idlePolls + 1)
+          : 0;
       locked = state.locked;
       pending = false;
       emit();
@@ -294,7 +299,14 @@ export function connectRoom(session: Session, handlers: Handlers) {
       busy = false;
       if (!closed) {
         clearTimeout(timer);
-        timer = setTimeout(() => void poll(), locked ? 1400 : 1700);
+        const delay = idlePolls
+          ? Math.min(6800, 850 * 2 ** idlePolls)
+          : locked
+            ? error
+              ? 3500
+              : 1400
+            : 1700;
+        timer = setTimeout(() => void poll(), delay);
       }
     }
   }
@@ -335,6 +347,7 @@ export function connectRoom(session: Session, handlers: Handlers) {
     retry() {
       if (closed) return;
       failedSince = performance.now();
+      idlePolls = 0;
       error = '';
       if (!host) drop(0);
       emit();
