@@ -413,9 +413,24 @@
 }
 .protected,
 .blast,
+.portalGhost,
+.trapRange,
 .target {
   position: absolute;
   pointer-events: none;
+}
+.portalGhost,
+.trapRange {
+  border: 2px dashed currentColor;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+.portalGhost {
+  display: grid;
+  align-items: center;
+}
+.trapRange {
+  border-radius: 50%;
+  opacity: 0.54;
 }
 .protected {
   display: grid;

@@ -21,14 +21,16 @@ import {
 } from '../match';
 import {
   advanceBolts,
+  CRUMBLE_DELAY,
   type Direction,
   fanForce,
   type Gadget,
   pistonReach,
+  PORTAL_COOLDOWN,
   swingWeight,
   windup,
 } from '../mechanisms';
-import { type Input, newRun, stepRun } from '../movement';
+import { type Input, newRun, stepRun, touchesCoin } from '../movement';
 
 const rules = {
   seats: 2,
@@ -191,23 +193,211 @@ test('mixed, first, solo, distinct trap victims, coin and comeback score as one 
   expect(solo.streaks).toEqual([0, 1]);
 });
 
-test.each(itemIds.filter((item) => item !== 'bomb' && item !== 'spikes'))(
-  '%s commits its physical footprint when rotated as supported',
-  (item) => {
-    for (const turn of ITEMS[item].turns) {
-      const placement = previewPlacement([], item, { x: 9.24, y: 12.16, turn });
-      expect(placement.error).toBeUndefined();
-      expect(placement.point).toEqual({ x: 9, y: 12, turn });
-      const part = { ...placement.point, id: 'one', item, owner: 0 };
-      const built = assembledCourse([part]);
-      const added =
-        built.surfaces.some((s) => s.id === 'one') ||
-        built.saws.length > partyBase.saws.length ||
-        built.gadgets?.some((g) => g.id === 'one');
-      expect(added).toBe(true);
-    }
-  },
-);
+test.each(
+  itemIds.filter((item) => !['bomb', 'spikes', 'ice', 'resin'].includes(item)),
+)('%s commits its physical footprint when rotated as supported', (item) => {
+  for (const turn of ITEMS[item].turns) {
+    const placement = previewPlacement([], item, { x: 9.24, y: 12.16, turn });
+    expect(placement.error).toBeUndefined();
+    expect(placement.point).toEqual({ x: 9, y: 12, turn });
+    const part = { ...placement.point, id: 'one', item, owner: 0 };
+    const built = assembledCourse([part]);
+    const added =
+      built.surfaces.some((s) => s.id === 'one') ||
+      built.saws.length > partyBase.saws.length ||
+      built.gadgets?.some((g) => g.id === 'one');
+    expect(added).toBe(true);
+  }
+});
+
+test('resin follows its lift and a surface accepts only one coating', () => {
+  const lift: Part = {
+    id: 'part-1',
+    item: 'lift',
+    x: 10,
+    y: 12,
+    turn: 0,
+    owner: 0,
+  };
+  const preview = previewPlacement([lift], 'resin', {
+    x: 10,
+    y: 12.5,
+    turn: 0,
+  });
+  expect(preview).toMatchObject({ mount: lift.id, error: undefined });
+  const resin: Part = {
+    ...preview.point,
+    mount: lift.id,
+    id: 'resin',
+    item: 'resin',
+    owner: 1,
+  };
+  const built = assembledCourse([lift, resin]);
+  expect(courseAt(built, 120).gadgets[0].y).toBeCloseTo(resin.y + 2.5);
+  expect(
+    previewPlacement([lift, resin], 'ice', { x: 10, y: 12.5, turn: 0 }).error,
+  ).toBe('blocked');
+  expect(previewPlacement([], 'ice', { x: 10, y: 12.5, turn: 0 }).error).toBe(
+    'mount',
+  );
+});
+
+test('ice preserves slide while a conveyor still adds displacement', () => {
+  const ice = { ...gadget('ice', 5.2, 2.16), mount: surface.id };
+  const still = { ...course, gadgets: [ice] };
+  const moving: Course = {
+    ...still,
+    surfaces: [{ ...surface, type: 'conveyor' }],
+  };
+  const slide = (stage: Course) => {
+    const frame = newRun(stage);
+    return stepRun(
+      stage,
+      { ...frame, player: { ...frame.player, vx: 4 } },
+      neutral,
+    ).player;
+  };
+  expect(slide(still).vx).toBeGreaterThan(slide(course).vx);
+  expect(slide(moving).x - slide(still).x).toBeCloseTo(2.2 / 60);
+});
+
+test('portal validates its partner against terrain and demolishes as one piece', () => {
+  const point = { x: 10, y: 12, turn: 0 as const };
+  const wall: Part = {
+    id: 'wall',
+    item: 'steel',
+    x: 13.5,
+    y: 12,
+    turn: 0,
+    owner: 0,
+  };
+  expect(previewPlacement([wall], 'portal', point).error).toBe('blocked');
+  const portal: Part = { ...point, id: 'pair', item: 'portal', owner: 0 };
+  expect(demolitionTargets([portal], { x: 13.5, y: 12 })).toEqual(['pair']);
+  expect(
+    previewPlacement([], 'portal', { x: 30.5, y: 12.5, turn: 0 }).error,
+  ).toBe('bounds');
+
+  const lift: Part = {
+    id: 'part-1',
+    item: 'lift',
+    x: 10,
+    y: 12,
+    turn: 0,
+    owner: 0,
+  };
+  const preview = previewPlacement([lift], 'portal', { x: 10, y: 13, turn: 0 });
+  expect(preview).toMatchObject({ mount: lift.id, error: undefined });
+  const mounted = assembledCourse([
+    lift,
+    { ...portal, ...preview.point, mount: lift.id },
+  ]);
+  expect(courseAt(mounted, 120).gadgets[0].link).toEqual({
+    x: 13.5,
+    y: preview.point.y + 2.5,
+  });
+});
+
+test('portal moves through the linked sensor without collecting intervening coins or retriggering while idle', () => {
+  const portal = { ...gadget('portal', 6, 2.41), link: { x: 9.5, y: 2.41 } };
+  const coin = gadget('coin', 8, 2.41);
+  const stage = {
+    ...course,
+    gadgets: [portal, coin],
+    start: { x: 5.38, y: 2 },
+  };
+  const before = newRun(stage);
+  const input = { ...neutral, direction: 1 as const };
+  let frame = stepRun(
+    stage,
+    { ...before, player: { ...before.player, vx: 6 } },
+    input,
+  );
+  expect(frame.player).toMatchObject({
+    x: 9.5,
+    portalCooldown: PORTAL_COOLDOWN,
+  });
+  expect(touchesCoin(before.player, frame.player, coin)).toBe(false);
+  for (let i = 0; i < PORTAL_COOLDOWN * 2; i++) {
+    frame = stepRun(stage, frame, neutral);
+  }
+  expect(frame.player.x).toBeGreaterThan(9);
+});
+
+test('crumble waits 33 ticks and drops before a fresh attempt restores it', () => {
+  const stage: Course = {
+    ...course,
+    surfaces: [{ ...surface, type: 'crumble' }],
+  };
+  let frame = newRun(stage);
+  for (let tick = 1; tick < CRUMBLE_DELAY; tick++)
+    frame = stepRun(stage, frame, neutral);
+  expect(frame.player.ground).toBe(surface.id);
+  frame = stepRun(stage, frame, neutral);
+  expect(frame.layout.surfaces[0].gone).toBe(true);
+  expect(frame.player.ground).toBeNull();
+  expect(newRun(stage).layout.surfaces[0].gone).toBeUndefined();
+});
+
+test('wheel ledges carry a rider horizontally and vertically', () => {
+  const wheel: Part = {
+    id: 'wheel',
+    item: 'wheel',
+    x: 12,
+    y: 9,
+    turn: 0,
+    owner: 0,
+  };
+  const stage = assembledCourse([wheel], course);
+  const platform = courseAt(stage, 0).surfaces.find(
+    (s) => s.id === 'wheel-wheel0',
+  )!;
+  const frame = newRun(stage, {
+    x: platform.x + platform.w / 2,
+    y: platform.y + platform.h,
+  });
+  let moved = frame;
+  for (let i = 0; i < 20; i++) moved = stepRun(stage, moved, neutral);
+  expect(moved.player.ground).toBe(platform.id);
+  expect(moved.player.x).toBeLessThan(frame.player.x);
+  expect(moved.player.y).toBeGreaterThan(frame.player.y);
+});
+
+test('bumper reverses approach and gravity pull is bounded with a lethal attributed core', () => {
+  const bumper = { ...course, gadgets: [gadget('bumper', 6, 2.41)] };
+  const frame = newRun(bumper, { x: 5.15, y: 2 });
+  const bounced = stepRun(
+    bumper,
+    { ...frame, player: { ...frame.player, vx: 10 } },
+    neutral,
+  );
+  expect(bounced.player.vx).toBeLessThan(0);
+  expect(bounced.player.vy).toBeGreaterThan(0);
+  const well = gadget('gravity', 5, 2.41);
+  expect(fanForce(Array(12).fill(well), { x: 4.6, y: 2.41 })).toEqual({
+    x: 28,
+    y: 0,
+  });
+  const field = { ...course, gadgets: [well] };
+  expect(stepRun(field, newRun(field), neutral).player).toMatchObject({
+    pose: 'dead',
+    killer: 1,
+  });
+});
+
+test('arm saw completes a full orbit and a paper glider stops at a shield', () => {
+  const arm = gadget('arm', 5, 4.66);
+  expect(swingWeight(arm, 0).x).toBeCloseTo(swingWeight(arm, 210).x);
+  expect(swingWeight(arm, 0).y).toBeCloseTo(swingWeight(arm, 210).y);
+  const arena = { ...course, gadgets: [arm] };
+  expect(stepRun(arena, newRun(arena), neutral).player.pose).toBe('dead');
+  const launcher = gadget('glider', 5, 4);
+  const [glider] = advanceBolts([launcher], [], 88, []);
+  expect(windup(launcher, 80)).toBe(true);
+  expect(glider.kind).toBe('glider');
+  const shield = { ...surface, x: 5.75, y: 3.5, w: 0.5 };
+  expect(advanceBolts([], [shield], 89, [glider])[0].stopped).toBe(true);
+});
 
 test('spawn and goal are protected, including all four spawn positions', () => {
   for (const point of [...startPositions(partyBase, 4), partyBase.goal]) {

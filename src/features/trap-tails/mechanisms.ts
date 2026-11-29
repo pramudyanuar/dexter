@@ -2,14 +2,15 @@ import type { Rect, Surface } from './content';
 
 export type Direction = 0 | 1 | 2 | 3;
 export type Point = { x: number; y: number };
-export type GadgetKind =
-  'spikes' | 'arrow' | 'coin' | 'fan' | 'piston' | 'swing';
+export type GadgetKind = keyof typeof GADGET_DIMENSIONS;
 export type Gadget = Point & {
   id: string;
   kind: GadgetKind;
   turn: Direction;
   owner?: number;
   mount?: string;
+  link?: Point;
+  disabled?: boolean;
 };
 export type Bolt = Point & {
   id: string;
@@ -18,6 +19,7 @@ export type Bolt = Point & {
   owner?: number;
   life: number;
   stopped?: boolean;
+  kind?: 'glider';
 };
 
 export const VECTOR = [
@@ -33,9 +35,24 @@ export const GADGET_DIMENSIONS = {
   fan: [1, 1],
   piston: [1.25, 0.85],
   swing: [0.75, 0.75],
+  arm: [0.75, 0.75],
+  gravity: [0.8, 0.8],
+  bumper: [1, 1],
+  glider: [1, 1],
+  portal: [0.8, 1.4],
+  resin: [2, 0.32],
+  ice: [2, 0.32],
+  wheel: [1.05, 1.05],
 } as const;
 export const SWING_LENGTH = 2.25;
 export const SWING_RADIUS = 0.34;
+export const WHEEL_RADIUS = 1.7;
+export const WHEEL_PERIOD = 420;
+export const CRUMBLE_DELAY = 33;
+export const PORTAL_DISTANCE = 3.5;
+export const PORTAL_COOLDOWN = 22;
+export const GRAVITY_RANGE = 2.5;
+export const GRAVITY_CORE = 0.23;
 export const FAN_RANGE = 4;
 export const FAN_ACCELERATION = 21;
 export const COIN_RADIUS = 0.25;
@@ -103,6 +120,8 @@ export function segmentTime(origin: Point, target: Point, rect: Rect) {
 }
 
 export function swingAngle(g: Gadget, tick: number) {
+  if (g.kind === 'arm')
+    return ((g.turn - 1) * Math.PI) / 2 + (tick * Math.PI) / 105;
   return ((g.turn - 1) * Math.PI) / 2 + Math.sin((tick * Math.PI) / 111) * 0.94;
 }
 export function swingWeight(g: Gadget, tick: number): Point {
@@ -114,9 +133,11 @@ export function swingWeight(g: Gadget, tick: number): Point {
 }
 
 const cycle = (tick: number, period: number) => tick % period;
+const shotCycle = (g: Gadget) => (g.kind === 'glider' ? 168 : 120);
+const shotTick = (g: Gadget) => (g.kind === 'glider' ? 88 : 60);
 export function windup(g: Gadget, tick: number) {
-  const phase = cycle(tick, g.kind === 'piston' ? 156 : 120);
-  return phase >= 42 && phase < 60;
+  const phase = cycle(tick, g.kind === 'piston' ? 156 : shotCycle(g));
+  return phase >= shotTick(g) - 18 && phase < shotTick(g);
 }
 
 export function pistonReach(tick: number) {
@@ -180,6 +201,17 @@ export function fanForce(gadgets: Gadget[], point: Point) {
   let x = 0;
   let y = 0;
   for (const gadget of gadgets) {
+    if (gadget.disabled) continue;
+    if (gadget.kind === 'gravity') {
+      const dx = gadget.x - point.x;
+      const dy = gadget.y - point.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance > GRAVITY_CORE && distance < GRAVITY_RANGE) {
+        const scale = (25 * (1 - distance / GRAVITY_RANGE)) / distance;
+        x += dx * scale;
+        y += dy * scale;
+      }
+    }
     if (gadget.kind !== 'fan') continue;
     const { x: dx, y: dy } = VECTOR[gadget.turn];
     const distance = (point.x - gadget.x) * dx + (point.y - gadget.y) * dy;
@@ -211,10 +243,11 @@ export function advanceBolts(
   const bolts: Bolt[] = [];
   for (const bolt of previous) {
     if (bolt.stopped || bolt.life <= 0) continue;
-    const target = at(bolt, 0.2, 0, bolt.turn);
+    const speed = bolt.kind === 'glider' ? 0.14 : 0.2;
+    const target = at(bolt, speed, 0, bolt.turn);
     let hit = Infinity;
     for (const s of surfaces) {
-      if (s.type === 'ledge') continue;
+      if (s.type === 'ledge' || s.gone) continue;
       hit = Math.min(
         hit,
         segmentTime(bolt, target, {
@@ -226,7 +259,7 @@ export function advanceBolts(
       );
     }
     const point = Number.isFinite(hit)
-      ? at(bolt, 0.2 * hit, 0, bolt.turn)
+      ? at(bolt, speed * hit, 0, bolt.turn)
       : target;
     bolts.push({
       ...bolt,
@@ -236,14 +269,20 @@ export function advanceBolts(
       stopped: Number.isFinite(hit),
     });
   }
-  if (tick % 120 === 60) {
+  if (tick % 120 === 60 || tick % 168 === 88) {
     for (const g of gadgets) {
       if (bolts.length >= 48) break;
-      if (g.kind !== 'arrow') continue;
+      if (
+        g.disabled ||
+        (g.kind !== 'arrow' && g.kind !== 'glider') ||
+        tick % shotCycle(g) !== shotTick(g)
+      )
+        continue;
       const muzzle = at(g, 0.64, 0, g.turn);
       if (
         surfaces.some(
-          (s) => s.type !== 'ledge' && distanceToRect(muzzle, s) < 0.06,
+          (s) =>
+            s.type !== 'ledge' && !s.gone && distanceToRect(muzzle, s) < 0.06,
         )
       )
         continue;
@@ -254,6 +293,7 @@ export function advanceBolts(
         turn: g.turn,
         owner: g.owner,
         life: 115,
+        ...(g.kind === 'glider' ? { kind: 'glider' as const } : {}),
       });
     }
   }

@@ -33,6 +33,12 @@ import type { makeRenderer } from './render';
 type Ready = 'loading' | 'ready' | 'unavailable' | 'contextLost';
 type Outcome = 'won' | 'dead' | null;
 const checkpoints = {
+  contraptions: {
+    startMarker: courses.contraptions.start,
+    portalMarker: { x: 10.8, y: 3.1 },
+    wheelMarker: { x: 19.1, y: 3.4 },
+    gravityMarker: { x: 22.9, y: 4.1 },
+  },
   workshop: {
     startMarker: courses.workshop.start,
     wallMarker: { x: 10.65, y: 3.3 },
@@ -48,7 +54,9 @@ const checkpoints = {
   },
 } satisfies Record<string, Record<string, Course['start']>>;
 type Checkpoint =
-  keyof typeof checkpoints.workshop | keyof typeof checkpoints.lab;
+  | keyof typeof checkpoints.workshop
+  | keyof typeof checkpoints.lab
+  | keyof typeof checkpoints.contraptions;
 type CheckpointMap = Partial<Record<Checkpoint, Course['start']>>;
 const startPoints: Partial<Record<CourseId, CheckpointMap>> = checkpoints;
 const aliases: Record<string, 'left' | 'right' | 'jump' | 'sprint'> = {

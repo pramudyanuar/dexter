@@ -18,6 +18,7 @@ import {
   type Layout,
   newRun,
   type Player,
+  startCrumbles,
   stepRun,
   touchesCoin,
 } from './movement';
@@ -348,7 +349,14 @@ function stepRace(
 ) {
   const old = state.race;
   const tick = old.tick + 1;
-  const layout = courseAt(state.course, tick, old.layout.bolts);
+  const crumbles = startCrumbles(
+    old.layout,
+    old.active
+      .filter((seat) => !forfeits?.has(seat))
+      .map((seat) => old.players[seat]),
+    old.tick,
+  );
+  const layout = courseAt(state.course, tick, old.layout.bolts, crumbles);
   const collected = { ...old.collected };
   const finished = [...old.finished];
   const players = old.players.map((player, i) => {

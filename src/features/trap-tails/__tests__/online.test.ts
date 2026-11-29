@@ -1,4 +1,5 @@
-import { courses } from '../content';
+import { courseAt, courses } from '../content';
+import { assembledCourse, type Part } from '../items';
 import { newMatch, tickParty } from '../match';
 import {
   boardHash,
@@ -116,4 +117,47 @@ test('an online dropout becomes a DNF without a trap owner', () => {
   expect(next.race.players[2]).toMatchObject({ pose: 'dead' });
   expect(next.race.players[2].killer).toBeUndefined();
   expect(next.race.players[1].pose).toBe('idle');
+});
+
+test('reliable resync preserves a collapsed board, portal cooldown and glider type', () => {
+  const match = newMatch(rule, 1);
+  const board: Part[] = [
+    { id: 'part-1', item: 'crumble', x: 13, y: 8, turn: 0, owner: 0 },
+  ];
+  const course = assembledCourse(board);
+  const layout = courseAt(course, 46, [], { 'part-1': 10 });
+  layout.bolts.push({
+    id: 'part-2:88',
+    from: { x: 2, y: 3 },
+    x: 2,
+    y: 4,
+    turn: 1,
+    life: 7,
+    kind: 'glider',
+  });
+  const state = packMatch({
+    ...match,
+    board,
+    course,
+    race: {
+      ...match.race,
+      tick: 46,
+      layout,
+      players: match.race.players.map((p, i) =>
+        i === 0 ? { ...p, portalCooldown: 12 } : p,
+      ),
+    },
+  });
+  const packet = readPacket(
+    JSON.stringify({ ...header, type: 'sync', state, paused: false }),
+    'host',
+  );
+  expect(packet?.type).toBe('sync');
+  if (packet?.type !== 'sync') return;
+  const rebuilt = buildMatch(packet.state, null, false);
+  expect(
+    rebuilt.race.layout.surfaces.find((s) => s.id === 'part-1')?.gone,
+  ).toBe(true);
+  expect(rebuilt.race.layout.bolts[0].kind).toBe('glider');
+  expect(rebuilt.race.players[0].portalCooldown).toBe(12);
 });

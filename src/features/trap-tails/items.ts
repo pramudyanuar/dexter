@@ -8,6 +8,7 @@ import {
   WIDTH,
 } from './content';
 import {
+  at,
   type Direction,
   distanceToRect,
   footprint,
@@ -15,7 +16,11 @@ import {
   type GadgetKind,
   overlaps,
   type Point,
+  PORTAL_DISTANCE,
+  SWING_LENGTH,
+  SWING_RADIUS,
   VECTOR,
+  WHEEL_RADIUS,
 } from './mechanisms';
 
 const cardinal = [0, 1, 2, 3] as const;
@@ -48,6 +53,15 @@ export const ITEMS = {
   fan: { art: 'fan', w: 1, h: 1, turns: cardinal, group: 'utility' },
   piston: { art: 'piston', w: 1.25, h: 0.85, turns: cardinal, group: 'hazard' },
   swing: { art: 'swing', w: 0.75, h: 0.75, turns: cardinal, group: 'hazard' },
+  arm: { art: 'wheel', w: 0.75, h: 0.75, turns: cardinal, group: 'hazard' },
+  gravity: { art: 'gravity', w: 0.8, h: 0.8, turns: still, group: 'hazard' },
+  glider: { art: 'glider', w: 1, h: 1, turns: cardinal, group: 'hazard' },
+  bumper: { art: 'bumper', w: 1, h: 1, turns: still, group: 'path' },
+  portal: { art: 'portal', w: 0.8, h: 1.4, turns: cardinal, group: 'path' },
+  resin: { art: 'resin', w: 2, h: 0.32, turns: still, group: 'utility' },
+  ice: { art: 'ice', w: 2, h: 0.32, turns: still, group: 'utility' },
+  wheel: { art: 'wheel', w: 1.05, h: 1.05, turns: still, group: 'path' },
+  crumble: { art: 'crumble', w: 2, h: 0.5, turns: still, group: 'path' },
 } as const satisfies Record<
   string,
   {
@@ -110,21 +124,34 @@ const terrain = {
   fan: 'housing',
   swing: 'housing',
   piston: 'housing',
+  arm: 'housing',
+  glider: 'housing',
+  crumble: 'crumble',
 } satisfies Partial<Record<ItemId, Surface['type']>>;
 
 export function itemRect(item: ItemId, point: Position) {
   const data = ITEMS[item];
-  return footprint(point, data.w, data.h, point.turn);
+  return footprint(point, data.w, data.h, item === 'portal' ? 0 : point.turn);
 }
 
-function sweepRect(item: ItemId, point: Position) {
+export function itemFootprints(item: ItemId, point: Position) {
   const base = itemRect(item, point);
-  if (item === 'lift') return { ...base, h: base.h + LIFT_TRAVEL };
-  return base;
+  if (item !== 'portal') return [base];
+  const link = at(point, PORTAL_DISTANCE, 0, point.turn);
+  return [base, footprint(link, base.w, base.h)];
+}
+
+function reservedBounds(item: ItemId, point: Position) {
+  if (item === 'wheel') {
+    return [footprint(point, 2 * WHEEL_RADIUS + 1.5, 2 * WHEEL_RADIUS + 0.28)];
+  }
+  return itemFootprints(item, point).map((rect) =>
+    item === 'lift' ? { ...rect, h: rect.h + LIFT_TRAVEL } : rect,
+  );
 }
 
 function moving(item: ItemId) {
-  return ['rail', 'lift', 'swing', 'piston'].includes(item);
+  return ['rail', 'lift', 'swing', 'piston', 'wheel', 'arm'].includes(item);
 }
 
 export function assembledCourse(parts: Part[], base = partyBase): Course {
@@ -158,8 +185,25 @@ export function assembledCourse(parts: Part[], base = partyBase): Course {
         period: 225,
       });
     }
+    if (part.item === 'wheel') {
+      for (let spoke = 0; spoke < 4; spoke++) {
+        surfaces.push({
+          ...footprint(part, 1.5, 0.28),
+          id: `${part.id}-wheel${spoke}`,
+          type: 'ledge',
+          orbit: (spoke * Math.PI) / 2,
+          owner: part.owner,
+        });
+      }
+    }
     if (Object.hasOwn(GADGET_DIMENSIONS, part.item)) {
-      gadgets.push({ ...part, kind: part.item as GadgetKind });
+      gadgets.push({
+        ...part,
+        kind: part.item as GadgetKind,
+        ...(part.item === 'portal'
+          ? { link: at(part, PORTAL_DISTANCE, 0, part.turn) }
+          : {}),
+      });
     }
   }
   return { ...base, surfaces, saws, gadgets };
@@ -180,8 +224,10 @@ export function protectedZones(base = partyBase) {
 export function demolitionTargets(parts: Part[], center: Point) {
   const targets = new Set(
     parts
-      .filter(
-        (part) => distanceToRect(center, itemRect(part.item, part)) <= BLAST,
+      .filter((part) =>
+        itemFootprints(part.item, part).some(
+          (rect) => distanceToRect(center, rect) <= BLAST,
+        ),
       )
       .map((part) => part.id),
   );
@@ -230,12 +276,25 @@ export function previewPlacement(
       return result('bounds');
     return result(targets.length ? undefined : 'empty');
   }
-  if (item === 'spikes' || item === 'arrow') {
-    const normal = VECTOR[(point.turn + 1) % 4];
+  const modifier = item === 'resin' || item === 'ice';
+  if (
+    item === 'spikes' ||
+    item === 'arrow' ||
+    item === 'glider' ||
+    item === 'portal' ||
+    modifier
+  ) {
+    const normal =
+      VECTOR[item === 'portal' || modifier ? 1 : (point.turn + 1) % 4];
     let best = 0.27;
     let offset = 0;
     for (const s of board.surfaces) {
-      if (s.type === 'housing') continue;
+      if (
+        s.type === 'housing' ||
+        s.orbit !== undefined ||
+        (s.type === 'crumble' && !modifier && item !== 'portal')
+      )
+        continue;
       const gap = normal.y
         ? normal.y > 0
           ? s.y + s.h - rect.y
@@ -246,7 +305,7 @@ export function previewPlacement(
       const support = normal.y
         ? Math.min(rect.x + rect.w, s.x + s.w) - Math.max(rect.x, s.x)
         : Math.min(rect.y + rect.h, s.y + s.h) - Math.max(rect.y, s.y);
-      if (support >= 0.24 && Math.abs(gap) < best) {
+      if (support >= (modifier ? 1 : 0.24) && Math.abs(gap) < best) {
         mount = s.id;
         best = Math.abs(gap);
         offset = gap;
@@ -257,19 +316,32 @@ export function previewPlacement(
         ? { ...point, y: point.y + offset }
         : { ...point, x: point.x + offset };
       rect = itemRect(item, point);
-    } else if (item === 'spikes') return result('mount');
+    } else if (item === 'spikes' || modifier) return result('mount');
   }
-  const swept = sweepRect(item, point);
   const attachedLift = board.surfaces.find((s) => s.id === mount)?.travel ?? 0;
-  const occupied = { ...swept, h: swept.h + attachedLift };
+  const occupied = reservedBounds(item, point).map((rect) => ({
+    ...rect,
+    h: rect.h + attachedLift,
+  }));
   if (
-    occupied.x < 0 ||
-    occupied.y < 0 ||
-    occupied.x + occupied.w > WIDTH ||
-    occupied.y + occupied.h > HEIGHT
+    occupied.some(
+      (rect) =>
+        rect.x < 0 ||
+        rect.y < 0 ||
+        rect.x + rect.w > WIDTH ||
+        rect.y + rect.h > HEIGHT,
+    )
   )
     return result('bounds');
-  if (protectedZones(base).some((zone) => overlaps(occupied, zone)))
+  const reach = item === 'arm' ? SWING_LENGTH + SWING_RADIUS : 0;
+  const danger = reach
+    ? [...occupied, footprint(point, 2 * reach, 2 * reach)]
+    : occupied;
+  if (
+    protectedZones(base).some((zone) =>
+      danger.some((rect) => overlaps(rect, zone)),
+    )
+  )
     return result('protected');
   if (
     parts.length >= BOARD_LIMIT ||
@@ -281,24 +353,35 @@ export function previewPlacement(
   )
     return result('cap');
   if (
-    base.surfaces.some(
-      (surface) =>
-        surface.id !== mount &&
-        overlaps(occupied, {
-          ...surface,
-          h: surface.h + (surface.travel ?? 0),
-        }),
+    base.surfaces.some((surface) =>
+      occupied.some(
+        (rect, index) =>
+          (index > 0 || surface.id !== mount) &&
+          overlaps(rect, { ...surface, h: surface.h + (surface.travel ?? 0) }),
+      ),
     ) ||
     base.gadgets?.some((gadget) => {
       const [w, h] = GADGET_DIMENSIONS[gadget.kind];
-      return overlaps(occupied, footprint(gadget, w, h, gadget.turn));
+      return occupied.some((rect) =>
+        overlaps(rect, footprint(gadget, w, h, gadget.turn)),
+      );
     }) ||
     parts.some((part) => {
-      if (part.id === mount) return false;
-      const bounds = sweepRect(part.item, part);
+      if (
+        modifier &&
+        part.mount === mount &&
+        (part.item === 'ice' || part.item === 'resin')
+      )
+        return true;
       const travel =
         board.surfaces.find((s) => s.id === part.mount)?.travel ?? 0;
-      return overlaps(occupied, { ...bounds, h: bounds.h + travel });
+      return reservedBounds(part.item, part).some((bounds) =>
+        occupied.some(
+          (rect, index) =>
+            (index > 0 || part.id !== mount) &&
+            overlaps(rect, { ...bounds, h: bounds.h + travel }),
+        ),
+      );
     })
   )
     return result('blocked');

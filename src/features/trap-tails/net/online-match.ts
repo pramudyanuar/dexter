@@ -586,6 +586,8 @@ export function openOnlineMatch(
         }
         const old = before.race.players[i];
         const running = p.pose !== 'dead' && p.pose !== 'finish';
+        const teleported = (p.portalCooldown ?? 0) > (old.portalCooldown ?? 0);
+        if (teleported) return alpha < 1 ? old : p;
         return {
           ...p,
           x: old.x + (p.x - old.x) * alpha + (running ? p.vx * extrapolate : 0),
@@ -597,7 +599,7 @@ export function openOnlineMatch(
         tick,
         players,
         layout: {
-          ...courseAt(match.course, tick),
+          ...courseAt(match.course, tick, [], after.race.layout.crumbles),
           bolts: after.race.layout.bolts,
         },
       };

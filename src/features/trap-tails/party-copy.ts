@@ -38,6 +38,27 @@ export const itemCopy: Record<ItemId, [string, string]> = {
   ],
   piston: ['Piston tinju', 'Lampunya menyala sebelum bantalan melesat.'],
   swing: ['Bandul', 'Bantalan berat berayun di ujung lengan.'],
+  arm: ['Lengan gergaji', 'Gergaji berputar penuh mengitari poros.'],
+  gravity: ['Pusaran gravitasi', 'Menarik pelari menuju inti yang mematikan.'],
+  glider: [
+    'Pelontar glider',
+    'Melepas pesawat kertas setelah aba-aba. Pijakan padat menahannya.',
+  ],
+  bumper: ['Bumper karet', 'Memantulkan pelari yang bergerak ke arahnya.'],
+  portal: [
+    'Portal kembar',
+    'Melangkah ke salah satu portal memindahkanmu ke pasangannya. Putar untuk memilih posisi pasangan.',
+  ],
+  resin: ['Resin lengket', 'Pasang di atas pijakan untuk memperlambat lari.'],
+  ice: [
+    'Lapisan es',
+    'Pasang di atas pijakan untuk mengurangi traksi. Sabuk berjalan tetap mendorong.',
+  ],
+  wheel: ['Roda pijakan', 'Empat pijakan datar bergerak mengitari poros.'],
+  crumble: [
+    'Kayu rapuh',
+    'Bergetar lalu jatuh sesaat setelah diinjak. Pulih pada ronde berikutnya.',
+  ],
 };
 
 export const phaseCopy: Record<Phase, string> = {

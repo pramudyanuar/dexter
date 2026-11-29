@@ -2,6 +2,7 @@
 
 import { ArrowLeft, Camera, Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import {
+  Fragment,
   type PointerEvent,
   useCallback,
   useEffect,
@@ -22,8 +23,8 @@ import { type ArenaId, arenaIds, HEIGHT, WIDTH } from './content';
 import { copy } from './copy';
 import {
   BLAST,
+  itemFootprints,
   type ItemId,
-  itemRect,
   ITEMS,
   LIFT_TRAVEL,
   type Part,
@@ -43,7 +44,13 @@ import {
   scoreTotal,
   tickParty,
 } from './match';
-import { type Direction, type Point } from './mechanisms';
+import {
+  type Direction,
+  GRAVITY_RANGE,
+  type Point,
+  SWING_LENGTH,
+  WHEEL_RADIUS,
+} from './mechanisms';
 import { type Frame, newRun, STEP } from './movement';
 import type { OnlineMatch, OnlineView } from './net/online-match';
 import {
@@ -1006,48 +1013,80 @@ export default function Party({
                 if (!value || !pick || pick === 'pending') return null;
                 const art = ITEMS[pick.item];
                 const color = value.error ? '#b64f51' : '#117f82';
+                const [, partner] = itemFootprints(pick.item, value.point);
+                const radius =
+                  pick.item === 'wheel'
+                    ? WHEEL_RADIUS
+                    : pick.item === 'arm'
+                      ? SWING_LENGTH
+                      : pick.item === 'gravity'
+                        ? GRAVITY_RANGE
+                        : 0;
                 return (
-                  <div
-                    key={i}
-                    className={style.preview}
-                    style={{ ...percent(value.point), color }}
-                  >
+                  <Fragment key={i}>
+                    {partner && (
+                      <span
+                        className={style.portalGhost}
+                        style={{ ...area(partner), color }}
+                      >
+                        <Sprite name={art.art} />
+                      </span>
+                    )}
+                    {radius > 0 && (
+                      <span
+                        className={style.trapRange}
+                        style={{
+                          ...area({
+                            x: value.point.x - radius,
+                            y: value.point.y - radius,
+                            w: 2 * radius,
+                            h: 2 * radius,
+                          }),
+                          color,
+                        }}
+                      />
+                    )}
                     <div
-                      className={style.ghost}
-                      style={{
-                        width: `${(art.w / WIDTH) * 100}cqw`,
-                        height: `${(art.h / HEIGHT) * 100}cqh`,
-                        transform: `rotate(${-90 * value.point.turn}deg)`,
-                      }}
+                      className={style.preview}
+                      style={{ ...percent(value.point), color }}
                     >
-                      <Sprite name={art.art} />
-                      {pick.item === 'rail' && (
-                        <span
-                          className={style.sweep}
-                          style={{
-                            width: `${((2 * RAIL_TRAVEL) / WIDTH) * 100}cqw`,
-                          }}
-                        />
-                      )}
-                      {pick.item === 'lift' && (
-                        <span
-                          className={style.liftPath}
-                          style={{
-                            height: `${(LIFT_TRAVEL / HEIGHT) * 100}cqh`,
-                          }}
-                        />
-                      )}
+                      <div
+                        className={style.ghost}
+                        style={{
+                          width: `${(art.w / WIDTH) * 100}cqw`,
+                          height: `${(art.h / HEIGHT) * 100}cqh`,
+                          transform: `rotate(${pick.item === 'portal' ? 0 : -90 * value.point.turn}deg)`,
+                        }}
+                      >
+                        <Sprite name={art.art} />
+                        {pick.item === 'rail' && (
+                          <span
+                            className={style.sweep}
+                            style={{
+                              width: `${((2 * RAIL_TRAVEL) / WIDTH) * 100}cqw`,
+                            }}
+                          />
+                        )}
+                        {pick.item === 'lift' && (
+                          <span
+                            className={style.liftPath}
+                            style={{
+                              height: `${(LIFT_TRAVEL / HEIGHT) * 100}cqh`,
+                            }}
+                          />
+                        )}
+                      </div>
+                      <div
+                        className={style.cursor}
+                        style={{ background: seatsArt[i].color }}
+                      >
+                        <Sprite name={seatsArt[i].face} />
+                        <b>
+                          {i + 1} {value.error ? '×' : '✓'}
+                        </b>
+                      </div>
                     </div>
-                    <div
-                      className={style.cursor}
-                      style={{ background: seatsArt[i].color }}
-                    >
-                      <Sprite name={seatsArt[i].face} />
-                      <b>
-                        {i + 1} {value.error ? '×' : '✓'}
-                      </b>
-                    </div>
-                  </div>
+                  </Fragment>
                 );
               })}
               {selectedPart === 'bomb' && activePreview && (
@@ -1063,13 +1102,15 @@ export default function Party({
                   />
                   {m.board
                     .filter((p: Part) => activePreview.targets.includes(p.id))
-                    .map((p) => (
-                      <span
-                        key={p.id}
-                        className={style.target}
-                        style={area(itemRect(p.item, p))}
-                      />
-                    ))}
+                    .flatMap((p) =>
+                      itemFootprints(p.item, p).map((rect, index) => (
+                        <span
+                          key={`${p.id}-${index}`}
+                          className={style.target}
+                          style={area(rect)}
+                        />
+                      )),
+                    )}
                 </>
               )}
             </div>

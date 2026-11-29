@@ -1,6 +1,7 @@
 import original from './atlas.json';
 import extras from './party-atlas.json';
 import roster from './roster-atlas.json';
+import traps from './trap-atlas.json';
 
 export const seatsArt = [
   { name: 'Miso', color: '#59b9a5', prefix: '', face: 'head', mark: '1' },
@@ -31,6 +32,7 @@ export const artSheets = [
   { ...original, file: '/games/trap-tails/cutouts.webp' },
   { ...extras, file: '/games/trap-tails/party-cutouts.webp' },
   { ...roster, file: '/games/trap-tails/roster-cutouts.webp' },
+  { ...traps, file: '/games/trap-tails/trap-cutouts.webp' },
 ] as const;
 
 export function spriteFrame(name: string) {

@@ -4,6 +4,7 @@ import { idSchema, seatSchema } from './admission';
 import { arenaIds, type Course, courseAt, HEIGHT, WIDTH } from '../content';
 import { assembledCourse, itemIds, partyCourses } from '../items';
 import type { Match, Race } from '../match';
+import { PORTAL_COOLDOWN } from '../mechanisms';
 import type { Input } from '../movement';
 
 const integer = (max: number) => z.number().int().min(0).max(max);
@@ -55,6 +56,7 @@ const player = point.extend({
   age: integer(3700),
   pose,
   killer: seatSchema.optional(),
+  portalCooldown: integer(PORTAL_COOLDOWN).optional(),
 });
 const bolt = point.extend({
   id: shortId,
@@ -63,6 +65,7 @@ const bolt = point.extend({
   owner: seatSchema.optional(),
   life: integer(115),
   stopped: z.boolean().optional(),
+  kind: z.literal('glider').optional(),
 });
 const race = z.object({
   tick: integer(3700),
@@ -71,6 +74,7 @@ const race = z.object({
   finished: z.array(integer(3700).nullable()).min(2).max(4),
   collected: z.record(z.string().regex(/^part-\d+$/), seatSchema),
   bolts: z.array(bolt).max(48),
+  crumbles: z.record(z.string().regex(/^part-\d+$/), integer(3700)).optional(),
 });
 const rules = z.object({
   seats: z.union([z.literal(2), z.literal(3), z.literal(4)]),
@@ -209,14 +213,20 @@ export function readPacket(
 }
 
 export function packRace({ layout, ...r }: Race): WireRace {
-  return { ...r, bolts: layout.bolts };
+  return {
+    ...r,
+    bolts: layout.bolts,
+    ...(Object.keys(layout.crumbles).length
+      ? { crumbles: layout.crumbles }
+      : {}),
+  };
 }
 export function packMatch({ course: _, race, ...state }: Match): WireMatch {
   return { ...state, race: packRace(race) };
 }
 export function buildRace(wire: WireRace, course: Course): Race {
-  const { bolts, ...r } = wire;
-  const layout = courseAt(course, r.tick);
+  const { bolts, crumbles, ...r } = wire;
+  const layout = courseAt(course, r.tick, [], crumbles);
   return { ...r, layout: { ...layout, bolts } };
 }
 export function buildMatch(

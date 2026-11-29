@@ -1,6 +1,7 @@
 import {
   type Course,
   courseAt,
+  type CrumbleStarts,
   type Rect,
   SAW_RADIUS,
   type Surface,
@@ -12,8 +13,11 @@ import {
   fanForce,
   footprint,
   type Gadget,
+  GADGET_DIMENSIONS,
+  GRAVITY_CORE,
   pistonReach,
   type Point,
+  PORTAL_COOLDOWN,
   segmentTime,
   spikeTeeth,
   SWING_RADIUS,
@@ -60,6 +64,7 @@ export type Player = {
   age: number;
   pose: Pose;
   killer?: number;
+  portalCooldown?: number;
 };
 export type Layout = ReturnType<typeof courseAt>;
 export type Frame = { tick: number; player: Player; layout: Layout };
@@ -100,6 +105,7 @@ function moveX(p: Player, amount: number, surfaces: Surface[]) {
   let contact: Surface | undefined;
   for (const s of surfaces) {
     if (
+      s.gone ||
       s.type === 'ledge' ||
       p.y >= s.y + s.h - EPSILON ||
       p.y + BODY_HEIGHT <= s.y + EPSILON
@@ -131,7 +137,7 @@ function moveY(
   let ground: Surface | undefined;
   let ceiling: Surface | undefined;
   for (const s of surfaces) {
-    if (s === ignore) continue;
+    if (s === ignore || s.gone) continue;
     if (
       p.x + HALF_WIDTH <= s.x + EPSILON ||
       p.x - HALF_WIDTH >= s.x + s.w - EPSILON
@@ -165,6 +171,7 @@ function touchingWall(
     side !== 0 &&
     surfaces.some(
       (s) =>
+        !s.gone &&
         s.type !== 'ledge' &&
         p.y < s.y + s.h - EPSILON &&
         p.y + BODY_HEIGHT > s.y + EPSILON &&
@@ -229,7 +236,13 @@ function hits(before: Point, p: Point, rect: Rect) {
 }
 
 export function touchesCoin(before: Player, player: Player, coin: Gadget) {
-  return diskHit(player, before, coin, coin, COIN_RADIUS);
+  return diskHit(
+    player,
+    player.portalCooldown === PORTAL_COOLDOWN ? player : before,
+    coin,
+    coin,
+    COIN_RADIUS,
+  );
 }
 
 function hazardHit(before: Frame, p: Player, layout: Layout, tick: number) {
@@ -242,6 +255,9 @@ function hazardHit(before: Frame, p: Player, layout: Layout, tick: number) {
   for (let i = 0; i < layout.gadgets.length; i++) {
     const g = layout.gadgets[i];
     const old = before.layout.gadgets[i];
+    if (g.disabled) continue;
+    if (g.kind === 'gravity' && diskHit(p, before.player, g, old, GRAVITY_CORE))
+      return g;
     if (g.kind === 'spikes') {
       const shifted = { x: a.x + g.x - old.x, y: a.y + g.y - old.y };
       if (
@@ -250,7 +266,7 @@ function hazardHit(before: Frame, p: Player, layout: Layout, tick: number) {
         )
       )
         return g;
-    } else if (g.kind === 'swing') {
+    } else if (g.kind === 'swing' || g.kind === 'arm') {
       if (
         diskHit(
           p,
@@ -278,15 +294,53 @@ function hazardHit(before: Frame, p: Player, layout: Layout, tick: number) {
     }
   }
   return layout.bolts.find((bolt) =>
-    diskHit(p, before.player, bolt, bolt.from, 0.085),
+    diskHit(
+      p,
+      before.player,
+      bolt,
+      bolt.from,
+      bolt.kind === 'glider' ? 0.145 : 0.085,
+    ),
   );
+}
+
+export function startCrumbles(
+  layout: Layout,
+  players: Player[],
+  tick: number,
+): CrumbleStarts {
+  let starts = layout.crumbles;
+  for (const player of players) {
+    const id = player.ground;
+    if (
+      !id ||
+      player.pose === 'dead' ||
+      player.pose === 'finish' ||
+      starts[id] !== undefined
+    )
+      continue;
+    if (
+      layout.surfaces.some(
+        (surface) => surface.id === id && surface.type === 'crumble',
+      )
+    ) {
+      if (starts === layout.crumbles) starts = { ...starts };
+      starts[id] = tick;
+    }
+  }
+  return starts;
 }
 
 export function stepRun(
   course: Course,
   frame: Frame,
   input: Input,
-  layout = courseAt(course, frame.tick + 1, frame.layout.bolts),
+  layout = courseAt(
+    course,
+    frame.tick + 1,
+    frame.layout.bolts,
+    startCrumbles(frame.layout, [frame.player], frame.tick),
+  ),
 ): Frame {
   const tick = frame.tick + 1;
   const before = frame.player;
@@ -294,16 +348,20 @@ export function stepRun(
   if (p.pose === 'dead' || p.pose === 'finish')
     return { tick, layout, player: p };
 
+  if (p.portalCooldown) p.portalCooldown--;
   const surfaces = layout.surfaces;
   for (let i = 0; i < surfaces.length; i++) {
     const carrier = surfaces[i];
+    if (!carrier.travel && carrier.orbit === undefined) continue;
+    const old = frame.layout.surfaces[i];
+    if (carrier.orbit !== undefined && p.ground === carrier.id) {
+      moveX(p, carrier.x - old.x, surfaces);
+    }
     if (
-      !carrier.travel ||
       p.x + HALF_WIDTH <= carrier.x ||
       p.x - HALF_WIDTH >= carrier.x + carrier.w
     )
       continue;
-    const old = frame.layout.surfaces[i];
     const top = carrier.y + carrier.h;
     const footWasAbove = p.y >= old.y + old.h - EPSILON;
     const headWasBelow = p.y + BODY_HEIGHT <= old.y + EPSILON;
@@ -311,7 +369,11 @@ export function stepRun(
     if (p.ground === carrier.id || (footWasAbove && p.y < top)) {
       target = top;
       p.ground = carrier.id;
-    } else if (headWasBelow && p.y + BODY_HEIGHT > carrier.y) {
+    } else if (
+      carrier.type !== 'ledge' &&
+      headWasBelow &&
+      p.y + BODY_HEIGHT > carrier.y
+    ) {
       target = carrier.y - BODY_HEIGHT;
     } else {
       continue;
@@ -325,7 +387,17 @@ export function stepRun(
     p.killer = carrier.owner;
     return { tick, layout, player: p };
   }
-  const standingOn = surfaces.find((s) => s.id === p.ground);
+  const standingOn = surfaces.find((s) => !s.gone && s.id === p.ground);
+  if (!standingOn) p.ground = null;
+  const coating =
+    p.ground &&
+    layout.gadgets.find(
+      (g) =>
+        !g.disabled &&
+        g.mount === p.ground &&
+        Math.abs(g.x - p.x) < GADGET_DIMENSIONS[g.kind][0] / 2 &&
+        (g.kind === 'ice' || g.kind === 'resin'),
+    );
 
   p.buffer = input.jumpPressed ? 7 : Math.max(0, p.buffer - 1);
   p.lock = Math.max(0, p.lock - 1);
@@ -339,11 +411,18 @@ export function stepRun(
       ? direction
       : 0;
   if (!p.lock) {
-    const target = direction * (input.sprint ? 8 : 5.2);
+    const target =
+      direction *
+      (input.sprint ? 8 : 5.2) *
+      (coating && coating.kind === 'resin' ? 0.46 : 1);
     const acceleration = p.ground
-      ? direction
-        ? 42
-        : 55
+      ? coating && coating.kind === 'ice'
+        ? direction
+          ? 17
+          : 5
+        : direction
+          ? 42
+          : 55
       : force.x && !direction
         ? 5
         : 27;
@@ -403,11 +482,60 @@ export function stepRun(
     p.cuttable = false;
   }
 
-  const hazard = hazardHit(frame, p, layout, tick);
+  for (let i = 0; i < layout.gadgets.length; i++) {
+    const bumper = layout.gadgets[i];
+    if (
+      bumper.kind !== 'bumper' ||
+      bumper.disabled ||
+      !diskHit(p, before, bumper, frame.layout.gadgets[i], 0.45)
+    )
+      continue;
+    const awayX = p.x - bumper.x;
+    const awayY = p.y + BODY_HEIGHT / 2 - bumper.y;
+    if (p.vx * awayX + p.vy * awayY >= 0) continue;
+    const distance = Math.max(EPSILON, Math.hypot(awayX, awayY));
+    p.vx = (awayX / distance) * 11;
+    p.vy = Math.max(3.5, (awayY / distance) * 12);
+    p.ground = null;
+    p.coyote = 0;
+    p.cuttable = false;
+    p.lock = 6;
+    break;
+  }
+
+  let hazard = hazardHit(frame, p, layout, tick);
+  let finished = hits(before, p, course.goal);
+  if (!hazard && !finished && !p.portalCooldown) {
+    for (let i = 0; i < layout.gadgets.length; i++) {
+      const entrance = layout.gadgets[i];
+      if (entrance.kind !== 'portal' || entrance.disabled || !entrance.link)
+        continue;
+      const old = frame.layout.gadgets[i];
+      const oldLink = old.link ?? entrance.link;
+      const exit =
+        !diskHit(before, before, old, old, 0.28) &&
+        diskHit(p, before, entrance, old, 0.28)
+          ? entrance.link
+          : !diskHit(before, before, oldLink, oldLink, 0.28) &&
+              diskHit(p, before, entrance.link, oldLink, 0.28)
+            ? entrance
+            : null;
+      if (!exit) continue;
+      p.x = exit.x;
+      p.y = exit.y - BODY_HEIGHT / 2;
+      p.ground = null;
+      p.coyote = 0;
+      p.wall = 0;
+      p.portalCooldown = PORTAL_COOLDOWN;
+      hazard = hazardHit({ tick, layout, player: p }, p, layout, tick);
+      finished = hits(p, p, course.goal);
+      break;
+    }
+  }
   if (p.y < -1 || p.x < -0.5 || p.x > WIDTH + 0.5 || hazard) {
     p.pose = 'dead';
     p.killer = hazard?.owner;
-  } else if (hits(before, p, course.goal)) {
+  } else if (finished) {
     p.pose = 'finish';
   } else if (p.lock) {
     p.pose = 'kick';

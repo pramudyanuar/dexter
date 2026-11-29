@@ -1,15 +1,28 @@
 import {
   advanceBolts,
   type Bolt,
+  CRUMBLE_DELAY,
   type Direction,
   type Gadget,
+  WHEEL_PERIOD,
+  WHEEL_RADIUS,
 } from './mechanisms';
 
 export type Rect = { x: number; y: number; w: number; h: number };
 export type Surface = Rect & {
   id: string;
-  type: 'wood' | 'iron' | 'conveyor' | 'spring' | 'lift' | 'ledge' | 'housing';
+  type:
+    | 'wood'
+    | 'iron'
+    | 'conveyor'
+    | 'spring'
+    | 'lift'
+    | 'ledge'
+    | 'housing'
+    | 'crumble';
   travel?: number;
+  orbit?: number;
+  gone?: boolean;
   belt?: -1 | 1;
   turn?: Direction;
   owner?: number;
@@ -37,6 +50,7 @@ export const WIDTH = 32;
 export const HEIGHT = 18;
 export const SAW_RADIUS = 0.47;
 export const WORKSHOP_PARTY_SIGN = { x: 5.65, y: 5.14 };
+export type CrumbleStarts = Record<string, number>;
 
 const surface = (
   id: string,
@@ -84,6 +98,56 @@ const orchardSaws = [
 ];
 
 export const courses = {
+  contraptions: {
+    ...foundry,
+    goal: { x: 29.1, y: 4.9, w: 1.15, h: 1.7 },
+    surfaces: [
+      surface('start', 0.65, 2.4, 5.8, 0.6),
+      surface('resin-bed', 6.45, 2.6, 2.5, 0.5),
+      surface('ice-belt', 8.95, 2.6, 3.65, 0.5, 'conveyor'),
+      surface('landing', 14.6, 2.6, 1.9, 0.5),
+      surface('cracking-plank', 16.6, 2.9, 2, 0.5, 'crumble'),
+      surface('bumper-floor', 18.85, 2.9, 3.25, 0.5),
+      ...Array.from({ length: 4 }, (_, i): Surface => ({
+        ...surface(`lab-wheel${i}`, 19.95, 5.2, 1.5, 0.28, 'ledge'),
+        orbit: (i * Math.PI) / 2,
+      })),
+      surface('well-platform', 22.6, 3.6, 2.4, 0.5),
+      surface('paper-shield', 23.7, 4.1, 0.48, 0.58, 'iron'),
+      surface('tower', 25.5, 4.35, 5.35, 0.55),
+    ],
+    gadgets: [
+      {
+        id: 'lab-resin',
+        kind: 'resin',
+        x: 7.65,
+        y: 3.26,
+        turn: 0,
+        mount: 'resin-bed',
+      },
+      {
+        id: 'lab-ice',
+        kind: 'ice',
+        x: 10.1,
+        y: 3.26,
+        turn: 0,
+        mount: 'ice-belt',
+      },
+      {
+        id: 'lab-portal',
+        kind: 'portal',
+        x: 12,
+        y: 3.82,
+        turn: 0,
+        link: { x: 15.5, y: 3.82 },
+      },
+      { id: 'lab-wheel', kind: 'wheel', x: 20.7, y: 5.34, turn: 0 },
+      { id: 'lab-bumper', kind: 'bumper', x: 20.3, y: 3.83, turn: 0 },
+      { id: 'lab-well', kind: 'gravity', x: 23.3, y: 6.2, turn: 0 },
+      { id: 'lab-glider', kind: 'glider', x: 25.9, y: 5.4, turn: 2 },
+      { id: 'lab-arm', kind: 'arm', x: 27.4, y: 8.15, turn: 0 },
+    ],
+  },
   lab: {
     ...foundry,
     goal: { x: 28, y: 6, w: 1.15, h: 1.7 },
@@ -198,21 +262,46 @@ export function courseAt(
   course: Course,
   tick: number,
   previousBolts: Bolt[] = [],
+  crumbles: CrumbleStarts = {},
 ) {
-  const surfaces = course.surfaces.map((s) =>
-    s.travel
+  const surfaces = course.surfaces.map((s) => {
+    const started = crumbles[s.id];
+    if (
+      s.type === 'crumble' &&
+      started !== undefined &&
+      tick >= started + CRUMBLE_DELAY
+    )
+      return { ...s, gone: true };
+    if (s.orbit !== undefined) {
+      const angle = s.orbit + (tick * Math.PI * 2) / WHEEL_PERIOD;
+      return {
+        ...s,
+        x: s.x + WHEEL_RADIUS * Math.cos(angle),
+        y: s.y + WHEEL_RADIUS * Math.sin(angle),
+      };
+    }
+    return s.travel
       ? {
           ...s,
           y: s.y + (s.travel * (1 - Math.cos((tick * Math.PI) / 120))) / 2,
         }
-      : s,
-  );
+      : s;
+  });
   const gadgets = (course.gadgets ?? []).map((gadget) => {
     if (!gadget.mount) return gadget;
     const i = surfaces.findIndex((s) => s.id === gadget.mount);
-    return i === -1
-      ? gadget
-      : { ...gadget, y: gadget.y + surfaces[i].y - course.surfaces[i].y };
+    if (i === -1) return gadget;
+    const dx = surfaces[i].x - course.surfaces[i].x;
+    const dy = surfaces[i].y - course.surfaces[i].y;
+    return {
+      ...gadget,
+      x: gadget.x + dx,
+      y: gadget.y + dy,
+      ...(gadget.link
+        ? { link: { x: gadget.link.x + dx, y: gadget.link.y + dy } }
+        : {}),
+      ...(surfaces[i].gone ? { disabled: true } : {}),
+    };
   });
   return {
     surfaces,
@@ -227,5 +316,6 @@ export function courseAt(
     }),
     gadgets,
     bolts: advanceBolts(gadgets, surfaces, tick, previousBolts),
+    crumbles,
   };
 }

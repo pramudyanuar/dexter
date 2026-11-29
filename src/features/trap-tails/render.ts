@@ -27,12 +27,16 @@ import {
 import { copy } from './copy';
 import {
   at,
+  CRUMBLE_DELAY,
   FAN_RANGE,
   GADGET_DIMENSIONS,
+  GRAVITY_RANGE,
   pistonReach,
   SWING_LENGTH,
   SWING_RADIUS,
   swingAngle,
+  WHEEL_PERIOD,
+  WHEEL_RADIUS,
   windup,
 } from './mechanisms';
 import { type Frame, type Player, STEP } from './movement';
@@ -397,7 +401,9 @@ export async function makeRenderer(
             ? 'belt'
             : s.type === 'spring'
               ? 'spring'
-              : 'wood',
+              : s.type === 'crumble'
+                ? 'crumble'
+                : 'wood',
         ),
         rotated ? s.h : s.w,
         rotated ? s.w : s.h,
@@ -463,12 +469,68 @@ export async function makeRenderer(
     });
     gears = (course.gadgets ?? []).map((g) => {
       const [w, h] = GADGET_DIMENSIONS[g.kind];
-      const base = plane(stage, art(g.kind), w, h, g.x, g.y, -0.86);
+      const base = plane(
+        stage,
+        art(g.kind === 'arm' ? 'wheel' : g.kind),
+        w,
+        h,
+        g.x,
+        g.y,
+        -0.86,
+      );
       if (g.kind === 'piston' || g.kind === 'swing') {
         return [
           base,
           plane(stage, art(g.kind + '-rod'), 1, 0.25, g.x, g.y, -0.94),
           plane(stage, art(g.kind + '-head'), 0.6, 0.58, g.x, g.y, -0.82),
+        ];
+      }
+      if (g.kind === 'arm') {
+        return [
+          base,
+          plane(stage, art('swing-rod'), 1, 0.18, g.x, g.y, -0.94),
+          plane(stage, art('saw'), 0.68, 0.68, g.x, g.y, -0.82),
+        ];
+      }
+      if (g.kind === 'portal' && g.link) {
+        return [
+          base,
+          plane(
+            stage,
+            art('portal'),
+            w,
+            h,
+            g.link.x,
+            g.link.y,
+            -0.86,
+            '#bfbefa',
+          ),
+        ];
+      }
+      if (g.kind === 'wheel') {
+        return [
+          base,
+          ...Array.from({ length: 4 }, () =>
+            plane(stage, art('swing-rod'), WHEEL_RADIUS, 0.18, g.x, g.y, -1.7),
+          ),
+        ];
+      }
+      if (g.kind === 'gravity') {
+        return [
+          base,
+          ...Array.from({ length: 6 }, () =>
+            plane(
+              stage,
+              art('cloud'),
+              0.55,
+              0.12,
+              g.x,
+              g.y,
+              -1.9,
+              '#9fd2ca',
+              0.52,
+            ),
+          ),
         ];
       }
       if (g.kind === 'fan')
@@ -513,15 +575,19 @@ export async function makeRenderer(
     }
     const p = next.player;
     const time = MathUtils.lerp(before.tick, next.tick, alpha) * STEP;
-    const x = MathUtils.lerp(before.player.x, p.x, alpha);
-    const y = MathUtils.lerp(before.player.y, p.y, alpha);
     const views = (
       options.runners ?? [{ before: before.player, player: p, seat: 0 }]
-    ).map((r) => ({
-      ...r,
-      x: MathUtils.lerp(r.before.x, r.player.x, alpha),
-      y: MathUtils.lerp(r.before.y, r.player.y, alpha),
-    }));
+    ).map((r) => {
+      const jumped =
+        (r.player.portalCooldown ?? 0) > (r.before.portalCooldown ?? 0);
+      const blend = jumped ? 1 : alpha;
+      return {
+        ...r,
+        x: MathUtils.lerp(r.before.x, r.player.x, blend),
+        y: MathUtils.lerp(r.before.y, r.player.y, blend),
+      };
+    });
+    const { x, y } = views[0] ?? p;
     const live = views.filter(
       (r) =>
         (r.player.pose !== 'dead' &&
@@ -560,9 +626,23 @@ export async function makeRenderer(
     if (pennant) pennant.rotation.z = reduced ? 0 : Math.sin(time * 4) * 0.09;
     next.layout.surfaces.forEach((s, i) => {
       const platform = platforms[i];
-      if (s.travel && platform)
-        platform.position.y =
-          MathUtils.lerp(before.layout.surfaces[i].y, s.y, alpha) + s.h / 2;
+      if (platform && (s.travel || s.orbit !== undefined)) {
+        const old = before.layout.surfaces[i];
+        platform.position.x = MathUtils.lerp(old.x, s.x, alpha) + s.w / 2;
+        platform.position.y = MathUtils.lerp(old.y, s.y, alpha) + s.h / 2;
+      }
+      if (platform && s.type === 'crumble') {
+        const start = next.layout.crumbles[s.id];
+        const age = start === undefined ? -1 : next.tick - start;
+        const fall = Math.max(0, age - CRUMBLE_DELAY);
+        platform.visible = !s.gone || (!reduced && fall < 23);
+        platform.position.x =
+          s.x +
+          s.w / 2 +
+          (!reduced && age >= 0 && !s.gone ? Math.sin(age * 2.2) * 0.075 : 0);
+        platform.position.y = s.y + s.h / 2 - fall * fall * 0.008;
+        platform.rotation.z = fall * 0.025;
+      }
       belts[i].forEach((marker, j) => {
         marker.position.x =
           s.x +
@@ -595,13 +675,55 @@ export async function makeRenderer(
       base.position.x = point.x;
       base.position.y = point.y;
       const angle = (g.turn * Math.PI) / 2;
-      base.rotation.z = angle;
+      base.visible = !g.disabled;
+      extra.forEach((mesh) => {
+        mesh.visible = !g.disabled;
+      });
+      if (g.disabled) return;
+      base.rotation.z = g.kind === 'portal' ? 0 : angle;
+      if (g.kind === 'portal' && g.link) {
+        const [other] = extra;
+        const oldLink = old.link ?? g.link;
+        other.position.x = MathUtils.lerp(oldLink.x, g.link.x, alpha);
+        other.position.y = MathUtils.lerp(oldLink.y, g.link.y, alpha);
+        const pulse = reduced ? 1 : 0.98 + Math.sin(time * 3) * 0.04;
+        base.scale.y = other.scale.y = GADGET_DIMENSIONS.portal[1] * pulse;
+      }
+      if (g.kind === 'wheel') {
+        extra.forEach((arm, spoke) => {
+          const theta =
+            (spoke * Math.PI) / 2 + (tick * Math.PI * 2) / WHEEL_PERIOD;
+          arm.position.set(
+            point.x + (Math.cos(theta) * WHEEL_RADIUS) / 2,
+            point.y + (Math.sin(theta) * WHEEL_RADIUS) / 2,
+            -1.7,
+          );
+          arm.rotation.z = theta;
+        });
+        base.rotation.z = (tick * Math.PI * 2) / WHEEL_PERIOD;
+      }
+      if (g.kind === 'gravity') {
+        base.rotation.z = reduced ? 0 : -time * 1.3;
+        extra.forEach((particle, index) => {
+          const offset = index / extra.length;
+          const theta = (offset + (reduced ? 0 : time * 0.58)) * Math.PI * 2;
+          const radius =
+            GRAVITY_RANGE *
+            (reduced ? 0.88 : 0.45 + ((offset + time * 0.54) % 1) * 0.55);
+          particle.position.set(
+            point.x + Math.cos(theta) * radius,
+            point.y + Math.sin(theta) * radius,
+            -1.9,
+          );
+          particle.rotation.z = theta + Math.PI / 2;
+        });
+      }
       if (g.kind === 'coin') {
         base.visible = options.collected?.[g.id] === undefined;
         base.scale.x =
           0.5 * (reduced ? 1 : 0.25 + Math.abs(Math.sin(time * 6)) * 0.75);
       }
-      if (g.kind === 'arrow' || g.kind === 'piston') {
+      if (g.kind === 'arrow' || g.kind === 'piston' || g.kind === 'glider') {
         const material = base.material as MeshBasicMaterial;
         material.color.set(windup(g, next.tick) ? '#ffd39a' : '#ffffff');
       }
@@ -621,7 +743,7 @@ export async function makeRenderer(
         head.scale.set(0.38, 0.64, 1);
         head.rotation.z = angle;
       }
-      if (g.kind === 'swing') {
+      if (g.kind === 'swing' || g.kind === 'arm') {
         const [rod, head] = extra;
         const theta = swingAngle(g, tick);
         const dx = Math.cos(theta) * SWING_LENGTH;
@@ -652,6 +774,14 @@ export async function makeRenderer(
         arrows[i] ?? plane(scene, art('bolt'), 0.43, 0.16, 0, 0, -0.55);
       arrows[i] = mesh;
       mesh.visible = !bolt.stopped;
+      mesh.material.map = art(
+        bolt.kind === 'glider' ? 'glider-flight' : 'bolt',
+      );
+      mesh.scale.set(
+        bolt.kind === 'glider' ? 0.62 : 0.43,
+        bolt.kind === 'glider' ? 0.23 : 0.16,
+        1,
+      );
       mesh.rotation.z = (bolt.turn * Math.PI) / 2;
       mesh.position.set(
         MathUtils.lerp(bolt.from.x, bolt.x, alpha),

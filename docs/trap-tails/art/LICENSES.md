@@ -35,3 +35,5 @@ Cloud Cannery and Rain Barrel Yard use original ImageGen background plates expor
 - `public/games/trap-tails/roster-cutouts.webp` adds 12 transparent regions for Nori and Koko, 122,282 bytes. Editable eight-layer OpenRaster sources are available for [Nori](nori-rig.ora) and [Koko](koko-rig.ora). Both rigs use the shared animation and collision system. Texture coordinates are in `src/features/trap-tails/roster-atlas.json`.
 
 Each asset was generated from an original text description with no reference image supplied. Puppet components were keyed, trimmed, and packed for the runtime atlas.
+
+The M4 trap atlas `public/games/trap-tails/trap-cutouts.webp` adds nine transparent regions for the cracked board, coatings, wheel, gravity well, portal, bumper, glider launcher and its projectile. The source is original ImageGen artwork from a written prompt with no reference image. The arm saw reuses the original hub, mechanical rod and saw cutouts. The runtime bounds and animation frames are in `src/features/trap-tails/trap-atlas.json` and `render.ts`.
