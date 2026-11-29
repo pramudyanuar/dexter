@@ -1,0 +1,274 @@
+import { z } from 'zod';
+
+import { idSchema, seatSchema } from './admission';
+import { type Course, courseAt, HEIGHT, WIDTH } from '../content';
+import { assembledCourse, itemIds } from '../items';
+import type { Match, Race } from '../match';
+import type { Input } from '../movement';
+
+const integer = (max: number) => z.number().int().min(0).max(max);
+const sequence = integer(10_000_000);
+const angle = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]);
+const axis = z.union([z.literal(-1), z.literal(0), z.literal(1)]);
+const x = z.number().min(-32).max(64);
+const y = z.number().min(-32).max(64);
+const point = z.object({ x, y });
+const cursor = point.extend({ turn: angle });
+const item = z.enum(itemIds);
+const shortId = z.string().min(1).max(48);
+const token = z.object({ id: shortId, item });
+const part = cursor.extend({
+  id: shortId,
+  item,
+  mount: shortId.optional(),
+  owner: seatSchema,
+});
+const award = z.object({
+  category: z.enum(['goal', 'first', 'solo', 'trap', 'coin', 'comeback']),
+  points: integer(1920),
+  round: integer(15),
+});
+const pose = z.enum([
+  'idle',
+  'run',
+  'sprint',
+  'rise',
+  'apex',
+  'fall',
+  'wall',
+  'kick',
+  'land',
+  'dead',
+  'finish',
+]);
+const player = point.extend({
+  vx: z.number().min(-24).max(24),
+  vy: z.number().min(-24).max(24),
+  facing: z.union([z.literal(-1), z.literal(1)]),
+  ground: shortId.nullable(),
+  wall: axis,
+  coyote: integer(10),
+  buffer: integer(12),
+  lock: integer(10),
+  land: integer(10),
+  cuttable: z.boolean(),
+  age: integer(3700),
+  pose,
+  killer: seatSchema.optional(),
+});
+const bolt = point.extend({
+  id: shortId,
+  from: point,
+  turn: angle,
+  owner: seatSchema.optional(),
+  life: integer(115),
+  stopped: z.boolean().optional(),
+});
+const race = z.object({
+  tick: integer(3700),
+  players: z.array(player).min(2).max(4),
+  active: z.array(seatSchema).min(2).max(4),
+  finished: z.array(integer(3700).nullable()).min(2).max(4),
+  collected: z.record(z.string().regex(/^part-\d+$/), seatSchema),
+  bolts: z.array(bolt).max(48),
+});
+const rules = z.object({
+  seats: z.union([z.literal(2), z.literal(3), z.literal(4)]),
+  rounds: integer(15).min(5),
+  target: integer(1200).min(300),
+  doubleDraft: z.boolean(),
+});
+const ledger = z.array(z.array(award).max(120)).min(2).max(4);
+const match = z
+  .object({
+    rules,
+    seed: integer(0xffffffff),
+    round: integer(15).min(1),
+    box: integer(2).min(1),
+    phase: z.enum([
+      'intro',
+      'draft',
+      'build',
+      'countdown',
+      'race',
+      'result',
+      'score',
+      'victory',
+    ]),
+    serial: integer(250),
+    left: integer(3600),
+    board: z.array(part).max(64),
+    nextPart: integer(256).min(1),
+    offers: z.array(token).max(6),
+    picks: z.array(z.union([z.literal('pending'), token, z.null()])).max(4),
+    done: z.array(z.boolean()).max(4),
+    race,
+    scores: ledger,
+    streaks: z.array(integer(15)).min(2).max(4),
+    awards: ledger,
+    allFailed: integer(15),
+    outcome: z.enum(['all', 'none', 'mixed']),
+    winners: z.array(seatSchema).max(4),
+    tieAttempt: integer(2),
+  })
+  .superRefine((m, ctx) => {
+    const n = m.rules.seats;
+    const bad =
+      [m.race.players, m.race.finished, m.scores, m.streaks, m.awards].some(
+        (a) => a.length !== n,
+      ) ||
+      [...m.race.active, ...m.winners].some((seat) => seat >= n) ||
+      (['draft', 'build'].includes(m.phase) && m.picks.length !== n) ||
+      (m.phase === 'build' && m.done.length !== n);
+    if (bad) ctx.addIssue({ code: 'custom', message: 'Inconsistent roster' });
+  });
+
+const envelope = {
+  v: z.literal(1),
+  matchId: idSchema,
+  epoch: integer(1000),
+  roundId: integer(15),
+  phaseSeq: integer(250),
+  seq: sequence,
+};
+export const lobbyId = '00000000000000000000000000000000';
+const guestAction = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('claim'), token: shortId.nullable() }),
+  z.object({ type: z.literal('place'), position: cursor.nullable() }),
+]);
+const guest = z.discriminatedUnion('type', [
+  z.object({ ...envelope, type: z.literal('hello') }),
+  z.object({ ...envelope, type: z.literal('action'), action: guestAction }),
+  z.object({
+    ...envelope,
+    type: z.literal('input'),
+    target: integer(3800),
+    mask: integer(15),
+    jump: sequence,
+  }),
+  z.object({ ...envelope, type: z.literal('preview'), cursor }),
+  z.object({ ...envelope, type: z.literal('ping'), stamp: z.number().min(0) }),
+]);
+const host = z.discriminatedUnion('type', [
+  z.object({
+    ...envelope,
+    type: z.literal('room'),
+    members: z.array(z.string().max(40).nullable()).length(4),
+    connected: z.array(seatSchema).max(4),
+  }),
+  z.object({
+    ...envelope,
+    type: z.literal('sync'),
+    state: match,
+    paused: z.boolean(),
+  }),
+  z.object({
+    ...envelope,
+    type: z.literal('snapshot'),
+    race,
+    ack: z.array(sequence).min(2).max(4),
+    left: integer(3600),
+    revision: integer(256),
+    boardHash: integer(0xffffffff),
+  }),
+  z.object({
+    ...envelope,
+    type: z.literal('cursor'),
+    seat: seatSchema,
+    cursor,
+  }),
+  z.object({ ...envelope, type: z.literal('pong'), stamp: z.number().min(0) }),
+  z.object({ ...envelope, type: z.literal('closed') }),
+]);
+export type GuestPacket = z.infer<typeof guest>;
+export type HostPacket = z.infer<typeof host>;
+export type WireRace = z.infer<typeof race>;
+export type WireMatch = z.infer<typeof match>;
+export type Cursor = z.infer<typeof cursor>;
+
+export function readPacket(raw: unknown, from: 'guest'): GuestPacket | null;
+export function readPacket(raw: unknown, from: 'host'): HostPacket | null;
+export function readPacket(
+  raw: unknown,
+  from: 'guest' | 'host',
+): GuestPacket | HostPacket | null {
+  if (
+    typeof raw !== 'string' ||
+    raw.length > (from === 'guest' ? 2048 : 65_536)
+  )
+    return null;
+  try {
+    const validated = (from === 'guest' ? guest : host).safeParse(
+      JSON.parse(raw),
+    );
+    return validated.success ? validated.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export function packRace({ layout, ...r }: Race): WireRace {
+  return { ...r, bolts: layout.bolts };
+}
+export function packMatch({ course: _, race, ...state }: Match): WireMatch {
+  return { ...state, race: packRace(race) };
+}
+export function buildRace(wire: WireRace, course: Course): Race {
+  const { bolts, ...r } = wire;
+  const layout = courseAt(course, r.tick);
+  return { ...r, layout: { ...layout, bolts } };
+}
+export function buildMatch(
+  wire: WireMatch,
+  old: Match | null,
+  reuse: boolean,
+): Match {
+  const course =
+    reuse &&
+    old?.nextPart === wire.nextPart &&
+    boardHash(old.board) === boardHash(wire.board)
+      ? old.course
+      : assembledCourse(wire.board);
+  return { ...wire, course, race: buildRace(wire.race, course) };
+}
+
+export function boardHash(board: Match['board']) {
+  let hash = 0x811c9dc5;
+  const bytes = JSON.stringify(
+    board.map(({ id, item, x, y, turn, owner, mount }) => [
+      id,
+      item,
+      x,
+      y,
+      turn,
+      owner,
+      mount ?? null,
+    ]),
+  );
+  for (let i = 0; i < bytes.length; i++)
+    hash = Math.imul(hash ^ bytes.charCodeAt(i), 0x01000193);
+  return hash >>> 0;
+}
+
+export function inputMask(input: Input) {
+  return (
+    (input.direction === -1 ? 1 : input.direction === 1 ? 2 : 0) +
+    (input.sprint ? 4 : 0) +
+    (input.jumpHeld ? 8 : 0)
+  );
+}
+export function fromMask(mask: number, jumpPressed = false): Input {
+  return {
+    direction: (Number(Boolean(mask & 2)) -
+      Number(Boolean(mask & 1))) as Input['direction'],
+    sprint: Boolean(mask & 4),
+    jumpHeld: Boolean(mask & 8),
+    jumpPressed,
+  };
+}
+
+export function inArena(cursor: Cursor) {
+  return (
+    cursor.x >= 0 && cursor.x <= WIDTH && cursor.y >= 0 && cursor.y <= HEIGHT
+  );
+}

@@ -53,7 +53,13 @@ const aliases: Record<string, 'left' | 'right' | 'jump' | 'sprint'> = {
   ShiftRight: 'sprint',
 };
 
-export default function Practice({ onParty }: { onParty: () => void }) {
+export default function Practice({
+  onParty,
+  onOnline,
+}: {
+  onParty: () => void;
+  onOnline: () => void;
+}) {
   const router = useRouter();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fieldRef = useRef<HTMLElement>(null);
@@ -305,6 +311,9 @@ export default function Practice({ onParty }: { onParty: () => void }) {
             <h1>{copy.title}</h1>
           </div>
           <div className={styles.tools}>
+            <button type='button' className='px-2' onClick={onOnline}>
+              Party online
+            </button>
             <button type='button' onClick={onParty}>
               {partyCopy.name}
             </button>

@@ -42,6 +42,7 @@ import {
 } from './match';
 import { type Direction, type Point } from './mechanisms';
 import { type Frame, newRun, STEP } from './movement';
+import type { OnlineMatch, OnlineView } from './net/online-match';
 import {
   categoryColor,
   categoryCopy,
@@ -102,7 +103,15 @@ const controls = [
     place: 'Num Enter',
   },
 ];
-const names = seatsArt.map((s, i) => `${s.name} ${i + 1}`);
+const localNames = seatsArt.map((s, i) => `${s.name} ${i + 1}`);
+const onlineKeys: Record<string, string> = {
+  ArrowLeft: 'KeyA',
+  ArrowRight: 'KeyD',
+  ArrowUp: 'KeyW',
+  ArrowDown: 'KeyS',
+  Space: 'KeyW',
+  ShiftRight: 'ShiftLeft',
+};
 const second = (value: number) => Math.ceil(value / 60);
 const initialCursors = () =>
   seatsArt.map((_, i) => ({ x: 8 + i * 2.5, y: 7 + i, turn: 0 as Direction }));
@@ -136,11 +145,21 @@ function DraftSprite({ item }: { item: ItemId }) {
   return <Sprite name={ITEMS[item].art} />;
 }
 
-export default function Party({ onBack }: { onBack: () => void }) {
-  const [rules, setRules] = useState(defaultRules);
+export default function Party({
+  onBack,
+  online,
+  onlineView,
+}: {
+  onBack: () => void;
+  online?: OnlineMatch;
+  onlineView?: OnlineView;
+}) {
+  const [rules, setRules] = useState(
+    () => online?.current()?.rules ?? defaultRules,
+  );
   const [match, setMatch] = useState<Match | null>(null);
   const [cursors, setCursors] = useState(initialCursors);
-  const [seat, setSeat] = useState(0);
+  const [seat, setSeat] = useState(online?.session.seat ?? 0);
   const [focus, setFocus] = useState([0, 0, 0, 0]);
   const [paused, setPaused] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -158,10 +177,13 @@ export default function Party({ onBack }: { onBack: () => void }) {
     fixed: boolean;
   }>({ match: null, paused: false, leaving: false, fixed: false });
   const pointer = useRef({ cursors: initialCursors(), focus: [0, 0, 0, 0] });
+  const names = localNames.map((name, i) => onlineView?.members[i] ?? name);
+  const isPaused = online ? Boolean(onlineView?.paused) : paused;
 
   function updateCursors(next: typeof cursors) {
     pointer.current.cursors = next;
     setCursors(next);
+    if (online) online.cursor(next[online.session.seat]);
   }
 
   function updateChoice(next: number[]) {
@@ -169,18 +191,28 @@ export default function Party({ onBack }: { onBack: () => void }) {
     setFocus(next);
   }
 
-  const write = useCallback((next: Match, notify: boolean) => {
-    if (live.current.match?.serial !== next.serial) {
-      setSeat((next.round + next.box - 2) % next.rules.seats);
-      pointer.current = { cursors: initialCursors(), focus: [0, 0, 0, 0] };
-      setCursors(pointer.current.cursors);
-      setFocus(pointer.current.focus);
-    }
-    live.current.match = next;
-    if (notify) setMatch(next);
-  }, []);
+  const write = useCallback(
+    (next: Match, notify: boolean) => {
+      if (live.current.match?.serial !== next.serial) {
+        setSeat(
+          online?.session.seat ??
+            (next.round + next.box - 2) % next.rules.seats,
+        );
+        pointer.current = { cursors: initialCursors(), focus: [0, 0, 0, 0] };
+        setCursors(pointer.current.cursors);
+        setFocus(pointer.current.focus);
+      }
+      live.current.match = next;
+      if (notify) setMatch(next);
+    },
+    [online],
+  );
 
   function begin() {
+    if (online) {
+      void online.start(rules);
+      return;
+    }
     live.current.paused = false;
     setPaused(false);
     field.current?.focus();
@@ -190,6 +222,10 @@ export default function Party({ onBack }: { onBack: () => void }) {
   function dispatch(action: Action) {
     const state = live.current.match;
     if (!state || live.current.paused || live.current.leaving) return;
+    if (online) {
+      online.action(action);
+      return;
+    }
     const next = dispatchMatch(state, action);
     if (next === state) return;
     write(next, true);
@@ -244,9 +280,9 @@ export default function Party({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     onKey.current = (event, i) => {
       const state = live.current.match;
-      const c = controls[i];
+      const c = controls[online ? 0 : i];
       if (!state || live.current.paused || live.current.leaving) return;
-      const { code } = event;
+      const code = online ? (onlineKeys[event.code] ?? event.code) : event.code;
       if (
         state.phase === 'draft' &&
         state.picks[i] === 'pending' &&
@@ -322,6 +358,7 @@ export default function Party({ onBack }: { onBack: () => void }) {
     const pause = (value: boolean) => {
       live.current.paused = value;
       setPaused(value);
+      online?.pause(value);
       clear();
     };
     function keyDown(event: KeyboardEvent) {
@@ -334,27 +371,28 @@ export default function Party({ onBack }: { onBack: () => void }) {
         return;
       const m = live.current.match;
       if (!m) return;
-      if (event.code === 'Escape' && !event.repeat) {
+      if (event.code === 'Escape' && !event.repeat && !online) {
         event.preventDefault();
         pause(!live.current.paused);
         return;
       }
       if (live.current.paused) return;
-      const i = controls.findIndex(
+      const code = online ? (onlineKeys[event.code] ?? event.code) : event.code;
+      const keySeat = controls.findIndex(
         (c, index) =>
-          index < m.rules.seats &&
-          [c.left, c.right, c.up, c.down, c.sprint, c.confirm].includes(
-            event.code,
-          ),
+          index < (online ? 1 : m.rules.seats) &&
+          [c.left, c.right, c.up, c.down, c.sprint, c.confirm].includes(code),
       );
-      if (i < 0) return;
+      if (keySeat < 0) return;
+      const i = online?.session.seat ?? keySeat;
       event.preventDefault();
       if (m.phase === 'race') {
-        if (event.code === controls[i].up && !event.repeat) jumps.add(i);
-        keys.add(event.code);
+        if (code === controls[keySeat].up && !event.repeat) jumps.add(i);
+        keys.add(code);
       } else onKey.current(event, i);
     }
-    const keyUp = (event: KeyboardEvent) => keys.delete(event.code);
+    const keyUp = (event: KeyboardEvent) =>
+      keys.delete(online ? (onlineKeys[event.code] ?? event.code) : event.code);
     const lose = (event: Event) => {
       event.preventDefault();
       cancelAnimationFrame(raf);
@@ -370,12 +408,77 @@ export default function Party({ onBack }: { onBack: () => void }) {
     let stillFrame: Frame = newRun(stillCourse);
     let previousRace = idle.race;
     let animationAge = 0;
+    function present(next: Match, previous: Match | null) {
+      previousRace =
+        previous && next.race.tick === previous.race.tick + 1
+          ? previous.race
+          : next.race;
+      const changed = next.race.players.some(
+        (p, i) =>
+          p.pose !== previous?.race.players[i]?.pose &&
+          (p.pose === 'dead' ||
+            p.pose === 'finish' ||
+            previous?.race.players[i]?.pose === 'dead'),
+      );
+      write(
+        next,
+        !previous ||
+          next.serial !== previous.serial ||
+          next.board !== previous.board ||
+          next.picks !== previous.picks ||
+          next.done !== previous.done ||
+          second(next.left) !== second(previous.left) ||
+          changed ||
+          (next.phase === 'draft' &&
+            next.left <= CRATE_OPEN_TICK &&
+            previous.left > CRATE_OPEN_TICK) ||
+          Object.keys(next.race.collected).length !==
+            Object.keys(previous.race.collected).length,
+      );
+    }
     function animate(now: number) {
+      if (online && last && now - last > 500) online.stalled();
       const dt = last ? Math.min((now - last) / 1000, STEP * 5) : 0;
       last = now;
       const current = live.current;
       animationAge += dt;
-      if (current.match && !current.paused && !current.leaving) {
+      if (online) {
+        if (current.leaving) {
+          keys.clear();
+          jumps.clear();
+        }
+        accumulator += dt;
+        const { left, right, up, sprint } = controls[0];
+        while (accumulator + 1e-9 >= STEP) {
+          online.tick({
+            direction: (Number(keys.has(right)) - Number(keys.has(left))) as
+              -1 | 0 | 1,
+            sprint: keys.has(sprint),
+            jumpHeld: keys.has(up),
+            jumpPressed: jumps.has(online.session.seat),
+          });
+          jumps.clear();
+          accumulator = Math.max(0, accumulator - STEP);
+        }
+        const next = online.current();
+        if (next && next !== current.match) {
+          if (
+            next.serial !== current.match?.serial ||
+            (current.match?.phase === 'victory' && next.phase === 'intro')
+          )
+            keys.clear();
+          present(next, current.match);
+        }
+        if (next?.phase === 'build') {
+          const cursors = pointer.current.cursors.map((c, i) =>
+            i === online.session.seat ? c : (online.cursors().get(i) ?? c),
+          );
+          if (cursors.some((c, i) => c !== pointer.current.cursors[i])) {
+            pointer.current.cursors = cursors;
+            setCursors(cursors);
+          }
+        }
+      } else if (current.match && !current.paused && !current.leaving) {
         accumulator += dt;
         while (accumulator + 1e-9 >= STEP) {
           const previous = live.current.match!;
@@ -391,32 +494,16 @@ export default function Party({ onBack }: { onBack: () => void }) {
           const next = tickParty(previous, input);
           jumps.clear();
           if (next.serial !== previous.serial) keys.clear();
-          previousRace =
-            next.race.tick === previous.race.tick + 1
-              ? previous.race
-              : next.race;
-          const newStatus = next.race.players.some(
-            (p, i) =>
-              p.pose !== previous.race.players[i].pose &&
-              (p.pose === 'dead' ||
-                p.pose === 'finish' ||
-                previous.race.players[i].pose === 'dead'),
-          );
-          write(
-            next,
-            next.serial !== previous.serial ||
-              second(next.left) !== second(previous.left) ||
-              newStatus ||
-              (next.phase === 'draft' && next.left === CRATE_OPEN_TICK) ||
-              Object.keys(next.race.collected).length !==
-                Object.keys(previous.race.collected).length,
-          );
+          present(next, previous);
           accumulator = Math.max(0, accumulator - STEP);
         }
       } else if (current.paused || current.leaving) {
         clear();
       }
-      const m = live.current.match ?? idle;
+      const authoritative = live.current.match ?? idle;
+      const display =
+        online && !online.authority ? online.display(now, dt) : null;
+      const m = display ? { ...authoritative, race: display } : authoritative;
       const isRace = [
         'countdown',
         'race',
@@ -430,6 +517,7 @@ export default function Party({ onBack }: { onBack: () => void }) {
       }
       const before =
         isRace &&
+        !display &&
         previousRace.layout.surfaces.length === m.race.layout.surfaces.length &&
         previousRace.tick <= m.race.tick &&
         m.race.tick - previousRace.tick <= 1
@@ -505,7 +593,7 @@ export default function Party({ onBack }: { onBack: () => void }) {
       document.removeEventListener('visibilitychange', clear);
       renderer?.dispose();
     };
-  }, [attempt, write]);
+  }, [attempt, online, write]);
 
   const m = match;
   const canDraft = (i: number) =>
@@ -524,6 +612,7 @@ export default function Party({ onBack }: { onBack: () => void }) {
         })
       : [];
   const activePreview = previews[seat];
+  const mySeat = (i: number) => !online || i === online.session.seat;
   const isCrateOpen = (m?.left ?? 600) <= CRATE_OPEN_TICK;
   const timer = second(m?.left ?? 0);
 
@@ -542,6 +631,11 @@ export default function Party({ onBack }: { onBack: () => void }) {
     if (m) dispatch({ type: 'place', serial: m.serial, seat: i, position });
   }
   function togglePause() {
+    if (online) {
+      online.pause(!isPaused);
+      field.current?.focus();
+      return;
+    }
     live.current.paused = !live.current.paused;
     setPaused(live.current.paused);
     field.current?.focus();
@@ -558,7 +652,7 @@ export default function Party({ onBack }: { onBack: () => void }) {
       >
         <canvas key={attempt} ref={canvas} aria-hidden='true' />
         <header className={style.hud}>
-          <h1>{t.name}</h1>
+          <h1>{online ? 'Party online' : t.name}</h1>
           {m && (
             <div className={style.phase}>
               <span>
@@ -587,14 +681,16 @@ export default function Party({ onBack }: { onBack: () => void }) {
                 >
                   <Camera size={17} />
                 </button>
-                <button
-                  type='button'
-                  aria-label={paused ? copy.resume : copy.pause}
-                  title={paused ? copy.resume : copy.pause}
-                  onClick={togglePause}
-                >
-                  {paused ? <Play size={17} /> : <Pause size={17} />}
-                </button>
+                {(!online || online.authority) && (
+                  <button
+                    type='button'
+                    aria-label={isPaused ? copy.resume : copy.pause}
+                    title={isPaused ? copy.resume : copy.pause}
+                    onClick={togglePause}
+                  >
+                    {isPaused ? <Play size={17} /> : <Pause size={17} />}
+                  </button>
+                )}
               </>
             )}
             <button
@@ -633,7 +729,7 @@ export default function Party({ onBack }: { onBack: () => void }) {
             </div>
           </div>
         )}
-        {status === 'ready' && !m && (
+        {status === 'ready' && !m && !online && (
           <div className={style.center}>
             <div className={`${style.paper} ${style.setup}`}>
               <h2>{copy.orchard}</h2>
@@ -784,7 +880,7 @@ export default function Party({ onBack }: { onBack: () => void }) {
                     type='button'
                     key={i}
                     className={style.seat}
-                    disabled={pick !== 'pending'}
+                    disabled={pick !== 'pending' || !mySeat(i)}
                     aria-pressed={seat === i}
                     onClick={() => setSeat(i)}
                   >
@@ -815,7 +911,7 @@ export default function Party({ onBack }: { onBack: () => void }) {
               className={style.blueprint}
               aria-hidden='true'
               onPointerMove={(e) => {
-                if (!canBuild(seat) || paused) return;
+                if (!canBuild(seat) || isPaused) return;
                 const raw = pointAt(e);
                 const x = Math.round(raw.x * 2) / 2;
                 const y = Math.round(raw.y * 2) / 2;
@@ -919,7 +1015,7 @@ export default function Party({ onBack }: { onBack: () => void }) {
                     key={i}
                     type='button'
                     className={style.seat}
-                    disabled={!canBuild(i)}
+                    disabled={!canBuild(i) || !mySeat(i)}
                     aria-pressed={seat === i}
                     onClick={() => setSeat(i)}
                   >
@@ -941,7 +1037,7 @@ export default function Party({ onBack }: { onBack: () => void }) {
                   {activePreview?.error
                     ? errorCopy[activePreview.error]
                     : activePreview
-                      ? `${t.valid} (${controls[seat].place})`
+                      ? `${t.valid} (${controls[online ? 0 : seat].place})`
                       : t.buildHint}
                 </p>
                 <button
@@ -1008,7 +1104,13 @@ export default function Party({ onBack }: { onBack: () => void }) {
                     ? t.dead
                     : p.pose === 'finish'
                       ? t.finish
-                      : controls[i].label}
+                      : online
+                        ? i === online.session.seat
+                          ? controls[0].label
+                          : onlineView?.connected.includes(i)
+                            ? t.racer
+                            : 'Koneksi terputus'
+                        : controls[i].label}
                   {coins > 0 && (
                     <small>
                       {t.coin} × {coins}
@@ -1104,23 +1206,60 @@ export default function Party({ onBack }: { onBack: () => void }) {
             <div className={style.sign}>
               <span>{m.winners.length > 1 ? t.tied : phaseCopy.victory}</span>
               <strong>{m.winners.map((i) => names[i]).join(' & ')}</strong>
-              <button className={style.primary} type='button' onClick={begin}>
-                {t.rematch}
-              </button>
+              {(!online || online.authority) && (
+                <button className={style.primary} type='button' onClick={begin}>
+                  {t.rematch}
+                </button>
+              )}
             </div>
           </div>
         )}
 
-        {paused && (
+        {isPaused && (
           <div className={`${style.center} ${style.pause}`}>
             <div className={style.paper}>
               <h2>{copy.pause}</h2>
-              <button type='button' onClick={togglePause}>
-                {copy.resume}
-              </button>
+              {!online || online.authority ? (
+                <button type='button' onClick={togglePause}>
+                  {copy.resume}
+                </button>
+              ) : (
+                <p>Menunggu host melanjutkan.</p>
+              )}
             </div>
           </div>
         )}
+        {online &&
+          onlineView &&
+          ((!online.authority &&
+            (!onlineView.connected.includes(0) || onlineView.lost)) ||
+            onlineView.error) && (
+            <div className={`${style.center} ${style.pause}`}>
+              <div className={style.paper} role='status'>
+                <p>
+                  {onlineView.lost
+                    ? 'Koneksi ke host terputus.'
+                    : onlineView.error || 'Menyambung ulang ke host…'}
+                </p>
+                <button type='button' onClick={() => online.retry()}>
+                  Sambung ulang
+                </button>
+                <button type='button' className='ml-2' onClick={onBack}>
+                  {copy.leave}
+                </button>
+              </div>
+            </div>
+          )}
+        {online &&
+          onlineView?.latency !== null &&
+          onlineView?.latency !== undefined && (
+            <span
+              className='absolute right-4 bottom-3 rounded bg-[#332833eb] px-2 py-1 text-xs'
+              aria-label='Latensi ke host'
+            >
+              {onlineView.latency} ms
+            </span>
+          )}
       </section>
       {leaving && (
         <ConfirmDialog

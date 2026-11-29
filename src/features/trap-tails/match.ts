@@ -336,7 +336,11 @@ const neutral: Input = {
   jumpHeld: false,
 };
 
-function stepRace(state: Match, inputs: Input[]) {
+function stepRace(
+  state: Match,
+  inputs: Input[],
+  forfeits?: ReadonlySet<number>,
+) {
   const old = state.race;
   const tick = old.tick + 1;
   const layout = courseAt(state.course, tick, old.layout.bolts);
@@ -344,6 +348,11 @@ function stepRace(state: Match, inputs: Input[]) {
   const finished = [...old.finished];
   const players = old.players.map((player, i) => {
     if (!old.active.includes(i)) return player;
+    if (forfeits?.has(i) && player.pose !== 'finish') {
+      return player.pose === 'dead'
+        ? player
+        : { ...player, pose: 'dead' as const, age: 0 };
+    }
     if (state.tieAttempt && player.pose === 'dead' && player.age >= 75) {
       return newRun(
         state.course,
@@ -433,10 +442,14 @@ function stepRace(state: Match, inputs: Input[]) {
 export const scoreTotal = (events: Award[]) =>
   events.reduce((sum, award) => sum + award.points, 0);
 
-export function tickParty(state: Match, inputs: Input[] = []): Match {
+export function tickParty(
+  state: Match,
+  inputs: Input[] = [],
+  forfeits?: ReadonlySet<number>,
+): Match {
   if (state.phase === 'victory') return state;
   const next = { ...state, left: state.left - 1 };
-  if (next.phase === 'race') return stepRace(next, inputs);
+  if (next.phase === 'race') return stepRace(next, inputs, forfeits);
   if (next.left > 0) return next;
   switch (next.phase) {
     case 'intro':

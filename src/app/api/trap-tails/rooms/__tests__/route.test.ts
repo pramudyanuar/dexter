@@ -1,0 +1,155 @@
+/** @jest-environment node */
+import { newToken } from '@/lib/rooms/codes';
+
+import { POST } from '../route';
+
+const env = process.env;
+beforeEach(() => {
+  process.env = {
+    ...env,
+    VERCEL: undefined,
+    UPSTASH_REDIS_REST_URL: undefined,
+    UPSTASH_REDIS_REST_TOKEN: undefined,
+    KV_REST_API_URL: undefined,
+    KV_REST_API_TOKEN: undefined,
+  };
+  delete process.env.VERCEL;
+});
+afterEach(() => {
+  process.env = env;
+});
+
+async function request(body: unknown, token?: string) {
+  const response = await POST(
+    new Request('http://localhost/api/trap-tails/rooms', {
+      method: 'POST',
+      headers: token ? { 'x-player-token': token } : {},
+      body: JSON.stringify(body),
+    }),
+  );
+  return {
+    status: response.status,
+    payload: await response.json(),
+    commands: Number(response.headers.get('X-Trap-Tails-Commands')),
+  };
+}
+
+test('a private room admits four unique seats, validates tokens, freezes roster, and closes for guests', async () => {
+  const host = newToken();
+  const room = await request({ type: 'create', name: 'Host', token: host });
+  expect(room.status).toBe(200);
+  expect(room.payload).toMatchObject({
+    code: expect.stringMatching(/^[A-Z2-9]{6}$/),
+    seat: 0,
+    token: host,
+  });
+  expect(room.commands).toBe(2);
+  const { code } = room.payload;
+  const tokens = Array.from({ length: 4 }, () => newToken());
+  const joins = await Promise.all(
+    tokens.map((token, i) =>
+      request({ type: 'join', name: `Guest ${i}`, code, token }),
+    ),
+  );
+  expect(
+    joins
+      .filter((j) => j.status === 200)
+      .map((j) => j.payload.seat)
+      .sort(),
+  ).toEqual([1, 2, 3]);
+  expect(joins.filter((j) => j.status === 409)).toHaveLength(1);
+  const guest = tokens[joins.findIndex((j) => j.status === 200)];
+  expect((await request({ type: 'poll', code }, newToken())).status).toBe(403);
+  expect((await request({ type: 'start', code, seats: 4 }, guest)).status).toBe(
+    403,
+  );
+  expect((await request({ type: 'start', code, seats: 3 }, host)).status).toBe(
+    409,
+  );
+  expect((await request({ type: 'start', code, seats: 4 }, host)).status).toBe(
+    200,
+  );
+  expect(
+    (await request({ type: 'join', name: 'Late', code, token: newToken() }))
+      .status,
+  ).toBe(409);
+  expect((await request({ type: 'poll', code }, guest)).payload).toMatchObject({
+    locked: true,
+    members: expect.arrayContaining(['Host']),
+  });
+  expect((await request({ type: 'leave', code }, host)).status).toBe(200);
+  expect((await request({ type: 'poll', code }, guest)).status).toBe(404);
+});
+
+test('offers only reach the host, answers only reach the corresponding guest', async () => {
+  const host = newToken();
+  const {
+    payload: { code },
+  } = await request({ type: 'create', name: 'Host', token: host });
+  const guests = [newToken(), newToken()];
+  const a = await request({
+    type: 'join',
+    name: 'One',
+    code,
+    token: guests[0],
+  });
+  await request({ type: 'join', name: 'Two', code, token: guests[1] });
+  const attempt = newToken();
+  const sdp = 'v=0\r\n';
+  expect(
+    (await request({ type: 'offer', code, attempt, sdp }, host)).status,
+  ).toBe(403);
+  expect(
+    (await request({ type: 'offer', code, attempt, sdp }, guests[0])).status,
+  ).toBe(200);
+  const inbox = await request({ type: 'poll', code }, host);
+  expect(inbox.commands).toBe(2);
+  expect(inbox.payload.offers[a.payload.seat]).toEqual({ attempt, sdp });
+  expect(
+    (await request({ type: 'poll', code }, guests[1])).payload.offers,
+  ).toEqual([null, null, null, null]);
+  const answer = { type: 'answer', code, seat: a.payload.seat, attempt, sdp };
+  expect((await request(answer, guests[1])).status).toBe(403);
+  expect((await request(answer, host)).status).toBe(200);
+  expect(
+    (await request({ type: 'poll', code }, guests[0])).payload.answer,
+  ).toEqual({ attempt, sdp });
+  expect(
+    (await request({ type: 'poll', code }, guests[1])).payload.answer,
+  ).toBeNull();
+});
+
+test('room validates payloads, guards checkpoints and ignores stale revisions', async () => {
+  expect((await request({ type: 'poll', code: 'abc' })).status).toBe(400);
+  expect(
+    (await request({ type: 'create', token: 'x'.repeat(33_000) })).status,
+  ).toBe(413);
+  const host = newToken(),
+    guest = newToken();
+  const {
+    payload: { code },
+  } = await request({ type: 'create', name: 'Host', token: host });
+  await request({ type: 'join', name: 'One', code, token: guest });
+  const checkpoint = {
+    type: 'checkpoint',
+    code,
+    match: newToken(),
+    epoch: 1,
+    serial: 10,
+    board: '[]',
+    score: '[]',
+  };
+  expect((await request(checkpoint, host)).status).toBe(403);
+  await request({ type: 'start', code, seats: 2 }, host);
+  expect((await request(checkpoint, guest)).status).toBe(403);
+  expect((await request(checkpoint, host)).commands).toBe(2);
+  expect((await request({ ...checkpoint, serial: 9 }, host)).commands).toBe(1);
+  expect(
+    (
+      await request(
+        { ...checkpoint, match: newToken(), epoch: 2, serial: 1 },
+        host,
+      )
+    ).commands,
+  ).toBe(2);
+});
