@@ -5,9 +5,9 @@ import { useEffect, useRef, useState } from 'react';
 import style from '../party.module.css';
 import stage from '../stage.module.css';
 
+import usePlayerName from '@/features/games/hooks/usePlayerName';
 import { newToken } from '@/features/rooms/codes';
 import { NAME_MAX } from '@/features/rooms/player-name';
-import usePlayerName from '@/features/games/hooks/usePlayerName';
 
 import { codeSchema, idSchema, type Session } from './admission';
 import {
@@ -16,6 +16,7 @@ import {
   openOnlineMatch,
 } from './online-match';
 import { roomCall } from './rtc';
+import { type ArenaId, arenaIds } from '../content';
 import { copy } from '../copy';
 import Party from '../Party';
 
@@ -73,6 +74,7 @@ export default function OnlineRoom({
 }) {
   const [savedName] = usePlayerName();
   const [name, setName] = useState('');
+  const [arena, setArena] = useState<ArenaId>('orchard');
   const [code, setCode] = useState(invite ?? '');
   const [session, setSession] = useState(() => restore(invite));
   const [connection, setConnection] = useState<OnlineMatch | null>(null);
@@ -161,6 +163,7 @@ export default function OnlineRoom({
     try {
       await connection.start({
         seats: count as 2 | 3 | 4,
+        arena,
         rounds: 10,
         target: 600,
         doubleDraft: true,
@@ -189,7 +192,7 @@ export default function OnlineRoom({
                   Kode room <strong>{session.code}</strong>
                 </p>
                 <input
-                  className='mb-2 w-full rounded border border-[#ad8a73] px-2 py-1 text-sm'
+                  className='mb-2 w-full rounded border border-[#ad8a73] bg-[#fff2d7] px-2 py-1 text-sm text-[#332519]'
                   aria-label='Link undangan'
                   readOnly
                   value={link}
@@ -240,14 +243,33 @@ export default function OnlineRoom({
                         : 'Menunggu pemain dan koneksi WebRTC…')}
                 </p>
                 {host && (
-                  <button
-                    type='button'
-                    className={style.primary}
-                    disabled={!ready || staleHost || busy}
-                    onClick={() => void start()}
-                  >
-                    Mulai online
-                  </button>
+                  <>
+                    <label className={style.arenaChoice}>
+                      {copy.arena}
+                      <select
+                        aria-label={copy.arena}
+                        value={arena}
+                        onChange={(event) =>
+                          setArena(event.target.value as ArenaId)
+                        }
+                        disabled={busy || staleHost}
+                      >
+                        {arenaIds.map((id) => (
+                          <option key={id} value={id}>
+                            {copy[id]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      type='button'
+                      className={style.primary}
+                      disabled={!ready || staleHost || busy}
+                      onClick={() => void start()}
+                    >
+                      Mulai online
+                    </button>
+                  </>
                 )}
               </>
             ) : (
@@ -263,7 +285,7 @@ export default function OnlineRoom({
                   <label className='grid gap-1'>
                     Nama
                     <input
-                      className='rounded border border-[#ad8a73] px-2 py-2'
+                      className='rounded border border-[#ad8a73] bg-[#fff2d7] px-2 py-2 text-[#332519]'
                       value={name}
                       placeholder={savedName || 'Nama pemain'}
                       onChange={(e) => setName(e.target.value)}
@@ -274,7 +296,7 @@ export default function OnlineRoom({
                   <label className='grid gap-1'>
                     Kode room
                     <input
-                      className='rounded border border-[#ad8a73] px-2 py-2 uppercase'
+                      className='rounded border border-[#ad8a73] bg-[#fff2d7] px-2 py-2 text-[#332519] uppercase'
                       value={code}
                       onChange={(e) => setCode(e.target.value)}
                       maxLength={10}

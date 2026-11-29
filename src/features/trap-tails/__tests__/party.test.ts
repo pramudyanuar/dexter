@@ -6,6 +6,7 @@ import {
   ITEMS,
   type Part,
   partyBase,
+  partyCourses,
   previewPlacement,
   startPositions,
 } from '../items';
@@ -35,6 +36,13 @@ const rules = {
   target: 600,
   doubleDraft: false,
 } as const;
+
+test('the yard wind housing stays clear of placed objects', () => {
+  const location = { x: 19, y: 4, turn: 0 } as const;
+  expect(
+    previewPlacement([], 'coin', location, partyCourses.barrel).error,
+  ).toBe('blocked');
+});
 const neutral: Input = {
   direction: 0,
   sprint: false,

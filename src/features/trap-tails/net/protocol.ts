@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
 import { idSchema, seatSchema } from './admission';
-import { type Course, courseAt, HEIGHT, WIDTH } from '../content';
-import { assembledCourse, itemIds } from '../items';
+import { arenaIds, type Course, courseAt, HEIGHT, WIDTH } from '../content';
+import { assembledCourse, itemIds, partyCourses } from '../items';
 import type { Match, Race } from '../match';
 import type { Input } from '../movement';
 
@@ -74,6 +74,7 @@ const race = z.object({
 });
 const rules = z.object({
   seats: z.union([z.literal(2), z.literal(3), z.literal(4)]),
+  arena: z.enum(arenaIds).optional(),
   rounds: integer(15).min(5),
   target: integer(1200).min(300),
   doubleDraft: z.boolean(),
@@ -226,9 +227,13 @@ export function buildMatch(
   const course =
     reuse &&
     old?.nextPart === wire.nextPart &&
+    old.rules.arena === wire.rules.arena &&
     boardHash(old.board) === boardHash(wire.board)
       ? old.course
-      : assembledCourse(wire.board);
+      : assembledCourse(
+          wire.board,
+          partyCourses[wire.rules.arena ?? 'orchard'],
+        );
   return { ...wire, course, race: buildRace(wire.race, course) };
 }
 

@@ -103,7 +103,9 @@ export async function makeRenderer(
 ) {
   const loader = new TextureLoader();
   const images = await Promise.allSettled([
-    loader.loadAsync(`${ROOT}/orchard.webp`),
+    ...['orchard', 'cannery', 'barrel'].map((name) =>
+      loader.loadAsync(`${ROOT}/${name}.webp`),
+    ),
     ...artSheets.map((sheet) => loader.loadAsync(sheet.file)),
   ]);
   if (signal.aborted || images.some((image) => image.status === 'rejected')) {
@@ -113,18 +115,19 @@ export async function makeRenderer(
     throw new Error('Trap Tails textures could not be loaded');
   }
 
-  const [sky, ...sheets] = images.map(
+  const [orchard, cannery, barrel, ...sheets] = images.map(
     (image) => (image as PromiseFulfilledResult<Texture>).value,
   );
   let renderer: WebGLRenderer;
   try {
     renderer = new WebGLRenderer({ canvas, alpha: false, antialias: false });
   } catch (error) {
-    for (const texture of [sky, ...sheets]) texture.dispose();
+    for (const texture of [orchard, cannery, barrel, ...sheets])
+      texture.dispose();
     throw error;
   }
   const geometry = new PlaneGeometry(1, 1);
-  const textures = new Set<Texture>([sky, ...sheets]);
+  const textures = new Set<Texture>([orchard, cannery, barrel, ...sheets]);
   const sharedMaterials = new Set<MeshBasicMaterial>();
   const stageMaterials = new Set<MeshBasicMaterial>();
   const scene = new Scene();
@@ -183,7 +186,7 @@ export async function makeRenderer(
     return mesh;
   }
 
-  const backdrop = plane(scene, sky, 36.5, 20.55, WIDE.x, WIDE.y, -21);
+  const backdrop = plane(scene, orchard, 36.5, 20.55, WIDE.x, WIDE.y, -21);
   const cloudFar = plane(
     scene,
     art('cloud'),
@@ -219,14 +222,11 @@ export async function makeRenderer(
   );
   const rig = new Group();
   scene.add(rig);
-  const runners = seatsArt.map(({ mark, color, tint }, seat) => {
-    const fox = seat % 2 !== 0;
-    const prefix = fox ? 'fox-' : '';
+  const runners = seatsArt.map(({ mark, color, prefix }) => {
     const person = makeRunner(
-      (name, w, h, x, y, z) =>
-        plane(rig, art(prefix + name), w, h, x, y, z, tint),
+      (name, w, h, x, y, z) => plane(rig, art(prefix + name), w, h, x, y, z),
       art(prefix + 'alarm'),
-      fox,
+      prefix === 'fox-',
     );
     rig.add(person.root);
     const label = setupTexture(labelTexture(mark, '#30343a', color));
@@ -274,25 +274,45 @@ export async function makeRenderer(
 
   function changeCourse(course: Course) {
     current = course;
+    backdrop.material.map = { orchard, cannery, barrel }[
+      course.theme ?? 'orchard'
+    ];
+    cloudFar.visible = cloudNear.visible = cloudLow.visible = !course.theme;
     stage.clear();
     for (const material of stageMaterials) material.dispose();
     stageMaterials.clear();
     framing = { ...WIDE };
 
     const start = course.surfaces[0];
+    const tint =
+      course.theme === 'cannery'
+        ? '#aac8e9'
+        : course.theme === 'barrel'
+          ? '#bbcda5'
+          : '#ffffff';
     plane(
       stage,
       art('station'),
       start.w * 1.02,
       3.32,
       start.x + start.w / 2,
-      1.21,
+      start.y + start.h - 1.79,
       -2.8,
+      tint,
     );
     const towerY = course.goal.y;
     const towerFoot = towerY - 0.4;
     const towerX = Math.min(WIDTH - 2.56, course.goal.x + 0.66);
-    plane(stage, art('towerTop'), 5.12, 5.92, towerX, towerFoot + 2.96, -2.8);
+    plane(
+      stage,
+      art('towerTop'),
+      5.12,
+      5.92,
+      towerX,
+      towerFoot + 2.96,
+      -2.8,
+      tint,
+    );
     plane(
       stage,
       art('towerBase'),
@@ -301,6 +321,7 @@ export async function makeRenderer(
       towerX,
       (towerFoot - 0.25) / 2,
       -2.8,
+      tint,
     );
     const flagX = Math.min(WIDTH - 1.75, course.goal.x + 2.03);
     const flagY = towerY + 4.05;
@@ -383,7 +404,7 @@ export async function makeRenderer(
         x,
         y,
         -1.05,
-        s.type === 'ledge' ? '#9ea8a3' : '#ffffff',
+        s.type === 'ledge' && !course.theme ? '#9ea8a3' : tint,
       );
       if (s.type !== 'conveyor') board.rotation.z = (turn * Math.PI) / 2;
       return board;

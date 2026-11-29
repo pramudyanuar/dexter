@@ -1,12 +1,22 @@
 'use client';
 
-import { ArrowLeft, Camera, Pause, Play, RotateCcw } from 'lucide-react';
+import {
+  ArrowLeft,
+  Camera,
+  Pause,
+  Play,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
 import styles from './stage.module.css';
 
 import ConfirmDialog from '@/components/ConfirmDialog';
+
+import useSfx from '@/features/games/components/sekata/useSfx';
 import { shouldIgnoreGameKey } from '@/features/games/components/snake/controls';
 
 import {
@@ -61,6 +71,11 @@ export default function Practice({
   onOnline: () => void;
 }) {
   const router = useRouter();
+  const sfx = useSfx('trap-tails-muted');
+  const play = useRef(sfx.play);
+  useEffect(() => {
+    play.current = sfx.play;
+  }, [sfx.play]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fieldRef = useRef<HTMLElement>(null);
   const [status, setStatus] = useState<Ready>('loading');
@@ -173,8 +188,10 @@ export default function Practice({
       }
       if (controls.current.paused || !aliases[e.code]) return;
       e.preventDefault();
-      if (aliases[e.code] === 'jump' && !e.repeat && !has('jump'))
+      if (aliases[e.code] === 'jump' && !e.repeat && !has('jump')) {
         jumpPressed = true;
+        if (current.player.ground) play.current('tap');
+      }
       keys.add(e.code);
     };
     const up = (e: KeyboardEvent) => {
@@ -229,14 +246,21 @@ export default function Practice({
               ) {
                 collected[coin.id] = 0;
                 setHasCoin(true);
+                play.current('ok');
               }
             }
           }
           jumpPressed = false;
           accumulator = Math.max(0, accumulator - STEP);
           if (current.player.pose !== previous.player.pose) {
-            if (current.player.pose === 'dead') setOutcome('dead');
-            if (current.player.pose === 'finish') setOutcome('won');
+            if (current.player.pose === 'dead') {
+              setOutcome('dead');
+              play.current('bad');
+            }
+            if (current.player.pose === 'finish') {
+              setOutcome('won');
+              play.current('win');
+            }
           }
         }
       }
@@ -307,7 +331,13 @@ export default function Practice({
         <canvas ref={canvasRef} key={loadAttempt} aria-hidden='true' />
         <header className={styles.header}>
           <div className={styles.masthead}>
-            <p>{copy.orchard}</p>
+            <p>
+              {
+                copy[
+                  courses[courseId] === courses.workshop ? 'orchard' : courseId
+                ]
+              }
+            </p>
             <h1>{copy.title}</h1>
           </div>
           <div className={styles.tools}>
@@ -316,6 +346,18 @@ export default function Practice({
             </button>
             <button type='button' onClick={onParty}>
               {partyCopy.name}
+            </button>
+            <button
+              type='button'
+              aria-label={sfx.muted ? copy.unmute : copy.mute}
+              title={sfx.muted ? copy.unmute : copy.mute}
+              onClick={sfx.toggle}
+            >
+              {sfx.muted ? (
+                <VolumeX aria-hidden='true' size={17} />
+              ) : (
+                <Volume2 aria-hidden='true' size={17} />
+              )}
             </button>
             <button
               type='button'

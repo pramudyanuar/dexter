@@ -143,11 +143,16 @@
   grid-template-columns: repeat(3, 1fr);
   gap: 12px;
 }
-.rules label {
+.rules label,
+.arenaChoice {
   display: grid;
   gap: 4px;
 }
-.rules select {
+.arenaChoice {
+  margin-bottom: 10px;
+}
+.rules select,
+.arenaChoice select {
   width: 100%;
 }
 .check {

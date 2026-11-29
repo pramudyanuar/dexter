@@ -93,6 +93,12 @@ export const partyBase: Course = {
   saws: [],
 };
 
+export const partyCourses = {
+  orchard: partyBase,
+  cannery: courses.cannery,
+  barrel: courses.barrel,
+};
+
 const terrain = {
   plank: 'wood',
   steel: 'iron',
@@ -283,6 +289,10 @@ export function previewPlacement(
           h: surface.h + (surface.travel ?? 0),
         }),
     ) ||
+    base.gadgets?.some((gadget) => {
+      const [w, h] = GADGET_DIMENSIONS[gadget.kind];
+      return overlaps(occupied, footprint(gadget, w, h, gadget.turn));
+    }) ||
     parts.some((part) => {
       if (part.id === mount) return false;
       const bounds = sweepRect(part.item, part);

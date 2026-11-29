@@ -1,8 +1,11 @@
 export const copy = {
   title: 'Trap Tails',
   description:
-    'Coba jebakan di lab atau rakit lintasan dan balapan bareng di Party lokal.',
+    'Coba jebakan di lab atau rakit lintasan dan balapan bareng di Party lokal atau online.',
   orchard: 'Rusty Orchard',
+  cannery: 'Cloud Cannery',
+  barrel: 'Rain Barrel Yard',
+  arena: 'Arena',
   workshop: 'Bengkel latihan',
   lab: 'Lab jebakan',
   sparse: 'Lintasan kosong',
@@ -29,6 +32,8 @@ export const copy = {
   cameraFollow: 'Kamera ikuti pemain',
   pause: 'Jeda',
   resume: 'Lanjut',
+  mute: 'Matikan suara',
+  unmute: 'Nyalakan suara',
   reset: 'Ulang',
   back: 'Daftar game',
   leaveTitle: 'Keluar dari latihan?',

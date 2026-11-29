@@ -1,4 +1,4 @@
-import atlas from '../atlas.json';
+import { artSheets, seatsArt, spriteFrame } from '../art';
 import { frameRunners, WIDE } from '../camera';
 import { type Course, courses, HEIGHT, WIDTH } from '../content';
 import {
@@ -22,6 +22,30 @@ const course: Course = {
   surfaces: [{ id: 'floor', type: 'wood', x: 0, y: 2, w: 25, h: 1 }],
   saws: [],
 };
+
+test.each([
+  ['cannery', 'RRJJJRRRRRJJJRWHWWHHWWWWHHJRRRJJRJRRRRJJJRRRRRR'],
+  ['barrel', 'RRRRJJJRRRRJJRRJRRRJRRRRJJJRRR'],
+] as const)('%s can be finished before placing any items', (arena, trace) => {
+  const course = courses[arena];
+  let frame = newRun(course);
+  let previousHeld = false;
+  // Each letter represents six fixed ticks of running, jumping, or waiting.
+  for (const action of trace) {
+    const direction = action === 'R' || action === 'J' ? 1 : 0;
+    const jumpHeld = action === 'J' || action === 'H';
+    for (let tick = 0; tick < 6; tick++) {
+      frame = stepRun(course, frame, {
+        direction,
+        sprint: direction === 1,
+        jumpPressed: jumpHeld && !previousHeld,
+        jumpHeld,
+      });
+      previousHeld = jumpHeld;
+    }
+  }
+  expect(frame.player.pose).toBe('finish');
+});
 
 function jumpArc(held: boolean, sprint = false) {
   let frame = newRun(course);
@@ -315,13 +339,21 @@ test.each([30, 60, 120])(
   },
 );
 
-test('the atlas addresses every in-game slice within texture bounds', () => {
-  for (const [x, y, width, height] of Object.values(atlas.frames)) {
-    expect(x).toBeGreaterThan(0);
-    expect(y).toBeGreaterThan(0);
-    expect(width).toBeGreaterThan(0);
-    expect(height).toBeGreaterThan(0);
-    expect(x + width).toBeLessThan(atlas.size);
-    expect(y + height).toBeLessThan(atlas.size);
+test('every character rig addresses cutouts within the texture atlases', () => {
+  for (const sheet of artSheets) {
+    for (const [x, y, width, height] of Object.values(sheet.frames)) {
+      expect(x).toBeGreaterThan(0);
+      expect(y).toBeGreaterThan(0);
+      expect(width).toBeGreaterThan(0);
+      expect(height).toBeGreaterThan(0);
+      expect(x + width).toBeLessThan(sheet.size);
+      expect(y + height).toBeLessThan(sheet.size);
+    }
+  }
+  expect(new Set(seatsArt.map((seat) => seat.prefix)).size).toBe(4);
+  for (const { prefix } of seatsArt) {
+    for (const part of ['head', 'alarm', 'arm', 'leg', 'tail', 'torso']) {
+      expect(spriteFrame(prefix + part).w).toBeGreaterThan(0);
+    }
   }
 });

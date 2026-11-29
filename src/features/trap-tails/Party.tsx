@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, Camera, Pause, Play } from 'lucide-react';
+import { ArrowLeft, Camera, Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import {
   type PointerEvent,
   useCallback,
@@ -13,10 +13,12 @@ import style from './party.module.css';
 import stage from './stage.module.css';
 
 import ConfirmDialog from '@/components/ConfirmDialog';
+
+import useSfx from '@/features/games/components/sekata/useSfx';
 import { shouldIgnoreGameKey } from '@/features/games/components/snake/controls';
 
 import { seatsArt } from './art';
-import { HEIGHT, WIDTH } from './content';
+import { type ArenaId, arenaIds, HEIGHT, WIDTH } from './content';
 import { copy } from './copy';
 import {
   BLAST,
@@ -25,6 +27,7 @@ import {
   ITEMS,
   LIFT_TRAVEL,
   type Part,
+  partyCourses,
   previewPlacement,
   protectedZones,
   RAIL_TRAVEL,
@@ -154,6 +157,11 @@ export default function Party({
   online?: OnlineMatch;
   onlineView?: OnlineView;
 }) {
+  const sfx = useSfx('trap-tails-muted');
+  const play = useRef(sfx.play);
+  useEffect(() => {
+    play.current = sfx.play;
+  }, [sfx.play]);
   const [rules, setRules] = useState(
     () => online?.current()?.rules ?? defaultRules,
   );
@@ -172,10 +180,17 @@ export default function Party({
   const field = useRef<HTMLElement>(null);
   const live = useRef<{
     match: Match | null;
+    arena: ArenaId;
     paused: boolean;
     leaving: boolean;
     fixed: boolean;
-  }>({ match: null, paused: false, leaving: false, fixed: false });
+  }>({
+    match: null,
+    arena: 'orchard',
+    paused: false,
+    leaving: false,
+    fixed: false,
+  });
   const pointer = useRef({ cursors: initialCursors(), focus: [0, 0, 0, 0] });
   const names = localNames.map((name, i) => onlineView?.members[i] ?? name);
   const isPaused = online ? Boolean(onlineView?.paused) : paused;
@@ -209,6 +224,7 @@ export default function Party({
   );
 
   function begin() {
+    play.current('tap');
     if (online) {
       void online.start(rules);
       return;
@@ -420,6 +436,20 @@ export default function Party({
             p.pose === 'finish' ||
             previous?.race.players[i]?.pose === 'dead'),
       );
+      if (
+        previous &&
+        next.phase === 'countdown' &&
+        second(next.left) !== second(previous.left)
+      )
+        play.current('tick');
+      if (
+        next.phase === 'draft' &&
+        next.left <= CRATE_OPEN_TICK &&
+        (previous?.left ?? 0) > CRATE_OPEN_TICK
+      )
+        play.current('draw');
+      if (previous && next.phase === 'victory' && previous.phase !== 'victory')
+        play.current('win');
       write(
         next,
         !previous ||
@@ -504,6 +534,7 @@ export default function Party({
       const display =
         online && !online.authority ? online.display(now, dt) : null;
       const m = display ? { ...authoritative, race: display } : authoritative;
+      const course = current.match?.course ?? partyCourses[current.arena];
       const isRace = [
         'countdown',
         'race',
@@ -511,8 +542,8 @@ export default function Party({
         'score',
         'victory',
       ].includes(m.phase);
-      if (stillCourse !== m.course) {
-        stillCourse = m.course;
+      if (stillCourse !== course) {
+        stillCourse = course;
         stillFrame = newRun(stillCourse);
       }
       const before =
@@ -542,7 +573,7 @@ export default function Party({
       const showWide =
         current.fixed || (m.phase !== 'race' && m.phase !== 'victory');
       renderer?.draw(
-        m.course,
+        course,
         from,
         to,
         accumulator / STEP,
@@ -607,7 +638,13 @@ export default function Party({
       ? cursors.slice(0, m.rules.seats).map((point, i) => {
           const token = m.picks[i];
           return token && token !== 'pending' && canBuild(i)
-            ? previewPlacement(m.board, token.item, point, undefined, m.course)
+            ? previewPlacement(
+                m.board,
+                token.item,
+                point,
+                partyCourses[m.rules.arena ?? 'orchard'],
+                m.course,
+              )
             : null;
         })
       : [];
@@ -667,6 +704,18 @@ export default function Party({
             </div>
           )}
           <div className={stage.tools}>
+            <button
+              type='button'
+              aria-label={sfx.muted ? copy.unmute : copy.mute}
+              title={sfx.muted ? copy.unmute : copy.mute}
+              onClick={sfx.toggle}
+            >
+              {sfx.muted ? (
+                <VolumeX aria-hidden='true' size={17} />
+              ) : (
+                <Volume2 aria-hidden='true' size={17} />
+              )}
+            </button>
             {m && (
               <>
                 <button
@@ -732,8 +781,26 @@ export default function Party({
         {status === 'ready' && !m && !online && (
           <div className={style.center}>
             <div className={`${style.paper} ${style.setup}`}>
-              <h2>{copy.orchard}</h2>
+              <h2>{copy[rules.arena ?? 'orchard']}</h2>
               <p>{t.setup}</p>
+              <label className={style.arenaChoice}>
+                {copy.arena}
+                <select
+                  aria-label={copy.arena}
+                  value={rules.arena ?? 'orchard'}
+                  onChange={(event) => {
+                    const arena = event.target.value as ArenaId;
+                    live.current.arena = arena;
+                    setRules({ ...rules, arena });
+                  }}
+                >
+                  {arenaIds.map((id) => (
+                    <option key={id} value={id}>
+                      {copy[id]}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <div className={style.rules}>
                 <label>
                   {t.players}
@@ -812,7 +879,7 @@ export default function Party({
         {m?.phase === 'intro' && (
           <div className={style.center}>
             <div className={style.sign}>
-              <span>{copy.orchard}</span>
+              <span>{copy[m.rules.arena ?? 'orchard']}</span>
               <strong>{phaseCopy.intro}</strong>
             </div>
           </div>
@@ -927,11 +994,13 @@ export default function Party({
                   place(seat, { ...pointAt(e), turn: cursors[seat].turn });
               }}
             >
-              {protectedZones().map((zone, i) => (
-                <span key={i} className={style.protected} style={area(zone)}>
-                  {i ? copy.finish : copy.start}
-                </span>
-              ))}
+              {protectedZones(partyCourses[m.rules.arena ?? 'orchard']).map(
+                (zone, i) => (
+                  <span key={i} className={style.protected} style={area(zone)}>
+                    {i ? copy.finish : copy.start}
+                  </span>
+                ),
+              )}
               {previews.map((value, i) => {
                 const pick = m.picks[i];
                 if (!value || !pick || pick === 'pending') return null;

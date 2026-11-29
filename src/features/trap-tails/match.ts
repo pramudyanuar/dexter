@@ -1,6 +1,6 @@
 import { seededRandom } from '@/features/games/logic/seeded-random';
 
-import { type Course, courseAt } from './content';
+import { type ArenaId, type Course, courseAt } from './content';
 import {
   assembledCourse,
   BOARD_LIMIT,
@@ -8,7 +8,7 @@ import {
   itemIds,
   ITEMS,
   type Part,
-  partyBase,
+  partyCourses,
   previewPlacement,
   startPositions,
 } from './items';
@@ -40,6 +40,7 @@ export function isClaimed(picks: Match['picks'], token: string) {
 }
 export type Rules = {
   seats: 2 | 3 | 4;
+  arena?: ArenaId;
   rounds: number;
   target: number;
   doubleDraft: boolean;
@@ -132,6 +133,7 @@ function resetRace(course: Course, count: number, active = seats(count)): Race {
 
 export function newMatch(rules: Rules, seed: number): Match {
   const roster = seats(rules.seats);
+  const course = partyCourses[rules.arena ?? 'orchard'];
   return {
     rules,
     seed,
@@ -141,12 +143,12 @@ export function newMatch(rules: Rules, seed: number): Match {
     serial: 0,
     left: SECONDS.intro * 60,
     board: [],
-    course: partyBase,
+    course,
     nextPart: 1,
     offers: [],
     picks: [],
     done: [],
-    race: resetRace(partyBase, rules.seats),
+    race: resetRace(course, rules.seats),
     scores: roster.map(() => []),
     streaks: roster.map(() => 0),
     awards: roster.map(() => []),
@@ -256,7 +258,7 @@ export function dispatchMatch(state: Match, action: Action): Match {
       state.board,
       pick.item,
       action.position,
-      partyBase,
+      partyCourses[state.rules.arena ?? 'orchard'],
       state.course,
     );
     if (preview.error) return state;
@@ -276,7 +278,10 @@ export function dispatchMatch(state: Match, action: Action): Match {
     next = {
       ...state,
       board,
-      course: assembledCourse(board),
+      course: assembledCourse(
+        board,
+        partyCourses[state.rules.arena ?? 'orchard'],
+      ),
       nextPart: state.nextPart + 1,
     };
   }

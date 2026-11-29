@@ -25,6 +25,7 @@ export type Saw = {
   owner?: number;
 };
 export type Course = {
+  theme?: 'cannery' | 'barrel';
   surfaces: Surface[];
   saws: Saw[];
   gadgets?: Gadget[];
@@ -125,6 +126,40 @@ export const courses = {
     saws: [{ x: 19.2, y: 5.95, travel: 0.96, period: 240, phase: 2.65 }],
   },
   sparse: foundry,
+  cannery: {
+    theme: 'cannery',
+    start: { x: 2, y: 5.6 },
+    goal: { x: 28.3, y: 11.6, w: 1.15, h: 1.7 },
+    surfaces: [
+      surface('start', 0.7, 5, 5.3, 0.6),
+      surface('loading-dock', 6.9, 5.8, 3.2, 0.45, 'conveyor'),
+      surface('vent', 10.9, 6.7, 2.9, 0.4),
+      { ...surface('roof-lift', 14.6, 6.6, 2.2, 0.45, 'lift'), travel: 3.1 },
+      surface('roof', 17.8, 9.9, 3.3, 0.5),
+      surface('gutter', 18.9, 7.75, 3.4, 0.4, 'ledge'),
+      surface('rain-spout', 22.1, 10.3, 2.8, 0.42, 'ledge'),
+      surface('tower', 25.9, 11, 4.95, 0.6),
+    ],
+    saws: [],
+  },
+  barrel: {
+    theme: 'barrel',
+    start: { x: 2, y: 3.6 },
+    goal: { x: 25.5, y: 6.2, w: 1.15, h: 1.7 },
+    surfaces: [
+      surface('start', 0.7, 3, 5.3, 0.6),
+      surface('shed-roof', 6.8, 4.3, 2.7, 0.5),
+      surface('rafter', 9.4, 7.2, 2.5, 0.42, 'iron'),
+      surface('drain', 10.3, 3.25, 3, 0.45, 'ledge'),
+      surface('barrel-wall', 13.3, 3.2, 0.58, 2.2, 'iron'),
+      surface('hedge', 14.6, 5.1, 3.1, 0.5),
+      surface('spillway', 16.7, 3.15, 3.3, 0.38, 'ledge'),
+      surface('rain-shelf', 19.15, 6.1, 3.15, 0.48),
+      surface('tower', 23.3, 5.6, 4.7, 0.6),
+    ],
+    saws: [],
+    gadgets: [{ id: 'yard-wind', kind: 'fan', x: 18.8, y: 3.9, turn: 1 }],
+  },
   course: {
     ...foundry,
     surfaces: [...foundry.surfaces, ...orchardPieces],
@@ -156,6 +191,8 @@ export const courses = {
 } satisfies Record<string, Course>;
 
 export type CourseId = keyof typeof courses;
+export const arenaIds = ['orchard', 'cannery', 'barrel'] as const;
+export type ArenaId = (typeof arenaIds)[number];
 
 export function courseAt(
   course: Course,

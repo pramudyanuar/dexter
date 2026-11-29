@@ -1,3 +1,4 @@
+import { courses } from '../content';
 import { newMatch, tickParty } from '../match';
 import {
   boardHash,
@@ -20,6 +21,23 @@ const header = {
   target: 19,
 };
 const rule = { seats: 4, rounds: 10, target: 600, doubleDraft: true } as const;
+
+test.each(['cannery', 'barrel'] as const)(
+  'the host sends the selected %s arena and a guest reconstructs it',
+  (arena) => {
+    const previous = newMatch(rule, 8);
+    const state = packMatch(newMatch({ ...rule, arena }, 8));
+    const packet = readPacket(
+      JSON.stringify({ ...header, type: 'sync', state, paused: false }),
+      'host',
+    );
+    expect(packet?.type).toBe('sync');
+    if (packet?.type !== 'sync') return;
+    const guest = buildMatch(packet.state, previous, true);
+    expect(guest.course.theme).toBe(arena);
+    expect(guest.course.goal).toEqual(courses[arena].goal);
+  },
+);
 
 test('input packets reject bad payloads and the authenticated channel determines the seat', () => {
   expect(
