@@ -53,6 +53,7 @@ export interface Voice {
 export default function useVoice(
   session: { code: string; token: string } | null,
   voice: VoiceInfo | null,
+  volume = 1,
 ): Voice {
   const [status, setStatus] = React.useState<VoiceStatus>('off');
   const [muted, setMuted] = React.useState(false);
@@ -329,6 +330,13 @@ export default function useVoice(
       audio.current = null;
     };
   }, [dir]);
+
+  React.useEffect(() => {
+    if (audio.current)
+      audio.current.volume = Number.isFinite(volume)
+        ? Math.max(0, Math.min(1, volume))
+        : 1;
+  }, [dir, volume]);
 
   return {
     status: voice ? status : 'off',

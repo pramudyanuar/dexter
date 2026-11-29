@@ -24,6 +24,11 @@ import {
   sanitizeMonkeys,
   Spec,
 } from '@/features/games/logic/monkeys-config';
+import {
+  WORKSHOP_PROGRESS,
+  workshopOptions,
+} from '@/features/games/monkeys-workshop/shared';
+import WorkshopSettings from '@/features/games/monkeys-workshop/WorkshopSettings';
 import { inviteLink, useCopy } from '@/features/rooms/components/RoomBar';
 import { NameEditor } from '@/features/rooms/components/RoomGate';
 import RoomInviteQr from '@/features/rooms/components/RoomInviteQr';
@@ -42,10 +47,17 @@ export default function MonkeyLobby({ r }: { r: Api }) {
     CAMPAIGN_KEY,
     { cleared: 0, endless: 0 },
   );
+  const [workshopProgress] = useStoredState(WORKSHOP_PROGRESS, {
+    cleared: 0,
+    endless: 0,
+  });
   if (!r.session || !r.room) return null;
   const { code, you } = r.session;
   const room = r.room as RoomView;
   const cfg = sanitizeMonkeys(room.options);
+  const workshop = workshopOptions(
+    (room.options as { workshop?: unknown } | null)?.workshop,
+  );
   const isHost = room.host === you;
   const locked = !isHost || r.busy;
   const seats = [0, 1, 2];
@@ -53,7 +65,7 @@ export default function MonkeyLobby({ r }: { r: Api }) {
   const full = taken === 3;
 
   const set = (patch: Partial<MonkeyConfig>) =>
-    void r.setOptions({ ...cfg, ...patch });
+    void r.setOptions({ ...cfg, workshop, ...patch });
   const setSpec = (patch: Partial<Spec>) =>
     set({ custom: { ...cfg.custom, ...patch } });
   const unlocked = Math.min(CAMPAIGN.length, progress.cleared + 1);
@@ -214,7 +226,36 @@ export default function MonkeyLobby({ r }: { r: Api }) {
               {MODE_INFO[cfg.mode].blurb}
             </p>
 
-            {cfg.mode === 'campaign' && (
+            <label className='mt-3 flex min-h-11 items-center gap-2'>
+              <input
+                type='checkbox'
+                checked={!!workshop}
+                disabled={locked}
+                onChange={(event) =>
+                  void r.setOptions({
+                    ...cfg,
+                    workshop: event.target.checked ? workshopOptions({}) : null,
+                  })
+                }
+              />
+              Workshop 2.0 preview
+            </label>
+            {workshop && (
+              <WorkshopSettings
+                value={workshop}
+                mode={cfg.mode}
+                cleared={workshopProgress.cleared}
+                disabled={locked}
+                onChange={(patch) =>
+                  void r.setOptions({
+                    ...cfg,
+                    workshop: { ...workshop, ...patch },
+                  })
+                }
+              />
+            )}
+
+            {!workshop && cfg.mode === 'campaign' && (
               <div className='mt-3'>
                 <p className='mb-1.5 text-xs text-[var(--mute)]'>
                   Level (you have cleared {progress.cleared} of{' '}
@@ -245,21 +286,23 @@ export default function MonkeyLobby({ r }: { r: Api }) {
                 </div>
               </div>
             )}
-            {cfg.mode === 'endless' && (
+            {!workshop && cfg.mode === 'endless' && (
               <p className='mt-2 text-xs text-[var(--mute)]'>
                 Your best on this device: {progress.endless} bombs.
               </p>
             )}
 
-            {(cfg.mode === 'campaign' || cfg.mode === 'custom') && spec && (
-              <p className='mt-3 text-xs text-[var(--mute)]'>
-                {spec.modules} modules · {Math.floor(spec.seconds / 60)}:
-                {String(spec.seconds % 60).padStart(2, '0')} · {spec.mistakes}{' '}
-                mistakes allowed
-              </p>
-            )}
+            {!workshop &&
+              (cfg.mode === 'campaign' || cfg.mode === 'custom') &&
+              spec && (
+                <p className='mt-3 text-xs text-[var(--mute)]'>
+                  {spec.modules} modules · {Math.floor(spec.seconds / 60)}:
+                  {String(spec.seconds % 60).padStart(2, '0')} · {spec.mistakes}{' '}
+                  mistakes allowed
+                </p>
+              )}
 
-            {cfg.mode === 'custom' && (
+            {!workshop && cfg.mode === 'custom' && (
               <div className='mt-2 divide-y divide-line'>
                 <Stepper
                   label='Seconds on the clock'

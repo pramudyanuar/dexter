@@ -523,9 +523,10 @@ function roomTuning(room: Room) {
         ? Math.round(opts.maxStrikes)
         : MAX_STRIKES,
     leaveGraceMs:
-      typeof opts.leaveGraceSeconds === 'number' && opts.leaveGraceSeconds >= 3
+      GAMES[room.game].reconnectGraceMs?.(room.state) ??
+      (typeof opts.leaveGraceSeconds === 'number' && opts.leaveGraceSeconds >= 3
         ? Math.round(opts.leaveGraceSeconds) * 1000
-        : LEAVE_GRACE_MS,
+        : LEAVE_GRACE_MS),
   };
 }
 
