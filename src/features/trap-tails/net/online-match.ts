@@ -12,12 +12,13 @@ import {
   inArena,
   inputMask,
   lobbyId,
+  type LobbyPose,
   packMatch,
   packRace,
   readPacket,
 } from './protocol';
 import { type ConnectionView, connectRoom, roomCall } from './rtc';
-import { courseAt } from '../content';
+import { type ArenaId, courseAt, DEFAULT_BOUNDS } from '../content';
 import {
   type Action,
   CRATE_OPEN_TICK,
@@ -34,6 +35,7 @@ const IDLE = fromMask(0);
 const GRACE = 25_000;
 const SNAPSHOT_EVERY = 3;
 const INPUT_HISTORY = 24;
+const LOBBY_INTERVAL = 120;
 type Command = GuestPacket & { type: 'input' };
 type Sample = { race: Race; at: number };
 type Pending = { seq: number; input: Input };
@@ -50,6 +52,7 @@ export type OnlineView = ConnectionView & {
   latency: number | null;
   lost: boolean;
   paused: boolean;
+  votes: (ArenaId | null)[];
 };
 
 export function openOnlineMatch(
@@ -81,6 +84,12 @@ export function openOnlineMatch(
   let predictionAim = { x: 0, y: 0 };
   let samples: Sample[] = [];
   let jumpQueued = false;
+  let lastLobbySent = 0;
+  const votes: (ArenaId | null)[] = [null, null, null, null];
+  const lobbyPlayers = new Map<
+    number,
+    { previous: LobbyPose; player: LobbyPose; at: number; seq: number }
+  >();
   const cursors = new Map<number, Cursor>();
   const commands = new Map<number, Command>();
   const commandTime = new Map<number, number>();
@@ -96,12 +105,25 @@ export function openOnlineMatch(
     pending: true,
     error: '',
   };
-  let roster: { members: (string | null)[]; connected: number[] } | undefined;
+  let roster:
+    | {
+        members: (string | null)[];
+        connected: number[];
+        votes?: (ArenaId | null)[];
+      }
+    | undefined;
   let lobbyState = '';
   function publish() {
     const publicRoster =
       authority || !view.connected.includes(0) ? undefined : roster;
-    notify({ ...view, ...publicRoster, latency, lost, paused });
+    notify({
+      ...view,
+      ...publicRoster,
+      latency,
+      lost,
+      paused,
+      votes: authority ? [...votes] : (publicRoster?.votes ?? []),
+    });
   }
   function header(): Envelope {
     return {
@@ -128,6 +150,33 @@ export function openOnlineMatch(
     if (!match) return;
     send({ type: 'sync', state: packMatch(match), paused }, true, seat);
   }
+  function sendRoster(seat: number | null = null) {
+    if (view.members.length === 4) {
+      send(
+        {
+          type: 'room',
+          members: view.members,
+          connected: view.connected,
+          votes,
+        },
+        true,
+        seat,
+      );
+    }
+  }
+  function rememberLobby(seat: number, player: LobbyPose, seq: number) {
+    const old = lobbyPlayers.get(seat);
+    if (seat === session.seat || (old && seq <= old.seq)) return false;
+    const at = performance.now();
+    if (authority && old && at - old.at < LOBBY_INTERVAL * 0.65) return false;
+    lobbyPlayers.set(seat, {
+      previous: old?.player ?? player,
+      player,
+      at,
+      seq,
+    });
+    return true;
+  }
   function acceptAction(action: Action) {
     if (!match || paused) return;
     const next = dispatchMatch(match, action);
@@ -141,6 +190,15 @@ export function openOnlineMatch(
     if (msg.type === 'room' && reliable) {
       roster = msg;
       publish();
+      return;
+    }
+    if (
+      msg.type === 'lobbyPose' &&
+      !reliable &&
+      !match &&
+      msg.matchId === lobbyId
+    ) {
+      rememberLobby(msg.seat, msg.player, msg.seq);
       return;
     }
     if (msg.type === 'pong' && !reliable) {
@@ -205,7 +263,7 @@ export function openOnlineMatch(
     if (
       msg.type === 'cursor' &&
       msg.seat < match.rules.seats &&
-      inArena(msg.cursor)
+      inArena(msg.cursor, match.course.bounds)
     ) {
       if (msg.seq <= (lastPreview.get(msg.seat) ?? 0)) return;
       lastPreview.set(msg.seat, msg.seq);
@@ -263,8 +321,25 @@ export function openOnlineMatch(
     const packet = readPacket(raw, 'guest');
     if (!packet) return;
     if (packet.type === 'hello' && reliable) {
-      sync(seat);
+      if (match) sync(seat);
+      else sendRoster(seat);
       return;
+    }
+    if (!match && packet.matchId === lobbyId && view.connected.includes(seat)) {
+      if (packet.type === 'lobbyVote' && reliable) {
+        votes[seat] = packet.arena;
+        sendRoster();
+        publish();
+        return;
+      }
+      if (
+        packet.type === 'lobbyPose' &&
+        !reliable &&
+        rememberLobby(seat, packet.player, packet.seq)
+      ) {
+        send({ type: 'lobbyPose', player: packet.player, seat }, false);
+        return;
+      }
     }
     if (packet.type === 'ping' && !reliable) {
       send({ type: 'pong', stamp: packet.stamp }, false, seat);
@@ -300,7 +375,7 @@ export function openOnlineMatch(
       packet.type === 'preview' &&
       !reliable &&
       match.phase === 'build' &&
-      inArena(packet.cursor) &&
+      inArena(packet.cursor, match.course.bounds) &&
       packet.seq > (lastPreview.get(seat) ?? 0)
     ) {
       lastPreview.set(seat, packet.seq);
@@ -319,7 +394,12 @@ export function openOnlineMatch(
             commands.delete(i);
           }
         for (const i of next.connected) offline.delete(i);
+        for (let i = 1; i < votes.length; i++) {
+          if (!next.members[i]) votes[i] = null;
+          if (!next.connected.includes(i)) lobbyPlayers.delete(i);
+        }
       } else if (!next.connected.includes(0) && view.connected.includes(0)) {
+        lobbyPlayers.clear();
         disconnectedAt = now;
         reconnecting = true;
       } else if (next.connected.includes(0)) {
@@ -331,10 +411,7 @@ export function openOnlineMatch(
         const state = JSON.stringify([next.members, next.connected]);
         if (next.members.length === 4 && lobbyState !== state) {
           lobbyState = state;
-          send(
-            { type: 'room', members: next.members, connected: next.connected },
-            true,
-          );
+          sendRoster();
         }
       }
       publish();
@@ -407,6 +484,43 @@ export function openOnlineMatch(
     authority,
     current: () => match,
     cursors: () => cursors,
+    vote(arena: ArenaId) {
+      if (match || closed) return;
+      if (authority) {
+        votes[session.seat] = arena;
+        sendRoster();
+        publish();
+      } else send({ type: 'lobbyVote', arena }, true);
+    },
+    sendLobbyPose({ x, y, facing, pose }: LobbyPose, now: number) {
+      if (match || closed || now - lastLobbySent < LOBBY_INTERVAL) return;
+      lastLobbySent = now;
+      const player = {
+        x: Math.max(-1, Math.min(DEFAULT_BOUNDS.width + 1, x)),
+        y: Math.max(-2, Math.min(DEFAULT_BOUNDS.height + 2, y)),
+        facing,
+        pose,
+      };
+      if (authority)
+        send({ type: 'lobbyPose', player, seat: session.seat }, false);
+      else send({ type: 'lobbyPose', player }, false);
+    },
+    displayLobby(now: number) {
+      return [...lobbyPlayers].flatMap(([seat, { previous, player, at }]) => {
+        if (now - at > LOBBY_INTERVAL * 12) return [];
+        const blend = Math.min(1, (now - at) / LOBBY_INTERVAL);
+        return [
+          {
+            seat,
+            player: {
+              ...player,
+              x: previous.x + (player.x - previous.x) * blend,
+              y: previous.y + (player.y - previous.y) * blend,
+            },
+          },
+        ];
+      });
+    },
     async start(rules: Rules) {
       if (!authority) return;
       if (!match) await wire.lock(rules.seats);
@@ -598,6 +712,15 @@ export function openOnlineMatch(
         ...after.race,
         tick,
         players,
+        corpses: after.race.corpses.map((body, i) => {
+          const old = before.race.corpses[i];
+          if (!body || !old) return body;
+          return {
+            ...body,
+            x: old.x + (body.x - old.x) * alpha,
+            y: old.y + (body.y - old.y) * alpha,
+          };
+        }),
         layout: {
           ...courseAt(match.course, tick, [], after.race.layout.crumbles),
           bolts: after.race.layout.bolts,

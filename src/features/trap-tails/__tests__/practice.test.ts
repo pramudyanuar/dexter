@@ -1,5 +1,11 @@
 import { artSheets, seatsArt, spriteFrame } from '../art';
-import { frameRunners, WIDE } from '../camera';
+import {
+  frameRunners,
+  viewportToWorld,
+  WIDE,
+  wideFrame,
+  worldToViewport,
+} from '../camera';
 import { type Course, courses, HEIGHT, WIDTH } from '../content';
 import {
   BODY_HEIGHT,
@@ -22,6 +28,19 @@ const course: Course = {
   surfaces: [{ id: 'floor', type: 'wood', x: 0, y: 2, w: 25, h: 1 }],
   saws: [],
 };
+
+test('Rain Barrel Yard preserves a 28 by 19 world inside the 16:9 camera', () => {
+  const bounds = courses.barrel.bounds;
+  const projection = wideFrame(bounds);
+  const edge = worldToViewport(
+    { x: bounds.width, y: bounds.height },
+    projection,
+  );
+  expect(edge.x).toBeLessThan(1);
+  expect(edge.y).toBeCloseTo(0);
+  expect(viewportToWorld(edge, projection)).toEqual({ x: 28, y: 19 });
+  expect(frameRunners([], true, bounds)).toEqual(projection);
+});
 
 test.each([
   ['cannery', 'RRJJJRRRRRJJJRWHWWHHWWWWHHJRRRJJRJRRRRJJJRRRRRR'],

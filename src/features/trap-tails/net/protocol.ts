@@ -1,11 +1,17 @@
 import { z } from 'zod';
 
 import { idSchema, seatSchema } from './admission';
-import { arenaIds, type Course, courseAt, HEIGHT, WIDTH } from '../content';
-import { assembledCourse, itemIds, partyCourses } from '../items';
-import type { Match, Race } from '../match';
+import { arenaIds, type Course, courseAt, DEFAULT_BOUNDS } from '../content';
+import { assembledCourse, BOARD_LIMIT, itemIds, partyCourses } from '../items';
+import {
+  type Match,
+  MAX_CATEGORY_POINTS,
+  MAX_ITEM_WEIGHT,
+  type Race,
+  scoreCategories,
+} from '../match';
 import { PORTAL_COOLDOWN } from '../mechanisms';
-import type { Input } from '../movement';
+import { CORPSE_LIMIT, type Input } from '../movement';
 
 const integer = (max: number) => z.number().int().min(0).max(max);
 const sequence = integer(10_000_000);
@@ -25,8 +31,8 @@ const part = cursor.extend({
   owner: seatSchema,
 });
 const award = z.object({
-  category: z.enum(['goal', 'first', 'solo', 'trap', 'coin', 'comeback']),
-  points: integer(1920),
+  category: z.enum(scoreCategories),
+  points: integer(BOARD_LIMIT * MAX_CATEGORY_POINTS),
   round: integer(15),
 });
 const pose = z.enum([
@@ -67,21 +73,67 @@ const bolt = point.extend({
   stopped: z.boolean().optional(),
   kind: z.literal('glider').optional(),
 });
-const race = z.object({
-  tick: integer(3700),
-  players: z.array(player).min(2).max(4),
-  active: z.array(seatSchema).min(2).max(4),
-  finished: z.array(integer(3700).nullable()).min(2).max(4),
-  collected: z.record(z.string().regex(/^part-\d+$/), seatSchema),
-  bolts: z.array(bolt).max(48),
-  crumbles: z.record(z.string().regex(/^part-\d+$/), integer(3700)).optional(),
-});
+const race = z
+  .object({
+    tick: integer(3700),
+    players: z.array(player).min(2).max(4),
+    active: z.array(seatSchema).min(2).max(4),
+    finished: z.array(integer(3700).nullable()).min(2).max(4),
+    collected: z.record(z.string().regex(/^part-\d+$/), seatSchema),
+    bolts: z.array(bolt).max(48),
+    crumbles: z
+      .record(z.string().regex(/^part-\d+$/), integer(3700))
+      .refine((entries) => Object.keys(entries).length <= BOARD_LIMIT)
+      .optional(),
+    corpses: z
+      .array(
+        player
+          .pick({ x: true, y: true, vx: true, vy: true, ground: true })
+          .extend({ life: integer(CORPSE_LIMIT).min(1) })
+          .nullable(),
+      )
+      .min(2)
+      .max(4)
+      .optional(),
+    postmortem: z.array(integer(3700).nullable()).min(2).max(4).optional(),
+  })
+  .refine(
+    (r) =>
+      (!r.corpses || r.corpses.length === r.players.length) &&
+      (!r.postmortem || r.postmortem.length === r.players.length),
+  );
 const rules = z.object({
   seats: z.union([z.literal(2), z.literal(3), z.literal(4)]),
   arena: z.enum(arenaIds).optional(),
   rounds: integer(15).min(5),
   target: integer(1200).min(300),
   doubleDraft: z.boolean(),
+  itemWeights: z.partialRecord(item, integer(MAX_ITEM_WEIGHT)).optional(),
+  scoring: z
+    .object({
+      gates: z
+        .partialRecord(z.enum(scoreCategories), z.enum(['mixedOnly', 'always']))
+        .optional(),
+      points: z
+        .partialRecord(z.enum(scoreCategories), integer(MAX_CATEGORY_POINTS))
+        .optional(),
+      postmortem: z.boolean().optional(),
+      corpseCoins: z.boolean().optional(),
+      corpseBounce: z.boolean().optional(),
+    })
+    .optional(),
+});
+const lobbyPose = z.object({
+  x: z
+    .number()
+    .min(-1)
+    .max(DEFAULT_BOUNDS.width + 1),
+  y: z
+    .number()
+    .min(-2)
+    .max(DEFAULT_BOUNDS.height + 2),
+  facing: z.union([z.literal(-1), z.literal(1)]),
+  pose,
 });
 const ledger = z.array(z.array(award).max(120)).min(2).max(4);
 const match = z
@@ -143,6 +195,12 @@ const guestAction = z.discriminatedUnion('type', [
 ]);
 const guest = z.discriminatedUnion('type', [
   z.object({ ...envelope, type: z.literal('hello') }),
+  z.object({ ...envelope, type: z.literal('lobbyPose'), player: lobbyPose }),
+  z.object({
+    ...envelope,
+    type: z.literal('lobbyVote'),
+    arena: z.enum(arenaIds),
+  }),
   z.object({ ...envelope, type: z.literal('action'), action: guestAction }),
   z.object({
     ...envelope,
@@ -160,6 +218,13 @@ const host = z.discriminatedUnion('type', [
     type: z.literal('room'),
     members: z.array(z.string().max(40).nullable()).length(4),
     connected: z.array(seatSchema).max(4),
+    votes: z.array(z.enum(arenaIds).nullable()).length(4).optional(),
+  }),
+  z.object({
+    ...envelope,
+    type: z.literal('lobbyPose'),
+    seat: seatSchema,
+    player: lobbyPose,
   }),
   z.object({
     ...envelope,
@@ -190,6 +255,7 @@ export type HostPacket = z.infer<typeof host>;
 export type WireRace = z.infer<typeof race>;
 export type WireMatch = z.infer<typeof match>;
 export type Cursor = z.infer<typeof cursor>;
+export type LobbyPose = z.infer<typeof lobbyPose>;
 
 export function readPacket(raw: unknown, from: 'guest'): GuestPacket | null;
 export function readPacket(raw: unknown, from: 'host'): HostPacket | null;
@@ -212,10 +278,17 @@ export function readPacket(
   }
 }
 
-export function packRace({ layout, ...r }: Race): WireRace {
+export function packRace({
+  layout,
+  corpses,
+  postmortem,
+  ...r
+}: Race): WireRace {
   return {
     ...r,
     bolts: layout.bolts,
+    ...(corpses.some(Boolean) ? { corpses } : {}),
+    ...(postmortem.some((finish) => finish !== null) ? { postmortem } : {}),
     ...(Object.keys(layout.crumbles).length
       ? { crumbles: layout.crumbles }
       : {}),
@@ -225,9 +298,14 @@ export function packMatch({ course: _, race, ...state }: Match): WireMatch {
   return { ...state, race: packRace(race) };
 }
 export function buildRace(wire: WireRace, course: Course): Race {
-  const { bolts, crumbles, ...r } = wire;
+  const { bolts, crumbles, corpses, postmortem, ...r } = wire;
   const layout = courseAt(course, r.tick, [], crumbles);
-  return { ...r, layout: { ...layout, bolts } };
+  return {
+    ...r,
+    layout: { ...layout, bolts },
+    corpses: corpses ?? r.players.map(() => null),
+    postmortem: postmortem ?? r.players.map(() => null),
+  };
 }
 export function buildMatch(
   wire: WireMatch,
@@ -282,8 +360,11 @@ export function fromMask(mask: number, jumpPressed = false): Input {
   };
 }
 
-export function inArena(cursor: Cursor) {
+export function inArena(cursor: Cursor, bounds = DEFAULT_BOUNDS) {
   return (
-    cursor.x >= 0 && cursor.x <= WIDTH && cursor.y >= 0 && cursor.y <= HEIGHT
+    cursor.x >= 0 &&
+    cursor.x <= bounds.width &&
+    cursor.y >= 0 &&
+    cursor.y <= bounds.height
   );
 }

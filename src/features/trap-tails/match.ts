@@ -1,6 +1,6 @@
 import { seededRandom } from '@/features/games/logic/seeded-random';
 
-import { type ArenaId, type Course, courseAt } from './content';
+import { type ArenaId, type Course, courseAt, DEFAULT_BOUNDS } from './content';
 import {
   assembledCourse,
   BOARD_LIMIT,
@@ -14,11 +14,14 @@ import {
 } from './items';
 import type { Direction, Point } from './mechanisms';
 import {
+  type Corpse,
+  CORPSE_LIMIT,
   type Input,
   type Layout,
   newRun,
   type Player,
   startCrumbles,
+  stepCorpse,
   stepRun,
   touchesCoin,
 } from './movement';
@@ -32,7 +35,14 @@ export type Phase =
   | 'result'
   | 'score'
   | 'victory';
-export type Category = 'goal' | 'first' | 'solo' | 'trap' | 'coin' | 'comeback';
+export type Category = keyof typeof SCORE;
+export type ScoreRules = {
+  gates?: Partial<Record<Category, 'mixedOnly' | 'always'>>;
+  points?: Partial<Record<Category, number>>;
+  postmortem?: boolean;
+  corpseCoins?: boolean;
+  corpseBounce?: boolean;
+};
 type Token = { id: string; item: ItemId };
 export const CRATE_OPEN_TICK = 578;
 
@@ -45,12 +55,15 @@ export type Rules = {
   rounds: number;
   target: number;
   doubleDraft: boolean;
+  scoring?: ScoreRules;
+  itemWeights?: Partial<Record<ItemId, number>>;
 };
 export type Award = { category: Category; points: number; round: number };
 export type RunnerResult = {
   finish: number | null;
   killer?: number;
   coins: number;
+  postmortem?: number | null;
 };
 export type Outcome = 'all' | 'none' | 'mixed';
 export type Race = {
@@ -60,6 +73,8 @@ export type Race = {
   active: number[];
   finished: (number | null)[];
   collected: Record<string, number>;
+  corpses: (Corpse | null)[];
+  postmortem: (number | null)[];
 };
 export type Match = {
   rules: Rules;
@@ -109,7 +124,11 @@ export const SCORE = {
   trap: 20,
   coin: 30,
   comeback: 40,
+  postmortem: 40,
 } as const;
+export const scoreCategories = Object.keys(SCORE) as Category[];
+export const MAX_CATEGORY_POINTS = 300;
+export const MAX_ITEM_WEIGHT = 8;
 
 const seats = (count: number) => Array.from({ length: count }, (_, i) => i);
 const timer = (state: Match, phase: Exclude<Phase, 'victory'>): Match => ({
@@ -129,6 +148,8 @@ function resetRace(course: Course, count: number, active = seats(count)): Race {
     ),
     finished: seats(count).map(() => null),
     collected: {},
+    corpses: seats(count).map(() => null),
+    postmortem: seats(count).map(() => null),
   };
 }
 
@@ -160,42 +181,56 @@ export function newMatch(rules: Rules, seed: number): Match {
   };
 }
 
-function startDraft(state: Match) {
+function startDraft(state: Match): Match {
   const random = seededRandom(
     (state.seed ^
       Math.imul(state.round, 0x9e3779b9) ^
       Math.imul(state.box, 0x85ebca6b)) >>>
       0,
   );
-  const count = state.rules.seats + 2;
+  const candidates = itemIds.filter(
+    (id) =>
+      state.rules.itemWeights?.[id] !== 0 &&
+      (id !== 'bomb' || state.board.length > 0),
+  );
+  if (candidates.length === 0) {
+    return afterBuild({
+      ...state,
+      offers: [],
+      picks: seats(state.rules.seats).map(() => null),
+    });
+  }
+  const count = Math.min(state.rules.seats + 2, candidates.length);
   const drawn: ItemId[] = [];
   if (
     (state.board.length >= BOARD_LIMIT || state.allFailed >= 2) &&
-    state.board.length > 0
+    candidates.includes('bomb')
   )
     drawn.push('bomb');
   while (drawn.length < count) {
-    const candidates = itemIds.filter(
-      (id) => !drawn.includes(id) && (id !== 'bomb' || state.board.length > 0),
-    );
-    const tickets = candidates.flatMap((item) => {
-      const group = ITEMS[item].group;
-      const weight =
-        group === 'path'
-          ? state.round === 1
-            ? 6
-            : state.allFailed >= 2
-              ? 5
-              : 3
-          : group === 'hazard'
-            ? 2
-            : 1;
-      return Array<ItemId>(weight).fill(item);
-    });
+    const tickets = candidates
+      .filter((id) => !drawn.includes(id))
+      .flatMap((item) => {
+        const group = ITEMS[item].group;
+        const weight =
+          state.rules.itemWeights?.[item] ??
+          (group === 'path'
+            ? state.round === 1
+              ? 6
+              : state.allFailed >= 2
+                ? 5
+                : 3
+            : group === 'hazard'
+              ? 2
+              : 1);
+        return Array<ItemId>(weight).fill(item);
+      });
     drawn.push(tickets[Math.floor(random() * tickets.length)]);
   }
-  if (state.round === 1 && !drawn.some((id) => ITEMS[id].group === 'path'))
-    drawn[0] = 'plank';
+  if (state.round === 1 && !drawn.some((id) => ITEMS[id].group === 'path')) {
+    const path = candidates.find((id) => ITEMS[id].group === 'path');
+    if (path) drawn[0] = path;
+  }
   const offers = drawn.map((item, i) => ({
     id: `${state.round}.${state.box}.${i}`,
     item,
@@ -215,7 +250,7 @@ function startBuild(state: Match) {
     : timer({ ...state, done }, 'build');
 }
 
-function afterBuild(state: Match) {
+function afterBuild(state: Match): Match {
   if (state.rules.seats === 2 && state.rules.doubleDraft && state.box === 1) {
     return startDraft({ ...state, box: 2 });
   }
@@ -295,6 +330,7 @@ export function scoreRound(
   results: RunnerResult[],
   streaks: number[],
   round: number,
+  scoring: ScoreRules = {},
 ) {
   const finishers = seats(results.length)
     .filter((i) => results[i].finish !== null)
@@ -307,25 +343,33 @@ export function scoreRound(
         : 'mixed';
   const awards: Award[][] = results.map(() => []);
   const add = (seat: number, category: Category, count = 1) => {
-    awards[seat].push({ category, points: SCORE[category] * count, round });
+    if (outcome !== 'mixed' && scoring.gates?.[category] !== 'always') return;
+    const points = (scoring.points?.[category] ?? SCORE[category]) * count;
+    if (points > 0) awards[seat].push({ category, points, round });
   };
-  if (outcome === 'mixed') {
-    for (const i of finishers) {
-      add(i, 'goal');
-      if (finishers.length === 1) add(i, 'solo');
-      else if (i === finishers[0]) add(i, 'first');
-      if (results[i].coins) add(i, 'coin', results[i].coins);
-      if (streaks[i] >= 2) add(i, 'comeback');
-    }
-    results.forEach((player, i) => {
-      if (
-        player.killer !== undefined &&
-        player.killer !== i &&
-        awards[player.killer]
-      )
-        add(player.killer, 'trap');
-    });
+  for (const i of finishers) {
+    add(i, 'goal');
+    if (finishers.length === 1) add(i, 'solo');
+    else if (i === finishers[0]) add(i, 'first');
+    if (results[i].coins) add(i, 'coin', results[i].coins);
+    if (streaks[i] >= 2) add(i, 'comeback');
   }
+  results.forEach((player, i) => {
+    if (
+      player.killer !== undefined &&
+      player.killer !== i &&
+      awards[player.killer]
+    )
+      add(player.killer, 'trap');
+    if (
+      player.finish === null &&
+      player.postmortem != null &&
+      scoring.postmortem !== false
+    ) {
+      add(i, 'postmortem');
+      if (scoring.corpseCoins && player.coins) add(i, 'coin', player.coins);
+    }
+  });
   return {
     awards,
     outcome,
@@ -359,6 +403,20 @@ function stepRace(
   const layout = courseAt(state.course, tick, old.layout.bolts, crumbles);
   const collected = { ...old.collected };
   const finished = [...old.finished];
+  const postmortem = [...old.postmortem];
+  const scoring = state.rules.scoring;
+  const corpses = old.corpses.map((corpse, i) => {
+    if (!corpse || forfeits?.has(i)) return null;
+    const moved = stepCorpse(
+      corpse,
+      old.layout,
+      layout,
+      state.course,
+      scoring?.corpseBounce ?? false,
+    );
+    if (moved.finished) postmortem[i] = tick;
+    return moved.body;
+  });
   const players = old.players.map((player, i) => {
     if (!old.active.includes(i)) return player;
     if (forfeits?.has(i) && player.pose !== 'finish') {
@@ -366,6 +424,8 @@ function stepRace(
         ? player
         : { ...player, pose: 'dead' as const, age: 0 };
     }
+    if (!state.tieAttempt && state.left === 0 && old.tick >= SECONDS.race * 60)
+      return player;
     if (state.tieAttempt && player.pose === 'dead' && player.age >= 75) {
       return newRun(
         state.course,
@@ -378,7 +438,21 @@ function stepRace(
       inputs[i] ?? neutral,
       layout,
     ).player;
-    if (player.pose === 'finish' || next.pose === 'dead') return next;
+    if (next.pose === 'dead') {
+      if (
+        !state.tieAttempt &&
+        scoring?.postmortem !== false &&
+        player.pose !== 'dead' &&
+        next.y >= -1 &&
+        next.x >= -0.5 &&
+        next.x <= (state.course.bounds ?? DEFAULT_BOUNDS).width + 0.5
+      ) {
+        const { x, y, vx, vy, ground } = next;
+        corpses[i] = { x, y, vx, vy, ground, life: CORPSE_LIMIT };
+      }
+      return next;
+    }
+    if (player.pose === 'finish') return next;
     if (next.pose === 'finish') finished[i] = tick;
     if (!state.tieAttempt) {
       for (const gadget of layout.gadgets) {
@@ -392,7 +466,16 @@ function stepRace(
     }
     return next;
   });
-  const race: Race = { ...old, tick, layout, players, collected, finished };
+  const race: Race = {
+    ...old,
+    tick,
+    layout,
+    players,
+    collected,
+    finished,
+    corpses,
+    postmortem,
+  };
   const next = { ...state, race };
   if (state.tieAttempt) {
     const winner = old.active.find((i) => finished[i] !== null);
@@ -424,8 +507,9 @@ function stepRace(
     } as Match;
   }
   if (
-    state.left > 0 &&
-    !players.every((p) => p.pose === 'finish' || p.pose === 'dead')
+    corpses.some(Boolean) ||
+    (state.left > 0 &&
+      !players.every((p) => p.pose === 'finish' || p.pose === 'dead'))
   )
     return next;
   const scored = scoreRound(
@@ -433,9 +517,11 @@ function stepRace(
       finish: finished[i],
       killer: p.killer,
       coins: Object.values(collected).filter((owner) => owner === i).length,
+      postmortem: postmortem[i],
     })),
     state.streaks,
     state.round,
+    scoring,
   );
   const scores = state.scores.map((events, i) => [
     ...events,
@@ -461,7 +547,7 @@ export function tickParty(
   forfeits?: ReadonlySet<number>,
 ): Match {
   if (state.phase === 'victory') return state;
-  const next = { ...state, left: state.left - 1 };
+  const next = { ...state, left: Math.max(0, state.left - 1) };
   if (next.phase === 'race') return stepRace(next, inputs, forfeits);
   if (next.left > 0) return next;
   switch (next.phase) {

@@ -45,6 +45,24 @@ test('the yard wind housing stays clear of placed objects', () => {
     previewPlacement([], 'coin', location, partyCourses.barrel).error,
   ).toBe('blocked');
 });
+test('the yard permits the 19th row and rejects placement past width 28', () => {
+  expect(
+    previewPlacement(
+      [],
+      'coin',
+      { x: 14, y: 18.5, turn: 0 },
+      partyCourses.barrel,
+    ).error,
+  ).toBeUndefined();
+  expect(
+    previewPlacement(
+      [],
+      'coin',
+      { x: 28.5, y: 8, turn: 0 },
+      partyCourses.barrel,
+    ).error,
+  ).toBe('bounds');
+});
 const neutral: Input = {
   direction: 0,
   sprint: false,
@@ -96,6 +114,18 @@ test('one shared seeded crate, atomic claim, stale or cloned duplicates are reje
   expect(
     dispatchMatch(claimed, { ...action, serial: m.serial - 1, seat: 1 }),
   ).toBe(claimed);
+});
+
+test('a disabled item stays out of the crate and an empty pool advances to countdown', () => {
+  const itemWeights = Object.fromEntries(itemIds.map((id) => [id, 0]));
+  const match = newMatch({ ...rules, itemWeights, doubleDraft: true }, 3);
+  const countdown = expire(match);
+  expect(countdown).toMatchObject({ phase: 'countdown', box: 2, offers: [] });
+  expect(
+    open(
+      newMatch({ ...rules, itemWeights: { ...itemWeights, glider: 8 } }, 3),
+    ).offers.map((offer) => offer.item),
+  ).toEqual(['glider']);
 });
 
 test('build commits once, persists to the next round, and leaves concurrent blocked picks available', () => {
@@ -612,6 +642,78 @@ test('a shared coin belongs to one seat even on simultaneous contact and restore
   const score = expire(expire(expire(next)));
   const reset = expire(open(score));
   expect(reset.race.collected).toEqual({});
+});
+
+test('postmortem scoring waits for the physics proxy and commits one award without alive finish points', () => {
+  const stage: Course = {
+    ...course,
+    goal: { x: 6.1, y: 2, w: 1.1, h: 1.8 },
+    saws: [{ x: 5.25, y: 2.4, travel: 0, period: 180, owner: 1 }],
+  };
+  const frame = newRun(stage);
+  const base = newMatch(rules, 7);
+  let state: Match = {
+    ...base,
+    course: stage,
+    phase: 'race',
+    left: 2700,
+    race: {
+      ...base.race,
+      layout: frame.layout,
+      players: [
+        { ...frame.player, vx: 9 },
+        { ...frame.player, pose: 'finish' },
+      ],
+      finished: [null, 1],
+    },
+  };
+  state = tickParty(state);
+  expect(state.phase).toBe('race');
+  expect(state.race.corpses[0]).toMatchObject({ life: 180 });
+  expect(state.race.finished[0]).toBeNull();
+  while (state.phase === 'race' && state.race.tick < 181) {
+    state = tickParty(state, [
+      { ...neutral, direction: -1, jumpHeld: true, jumpPressed: true },
+    ]);
+  }
+  expect(state.phase).toBe('result');
+  expect(state.race.players[0].pose).toBe('dead');
+  expect(state.race.postmortem[0]).toBe(state.race.tick);
+  expect(state.scores[0]).toEqual([
+    { category: 'postmortem', points: 40, round: 1 },
+  ]);
+  expect(state.scores[1].map((event) => event.category)).toEqual([
+    'goal',
+    'solo',
+    'trap',
+  ]);
+  expect(tickParty(state).scores).toEqual(state.scores);
+});
+
+test('postmortem points and carried coins follow independent outcome gates', () => {
+  const results = [
+    { finish: null, postmortem: 20, coins: 1 },
+    { finish: null, coins: 0 },
+  ];
+  expect(scoreRound(results, [0, 0], 1).awards).toEqual([[], []]);
+  const scoring = {
+    gates: { postmortem: 'always', coin: 'always' },
+    points: { postmortem: 75 },
+  } as const;
+  expect(
+    scoreRound(results, [0, 0], 1, scoring).awards[0].map(
+      (event) => event.points,
+    ),
+  ).toEqual([75]);
+  expect(
+    scoreRound(results, [0, 0], 1, {
+      ...scoring,
+      corpseCoins: true,
+    }).awards[0].map((event) => event.points),
+  ).toEqual([75, 30]);
+  expect(
+    scoreRound(results, [0, 0], 1, { ...scoring, postmortem: false }).awards[0],
+  ).toEqual([]);
 });
 
 test('tiebreak respawns eliminated seats and awards only the first player to touch the goal', () => {

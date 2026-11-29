@@ -1,11 +1,10 @@
 import {
   type Course,
   courses,
-  HEIGHT,
+  DEFAULT_BOUNDS,
   type Rect,
   SAW_RADIUS,
   type Surface,
-  WIDTH,
 } from './content';
 import {
   at,
@@ -244,6 +243,7 @@ export function previewPlacement(
   base = partyBase,
   board = assembledCourse(parts, base),
 ): Preview {
+  const { width, height } = base.bounds ?? DEFAULT_BOUNDS;
   let point: Position = {
     x: Math.round(position.x * 2) / 2,
     y: Math.round(position.y * 2) / 2,
@@ -272,7 +272,7 @@ export function previewPlacement(
     error,
   });
   if (item === 'bomb') {
-    if (point.x < 0 || point.y < 0 || point.x > WIDTH || point.y > HEIGHT)
+    if (point.x < 0 || point.y < 0 || point.x > width || point.y > height)
       return result('bounds');
     return result(targets.length ? undefined : 'empty');
   }
@@ -328,8 +328,8 @@ export function previewPlacement(
       (rect) =>
         rect.x < 0 ||
         rect.y < 0 ||
-        rect.x + rect.w > WIDTH ||
-        rect.y + rect.h > HEIGHT,
+        rect.x + rect.w > width ||
+        rect.y + rect.h > height,
     )
   )
     return result('bounds');

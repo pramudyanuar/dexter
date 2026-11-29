@@ -78,6 +78,7 @@ export const categoryCopy: Record<Category, string> = {
   trap: 'Jebakan',
   coin: 'Koin',
   comeback: 'Bangkit',
+  postmortem: 'Finis setelah gugur',
 };
 export const categoryColor: Record<Category, string> = {
   goal: '#347b74',
@@ -86,6 +87,7 @@ export const categoryColor: Record<Category, string> = {
   trap: '#a8523b',
   coin: '#bb7628',
   comeback: '#67608a',
+  postmortem: '#7c578e',
 };
 export const outcomeCopy: Record<Outcome, string> = {
   all: 'Semua finis. Buat lintasannya lebih sulit!',
@@ -103,9 +105,8 @@ export const errorCopy: Record<PlacementError, string> = {
 };
 export const partyCopy = {
   name: 'Party lokal',
-  gate: 'PARTY [E]',
-  setup:
-    'Bermain di satu keyboard. Pilih bagian dari satu peti, lalu ubah lintasannya setiap ronde.',
+  setup: 'Pilih bagian dari satu peti, lalu ubah lintasannya setiap ronde.',
+  gamepad: 'Gamepad · A pilih atau lompat · B lewati · X putar · RT sprint',
   practice: 'Kembali ke latihan',
   players: 'Pemain',
   rounds: 'Maks. ronde',
@@ -136,6 +137,8 @@ export const partyCopy = {
   firstToFinish: 'Pemain yang mencapai finis lebih dulu menang.',
   finish: 'Finis',
   dead: 'Gugur',
+  postmortem: 'Finis setelah gugur',
+  underdog: 'Bonus bangkit tersedia',
   timeout: 'Waktu habis',
   racer: 'Berbalapan',
   ready: 'Siap',

@@ -39,6 +39,7 @@ export type Saw = {
 };
 export type Course = {
   theme?: 'cannery' | 'barrel';
+  bounds?: { width: number; height: number };
   surfaces: Surface[];
   saws: Saw[];
   gadgets?: Gadget[];
@@ -48,8 +49,16 @@ export type Course = {
 
 export const WIDTH = 32;
 export const HEIGHT = 18;
+export const DEFAULT_BOUNDS = { width: WIDTH, height: HEIGHT };
 export const SAW_RADIUS = 0.47;
-export const WORKSHOP_PARTY_SIGN = { x: 5.65, y: 5.14 };
+export const workshopStations = {
+  online: { x: 3.85, y: 4.35, sign: 'ONLINE [E]' },
+  local: { x: 6.15, y: 4.35, sign: 'PARTY [E]' },
+  inventory: { x: 10.15, y: 4.53, sign: 'INVENTARIS [E]' },
+  cannery: { x: 15.85, y: 5.56, sign: 'CLOUD CANNERY [E]' },
+  barrel: { x: 19.3, y: 6.18, sign: 'RAIN BARREL [E]' },
+} as const;
+export type StationId = keyof typeof workshopStations;
 export type CrumbleStarts = Record<string, number>;
 
 const surface = (
@@ -208,6 +217,7 @@ export const courses = {
   },
   barrel: {
     theme: 'barrel',
+    bounds: { width: 28, height: 19 },
     start: { x: 2, y: 3.6 },
     goal: { x: 25.5, y: 6.2, w: 1.15, h: 1.7 },
     surfaces: [

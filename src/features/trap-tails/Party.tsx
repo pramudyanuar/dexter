@@ -19,8 +19,11 @@ import useSfx from '@/features/games/components/sekata/useSfx';
 import { shouldIgnoreGameKey } from '@/features/games/components/snake/controls';
 
 import { seatsArt } from './art';
-import { type ArenaId, arenaIds, HEIGHT, WIDTH } from './content';
+import { ASPECT, viewportToWorld, wideFrame, worldToViewport } from './camera';
+import { type ArenaId, arenaIds, DEFAULT_BOUNDS } from './content';
 import { copy } from './copy';
+import DraftPool from './DraftPool';
+import { getPads, idlePad, moveInput, readPad } from './gamepad';
 import {
   BLAST,
   itemFootprints,
@@ -41,6 +44,7 @@ import {
   type Match,
   newMatch,
   type Rules,
+  SCORE,
   scoreTotal,
   tickParty,
 } from './match';
@@ -63,6 +67,7 @@ import {
   phaseCopy,
 } from './party-copy';
 import type { makeRenderer } from './render';
+import ScoringRules from './ScoringRules';
 import Sprite from './Sprite';
 
 const defaultRules: Rules = {
@@ -127,16 +132,6 @@ const initialCursors = () =>
   seatsArt.map((_, i) => ({ x: 8 + i * 2.5, y: 7 + i, turn: 0 as Direction }));
 const visibleDraft = (m: Match) =>
   m.offers.filter((offer) => !isClaimed(m.picks, offer.id));
-const percent = (part: { x: number; y: number }) => ({
-  left: `${(part.x / WIDTH) * 100}%`,
-  top: `${(1 - part.y / HEIGHT) * 100}%`,
-});
-const area = (r: { x: number; y: number; w: number; h: number }) => ({
-  ...percent({ x: r.x, y: r.y + r.h }),
-  width: `${(r.w / WIDTH) * 100}%`,
-  height: `${(r.h / HEIGHT) * 100}%`,
-});
-
 function DraftSprite({ item }: { item: ItemId }) {
   if (item === 'rail')
     return (
@@ -265,13 +260,15 @@ export default function Party({
   }
 
   function moveCursor(i: number, dx: number, dy: number) {
+    const { width, height } =
+      live.current.match?.course.bounds ?? DEFAULT_BOUNDS;
     updateCursors(
       pointer.current.cursors.map((c, index) =>
         i === index
           ? {
               ...c,
-              x: Math.max(0, Math.min(WIDTH, c.x + dx)),
-              y: Math.max(0, Math.min(HEIGHT, c.y + dy)),
+              x: Math.max(0, Math.min(width, c.x + dx)),
+              y: Math.max(0, Math.min(height, c.y + dy)),
             }
           : c,
       ),
@@ -299,11 +296,21 @@ export default function Party({
     );
   }
 
-  const onKey = useRef<(event: KeyboardEvent, i: number) => void>(() => {});
+  const onKey = useRef<
+    (event: Pick<KeyboardEvent, 'code' | 'repeat'>, i: number) => void
+  >(() => {});
   useEffect(() => {
     onKey.current = (event, i) => {
       const state = live.current.match;
       const c = controls[online ? 0 : i];
+      if (
+        event.code === 'GamepadStart' &&
+        (!state || state.phase === 'victory') &&
+        !live.current.leaving
+      ) {
+        begin();
+        return;
+      }
       if (!state || live.current.paused || live.current.leaving) return;
       const code = online ? (onlineKeys[event.code] ?? event.code) : event.code;
       if (
@@ -339,7 +346,14 @@ export default function Party({
           );
         }
       } else if (state.phase === 'build' && !state.done[i]) {
-        if (code === c.confirm && !event.repeat)
+        if (code === 'GamepadCancel') {
+          dispatch({
+            type: 'place',
+            serial: state.serial,
+            seat: i,
+            position: null,
+          });
+        } else if (code === c.confirm && !event.repeat)
           dispatch({
             type: 'place',
             serial: state.serial,
@@ -372,6 +386,8 @@ export default function Party({
     let accumulator = 0;
     const keys = new Set<string>();
     const jumps = new Set<number>();
+    let previousPads = controls.map(() => idlePad);
+    const repeatAt = controls.map(() => 0);
     const idle = newMatch(defaultRules, 0);
     const clear = () => {
       keys.clear();
@@ -478,6 +494,57 @@ export default function Party({
       const dt = last ? Math.min((now - last) / 1000, STEP * 5) : 0;
       last = now;
       const current = live.current;
+      const devices = getPads();
+      const pads = online
+        ? [
+            readPad(
+              devices.find(
+                (device) => device?.connected && device.mapping === 'standard',
+              ),
+            ),
+          ]
+        : controls.map((_, i) => readPad(devices[i]));
+      if (!current.leaving) {
+        const phase = current.match?.phase;
+        pads
+          .slice(0, online ? 1 : (current.match?.rules.seats ?? 1))
+          .forEach((pad, index) => {
+            const prior = previousPads[index];
+            const seat = online?.session.seat ?? index;
+            const control = controls[index];
+            const send = (code: string) =>
+              onKey.current({ code, repeat: false }, seat);
+            if (
+              index === 0 &&
+              pad.pause &&
+              !prior.pause &&
+              (!online || online.authority)
+            ) {
+              if (!phase || phase === 'victory') send('GamepadStart');
+              else pause(!current.paused);
+            }
+            if (current.paused) return;
+            const confirm = pad.jump && !prior.jump;
+            const cancel = pad.back && !prior.back;
+            if (phase === 'race' && confirm) jumps.add(seat);
+            if (phase === 'draft' || phase === 'build') {
+              const changed = pad.x !== prior.x || pad.y !== prior.y;
+              if ((pad.x || pad.y) && (changed || now >= repeatAt[index])) {
+                if (pad.x) send(pad.x > 0 ? control.right : control.left);
+                if (phase === 'build' && pad.y)
+                  send(pad.y > 0 ? control.up : control.down);
+                repeatAt[index] = now + (changed ? 180 : 110);
+              }
+              if (confirm)
+                send(phase === 'draft' ? control.up : control.confirm);
+              if (cancel)
+                send(phase === 'draft' ? control.down : 'GamepadCancel');
+              if (phase === 'build' && pad.alternate && !prior.alternate)
+                send(control.sprint);
+            }
+          });
+      }
+      previousPads = pads;
       animationAge += dt;
       if (online) {
         if (current.leaving) {
@@ -487,13 +554,16 @@ export default function Party({
         accumulator += dt;
         const { left, right, up, sprint } = controls[0];
         while (accumulator + 1e-9 >= STEP) {
-          online.tick({
-            direction: (Number(keys.has(right)) - Number(keys.has(left))) as
-              -1 | 0 | 1,
-            sprint: keys.has(sprint),
-            jumpHeld: keys.has(up),
-            jumpPressed: jumps.has(online.session.seat),
-          });
+          online.tick(
+            moveInput(
+              keys.has(left),
+              keys.has(right),
+              keys.has(sprint),
+              keys.has(up),
+              jumps.has(online.session.seat),
+              current.leaving ? idlePad : pads[0],
+            ),
+          );
           jumps.clear();
           accumulator = Math.max(0, accumulator - STEP);
         }
@@ -521,13 +591,16 @@ export default function Party({
           const previous = live.current.match!;
           const input = controls
             .slice(0, previous.rules.seats)
-            .map(({ left, right, up, sprint }, i) => ({
-              direction: (Number(keys.has(right)) - Number(keys.has(left))) as
-                -1 | 0 | 1,
-              sprint: keys.has(sprint),
-              jumpHeld: keys.has(up),
-              jumpPressed: jumps.has(i),
-            }));
+            .map(({ left, right, up, sprint }, i) =>
+              moveInput(
+                keys.has(left),
+                keys.has(right),
+                keys.has(sprint),
+                keys.has(up),
+                jumps.has(i),
+                pads[i],
+              ),
+            );
           const next = tickParty(previous, input);
           jumps.clear();
           if (next.serial !== previous.serial) keys.clear();
@@ -589,18 +662,34 @@ export default function Party({
         motion.matches,
         {
           runners: isRace
-            ? m.race.active.map((i) => ({
-                before: before.players[i] ?? m.race.players[i],
-                player:
-                  m.phase === 'victory' && m.winners.includes(i)
+            ? m.race.active.map((i) => {
+                const player = m.race.players[i];
+                const body = m.race.corpses[i];
+                const pastBody = before.corpses[i] ?? body;
+                const previous = before.players[i] ?? player;
+                return {
+                  before: pastBody
+                    ? { ...previous, x: pastBody.x, y: pastBody.y }
+                    : previous,
+                  player: body
                     ? {
-                        ...m.race.players[i],
-                        pose: 'finish',
-                        age: Math.floor(animationAge * 60),
+                        ...player,
+                        x: body.x,
+                        y: body.y,
+                        age: Math.min(player.age, 43),
                       }
-                    : m.race.players[i],
-                seat: i,
-              }))
+                    : m.race.postmortem[i] !== null
+                      ? { ...player, age: Math.max(player.age, 45) }
+                      : m.phase === 'victory' && m.winners.includes(i)
+                        ? {
+                            ...player,
+                            pose: 'finish',
+                            age: Math.floor(animationAge * 60),
+                          }
+                        : player,
+                  seat: i,
+                };
+              })
             : [],
           collected: m.race.collected,
         },
@@ -634,6 +723,21 @@ export default function Party({
   }, [attempt, online, write]);
 
   const m = match;
+  const bounds = m?.course.bounds ?? DEFAULT_BOUNDS;
+  const viewport = wideFrame(bounds);
+  const viewHeight = viewport.width / ASPECT;
+  const unitX = 100 / viewport.width;
+  const unitY = 100 / viewHeight;
+  const gridOrigin = worldToViewport({ x: 0, y: 0 }, viewport);
+  const percent = (point: Point) => {
+    const screen = worldToViewport(point, viewport);
+    return { left: `${screen.x * 100}%`, top: `${screen.y * 100}%` };
+  };
+  const area = (rect: Point & { w: number; h: number }) => ({
+    ...percent({ x: rect.x, y: rect.y + rect.h }),
+    width: `${rect.w * unitX}%`,
+    height: `${rect.h * unitY}%`,
+  });
   const canDraft = (i: number) =>
     m?.phase === 'draft' && m.picks[i] === 'pending';
   const canBuild = (i: number) => m?.phase === 'build' && !m.done[i];
@@ -662,10 +766,13 @@ export default function Party({
 
   function pointAt(event: PointerEvent<HTMLDivElement>): Point {
     const rect = event.currentTarget.getBoundingClientRect();
-    return {
-      x: ((event.clientX - rect.left) / rect.width) * WIDTH,
-      y: (1 - (event.clientY - rect.top) / rect.height) * HEIGHT,
-    };
+    return viewportToWorld(
+      {
+        x: (event.clientX - rect.left) / rect.width,
+        y: (event.clientY - rect.top) / rect.height,
+      },
+      viewport,
+    );
   }
   function choose(i: number, token: string | null) {
     if (m && isCrateOpen)
@@ -790,6 +897,7 @@ export default function Party({
             <div className={`${style.paper} ${style.setup}`}>
               <h2>{copy[rules.arena ?? 'orchard']}</h2>
               <p>{t.setup}</p>
+              <p className={style.padHint}>{t.gamepad}</p>
               <label className={style.arenaChoice}>
                 {copy.arena}
                 <select
@@ -867,6 +975,14 @@ export default function Party({
                   {t.double}
                 </label>
               )}
+              <ScoringRules
+                value={rules.scoring}
+                onChange={(scoring) => setRules({ ...rules, scoring })}
+              />
+              <DraftPool
+                value={rules.itemWeights}
+                onChange={(itemWeights) => setRules({ ...rules, itemWeights })}
+              />
               <ul className={style.instructions}>
                 {names.slice(0, rules.seats).map((name, i) => (
                   <li key={name}>
@@ -983,6 +1099,12 @@ export default function Party({
           <>
             <div
               className={style.blueprint}
+              style={{
+                backgroundSize: [2, 2, 0.5, 0.5]
+                  .map((step) => `${unitX * step}cqw ${unitY * step}cqh`)
+                  .join(', '),
+                backgroundPosition: `${gridOrigin.x * 100}cqw ${gridOrigin.y * 100}cqh`,
+              }}
               aria-hidden='true'
               onPointerMove={(e) => {
                 if (!canBuild(seat) || isPaused) return;
@@ -1001,6 +1123,11 @@ export default function Party({
                   place(seat, { ...pointAt(e), turn: cursors[seat].turn });
               }}
             >
+              <span
+                aria-hidden
+                className={style.boardEdge}
+                style={area({ x: 0, y: 0, w: bounds.width, h: bounds.height })}
+              />
               {protectedZones(partyCourses[m.rules.arena ?? 'orchard']).map(
                 (zone, i) => (
                   <span key={i} className={style.protected} style={area(zone)}>
@@ -1053,8 +1180,8 @@ export default function Party({
                       <div
                         className={style.ghost}
                         style={{
-                          width: `${(art.w / WIDTH) * 100}cqw`,
-                          height: `${(art.h / HEIGHT) * 100}cqh`,
+                          width: `${art.w * unitX}cqw`,
+                          height: `${art.h * unitY}cqh`,
                           transform: `rotate(${pick.item === 'portal' ? 0 : -90 * value.point.turn}deg)`,
                         }}
                       >
@@ -1063,7 +1190,7 @@ export default function Party({
                           <span
                             className={style.sweep}
                             style={{
-                              width: `${((2 * RAIL_TRAVEL) / WIDTH) * 100}cqw`,
+                              width: `${2 * RAIL_TRAVEL * unitX}cqw`,
                             }}
                           />
                         )}
@@ -1071,7 +1198,7 @@ export default function Party({
                           <span
                             className={style.liftPath}
                             style={{
-                              height: `${(LIFT_TRAVEL / HEIGHT) * 100}cqh`,
+                              height: `${LIFT_TRAVEL * unitY}cqh`,
                             }}
                           />
                         )}
@@ -1211,7 +1338,9 @@ export default function Party({
                 <span key={i} style={{ borderColor: seatsArt[i].color }}>
                   <b>{names[i]}</b>
                   {p.pose === 'dead'
-                    ? t.dead
+                    ? m.race.postmortem[i] !== null
+                      ? t.postmortem
+                      : t.dead
                     : p.pose === 'finish'
                       ? t.finish
                       : online
@@ -1245,7 +1374,11 @@ export default function Party({
           <div className={style.center}>
             <div className={`${style.paper} ${style.scores}`}>
               <h2>{phaseCopy.score}</h2>
-              <p>{m.outcome === 'mixed' ? t.bonus : outcomeCopy[m.outcome]}</p>
+              <p>
+                {m.awards.some((awards) => awards.length > 0)
+                  ? t.bonus
+                  : outcomeCopy[m.outcome]}
+              </p>
               {m.scores.map((events, i) => {
                 const max = Math.max(
                   m.rules.target,
@@ -1257,7 +1390,9 @@ export default function Party({
                   runner.pose === 'finish'
                     ? t.finish
                     : runner.pose === 'dead'
-                      ? t.dead
+                      ? m.race.postmortem[i] !== null
+                        ? t.postmortem
+                        : t.dead
                       : t.timeout;
                 return (
                   <div key={i} className={style.scoreRow}>
@@ -1270,6 +1405,9 @@ export default function Party({
                           {scoreTotal(events)} / {m.rules.target}
                         </b>
                       </div>
+                      {m.streaks[i] >= 2 &&
+                        (m.rules.scoring?.points?.comeback ?? SCORE.comeback) >
+                          0 && <small>{t.underdog}</small>}
                       <div
                         className={style.scoreBar}
                         aria-label={`${scoreTotal(events)} / ${m.rules.target}`}

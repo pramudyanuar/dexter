@@ -3,6 +3,7 @@
 import {
   ArrowLeft,
   Camera,
+  PackageOpen,
   Pause,
   Play,
   RotateCcw,
@@ -10,7 +11,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import styles from './stage.module.css';
 
@@ -20,18 +21,33 @@ import useSfx from '@/features/games/components/sekata/useSfx';
 import { shouldIgnoreGameKey } from '@/features/games/components/snake/controls';
 
 import {
+  type ArenaId,
+  arenaIds,
   type Course,
   type CourseId,
   courses,
-  WORKSHOP_PARTY_SIGN,
+  type StationId,
+  workshopStations,
 } from './content';
 import { copy } from './copy';
+import { getPads, idlePad, moveInput, readPad } from './gamepad';
+import { itemIds, ITEMS } from './items';
 import { newRun, STEP, stepRun, touchesCoin } from './movement';
-import { partyCopy } from './party-copy';
+import type { OnlineMatch } from './net/online-match';
+import { itemCopy, partyCopy } from './party-copy';
 import type { makeRenderer } from './render';
+import Sprite from './Sprite';
 
 type Ready = 'loading' | 'ready' | 'unavailable' | 'contextLost';
 type Outcome = 'won' | 'dead' | null;
+const stations = Object.keys(workshopStations) as StationId[];
+const stationCopy: Record<StationId, string> = {
+  online: 'Party online',
+  local: partyCopy.name,
+  inventory: copy.inventory,
+  cannery: copy.cannery,
+  barrel: copy.barrel,
+};
 const checkpoints = {
   contraptions: {
     startMarker: courses.contraptions.start,
@@ -74,9 +90,11 @@ const aliases: Record<string, 'left' | 'right' | 'jump' | 'sprint'> = {
 export default function Practice({
   onParty,
   onOnline,
+  lobby,
 }: {
   onParty: () => void;
   onOnline: () => void;
+  lobby?: OnlineMatch;
 }) {
   const router = useRouter();
   const sfx = useSfx('trap-tails-muted');
@@ -86,6 +104,9 @@ export default function Practice({
   }, [sfx.play]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fieldRef = useRef<HTMLElement>(null);
+  const inventory = useRef<HTMLDialogElement>(null);
+  const [station, setStation] = useState<StationId | null>(null);
+  const [lobbyVote, setLobbyVote] = useState<ArenaId | null>(null);
   const [status, setStatus] = useState<Ready>('loading');
   const [outcome, setOutcome] = useState<Outcome>(null);
   const [hasCoin, setHasCoin] = useState(false);
@@ -104,7 +125,7 @@ export default function Practice({
     revision: 0,
   });
 
-  function changeCourse(next: CourseId) {
+  const changeCourse = useCallback((next: CourseId) => {
     controls.current.courseId = next;
     controls.current.checkpoint = 'startMarker';
     controls.current.revision++;
@@ -112,7 +133,22 @@ export default function Practice({
     setCheckpoint('startMarker');
     setOutcome(null);
     setHasCoin(false);
-  }
+  }, []);
+
+  const activateStation = useCallback(
+    (id: StationId) => {
+      if (id === 'online') onOnline();
+      else if (id === 'local') onParty();
+      else if (id === 'inventory') {
+        const dialog = inventory.current;
+        if (dialog && !dialog.open) dialog.showModal();
+      } else if (lobby) {
+        lobby.vote(id);
+        setLobbyVote(id);
+      } else changeCourse(id);
+    },
+    [changeCourse, lobby, onOnline, onParty],
+  );
 
   function changeCheckpoint(next: Checkpoint) {
     controls.current.checkpoint = next;
@@ -147,11 +183,17 @@ export default function Practice({
     let jumpPressed = false;
     let revision = -1;
     let course: Course = courses.workshop;
-    let previous = newRun(course);
+    const lobbyStart = lobby
+      ? { ...course.start, x: course.start.x + lobby.session.seat * 0.73 }
+      : undefined;
+    let previous = newRun(course, lobbyStart);
     let current = previous;
+    const lobbyRunner = previous.player;
     let last = 0;
     let accumulator = 0;
     let collected: Record<string, number> = {};
+    let previousPad = idlePad;
+    let nearby: StationId | null = null;
 
     const clearInput = () => {
       keys.clear();
@@ -163,6 +205,7 @@ export default function Practice({
     const down = (e: KeyboardEvent) => {
       if (
         controls.current.leaving ||
+        inventory.current?.open ||
         shouldIgnoreGameKey(e) ||
         (e.target instanceof Element && e.target.closest('dialog[open]')) ||
         !renderer
@@ -171,15 +214,11 @@ export default function Practice({
       if (
         e.code === 'KeyE' &&
         !e.repeat &&
-        !controls.current.paused &&
-        course === courses.workshop &&
-        Math.abs(current.player.x - WORKSHOP_PARTY_SIGN.x) < 1.05 &&
-        Math.abs(current.player.y + 0.65 - WORKSHOP_PARTY_SIGN.y) < 0.8 &&
-        current.player.pose !== 'dead' &&
-        current.player.pose !== 'finish'
+        nearby &&
+        !controls.current.paused
       ) {
         e.preventDefault();
-        onParty();
+        activateStation(nearby);
         return;
       }
       if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) {
@@ -208,6 +247,21 @@ export default function Practice({
 
     const loop = (now: number) => {
       const state = controls.current;
+      const pad = readPad(
+        getPads().find(
+          (device) => device?.connected && device.mapping === 'standard',
+        ),
+      );
+      if (inventory.current?.open) {
+        if (pad.back && !previousPad.back) inventory.current?.close();
+      } else if (!state.leaving) {
+        if (pad.alternate && !previousPad.alternate && nearby && !state.paused)
+          activateStation(nearby);
+        if (pad.pause && !previousPad.pause) togglePause(!state.paused);
+        if (pad.back && !previousPad.back) reset();
+        if (pad.jump && !previousPad.jump && !state.paused) jumpPressed = true;
+      }
+      previousPad = pad;
       const dt = last ? Math.min((now - last) / 1000, STEP * 5) : 0;
       last = now;
 
@@ -216,32 +270,31 @@ export default function Practice({
         course = courses[state.courseId];
         previous = newRun(
           course,
-          startPoints[state.courseId]?.[state.checkpoint],
+          lobbyStart ?? startPoints[state.courseId]?.[state.checkpoint],
         );
         current = previous;
         collected = {};
         accumulator = 0;
       }
 
-      if (state.paused || state.leaving) {
+      if (state.paused || state.leaving || inventory.current?.open) {
         clearInput();
       } else {
         accumulator += dt;
         while (accumulator + 1e-9 >= STEP) {
           previous = current;
-          const direction = has('right')
-            ? has('left')
-              ? 0
-              : 1
-            : has('left')
-              ? -1
-              : 0;
-          current = stepRun(course, previous, {
-            direction,
-            sprint: has('sprint'),
-            jumpPressed,
-            jumpHeld: has('jump'),
-          });
+          current = stepRun(
+            course,
+            previous,
+            moveInput(
+              has('left'),
+              has('right'),
+              has('sprint'),
+              has('jump'),
+              jumpPressed,
+              pad,
+            ),
+          );
           if (
             current.player.pose !== 'dead' &&
             previous.player.pose !== 'finish'
@@ -273,8 +326,33 @@ export default function Practice({
         }
       }
 
+      const runner = current.player;
+      const nextStation =
+        course === courses.workshop &&
+        runner.pose !== 'dead' &&
+        runner.pose !== 'finish'
+          ? (stations.find((id) => {
+              const target = workshopStations[id];
+              return (
+                Math.abs(runner.x - target.x) < 1 &&
+                Math.abs(runner.y + 0.65 - target.y) < 1.1
+              );
+            }) ?? null)
+          : null;
+      if (nextStation !== nearby) {
+        nearby = nextStation;
+        setStation(nextStation);
+      }
       if (canvas.dataset.pose !== current.player.pose)
         canvas.dataset.pose = current.player.pose;
+      const peers = lobby?.displayLobby(now).map(({ player, seat }) => {
+        const remote = { ...lobbyRunner, ...player };
+        return { player: remote, before: remote, seat };
+      });
+      if (lobby) {
+        lobby.sendLobbyPose(runner, now);
+        canvas.dataset.roomRunners = String(1 + (peers?.length ?? 0));
+      }
       renderer?.draw(
         course,
         previous,
@@ -283,7 +361,19 @@ export default function Practice({
         dt,
         state.fixed,
         motion.matches,
-        { collected },
+        {
+          collected,
+          runners: lobby
+            ? [
+                {
+                  player: runner,
+                  before: previous.player,
+                  seat: lobby.session.seat,
+                },
+                ...(peers ?? []),
+              ]
+            : undefined,
+        },
       );
       animation = requestAnimationFrame(loop);
     };
@@ -324,7 +414,7 @@ export default function Practice({
       document.removeEventListener('visibilitychange', clearInput);
       renderer?.dispose();
     };
-  }, [loadAttempt, onParty]);
+  }, [activateStation, loadAttempt, lobby]);
 
   const error = status === 'unavailable' || status === 'contextLost';
   const wideLabel = fixed ? copy.cameraFollow : copy.camera;
@@ -340,20 +430,38 @@ export default function Practice({
         <header className={styles.header}>
           <div className={styles.masthead}>
             <p>
-              {
-                copy[
-                  courses[courseId] === courses.workshop ? 'orchard' : courseId
-                ]
-              }
+              {lobby
+                ? `Room ${lobby.session.code}`
+                : copy[
+                    courses[courseId] === courses.workshop
+                      ? 'orchard'
+                      : courseId
+                  ]}
             </p>
             <h1>{copy.title}</h1>
           </div>
           <div className={styles.tools}>
-            <button type='button' className='px-2' onClick={onOnline}>
-              Party online
-            </button>
-            <button type='button' onClick={onParty}>
-              {partyCopy.name}
+            {lobby ? (
+              <button type='button' onClick={onParty}>
+                Detail room
+              </button>
+            ) : (
+              <>
+                <button type='button' className='px-2' onClick={onOnline}>
+                  Party online
+                </button>
+                <button type='button' onClick={onParty}>
+                  {partyCopy.name}
+                </button>
+              </>
+            )}
+            <button
+              type='button'
+              aria-label={copy.inventory}
+              title={copy.inventory}
+              onClick={() => activateStation('inventory')}
+            >
+              <PackageOpen size={17} aria-hidden='true' />
             </button>
             <button
               type='button'
@@ -394,6 +502,10 @@ export default function Practice({
               aria-label={copy.back}
               title={copy.back}
               onClick={() => {
+                if (lobby) {
+                  onParty();
+                  return;
+                }
                 controls.current.leaving = true;
                 setLeaving(true);
               }}
@@ -433,20 +545,84 @@ export default function Practice({
           )}
         </div>
 
+        {station && status === 'ready' && !paused && (
+          <div className={styles.station}>
+            <button type='button' onClick={() => activateStation(station)}>
+              {stationCopy[station]} <kbd>E / X</kbd>
+            </button>
+          </div>
+        )}
+        <dialog
+          ref={inventory}
+          className={styles.inventory}
+          aria-label={copy.inventory}
+        >
+          <header>
+            <h2>{copy.inventory}</h2>
+            <button type='button' onClick={() => inventory.current?.close()}>
+              {copy.closeInventory}
+            </button>
+          </header>
+          <ul>
+            {itemIds.map((id) => (
+              <li key={id}>
+                <Sprite name={ITEMS[id].art} />
+                <div>
+                  <strong>{itemCopy[id][0]}</strong>
+                  <p>{itemCopy[id][1]}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {!lobby && (
+            <button
+              type='button'
+              onClick={() => {
+                inventory.current?.close();
+                changeCourse('contraptions');
+              }}
+            >
+              {copy.contraptions}
+            </button>
+          )}
+        </dialog>
         <footer className={styles.footer}>
           <div className={styles.options}>
-            <select
-              aria-label={copy.setup}
-              value={courseId}
-              onChange={(event) => changeCourse(event.target.value as CourseId)}
-            >
-              {(Object.keys(courses) as CourseId[]).map((id) => (
-                <option key={id} value={id}>
-                  {copy[id]}
+            {lobby ? (
+              <select
+                aria-label='Voting arena'
+                value={lobbyVote ?? ''}
+                onChange={(event) => {
+                  const arena = event.target.value as ArenaId;
+                  setLobbyVote(arena);
+                  lobby.vote(arena);
+                }}
+              >
+                <option value='' disabled>
+                  Voting arena
                 </option>
-              ))}
-            </select>
-            {startPoints[courseId] && (
+                {arenaIds.map((id) => (
+                  <option key={id} value={id}>
+                    {copy[id]}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <select
+                aria-label={copy.setup}
+                value={courseId}
+                onChange={(event) =>
+                  changeCourse(event.target.value as CourseId)
+                }
+              >
+                {(Object.keys(courses) as CourseId[]).map((id) => (
+                  <option key={id} value={id}>
+                    {copy[id]}
+                  </option>
+                ))}
+              </select>
+            )}
+            {!lobby && startPoints[courseId] && (
               <select
                 aria-label={copy.checkpoint}
                 value={checkpoint}

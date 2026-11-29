@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import style from '../party.module.css';
 import stage from '../stage.module.css';
@@ -18,7 +18,11 @@ import {
 import { roomCall } from './rtc';
 import { type ArenaId, arenaIds } from '../content';
 import { copy } from '../copy';
+import DraftPool from '../DraftPool';
+import type { Rules, ScoreRules } from '../match';
 import Party from '../Party';
+import Practice from '../Practice';
+import ScoringRules from '../ScoringRules';
 
 const key = 'trap-tails-online-seat';
 const empty: OnlineView = {
@@ -30,6 +34,7 @@ const empty: OnlineView = {
   paused: false,
   lost: false,
   latency: null,
+  votes: [],
 };
 function restore(invite: string | null): Session | null {
   try {
@@ -75,6 +80,8 @@ export default function OnlineRoom({
   const [savedName] = usePlayerName();
   const [name, setName] = useState('');
   const [arena, setArena] = useState<ArenaId>('orchard');
+  const [scoring, setScoring] = useState<ScoreRules>();
+  const [itemWeights, setItemWeights] = useState<Rules['itemWeights']>();
   const [code, setCode] = useState(invite ?? '');
   const [session, setSession] = useState(() => restore(invite));
   const [connection, setConnection] = useState<OnlineMatch | null>(null);
@@ -82,6 +89,8 @@ export default function OnlineRoom({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+  const [workshop, setWorkshop] = useState(false);
+  const showRoomDetails = useCallback(() => setWorkshop(false), []);
   const task = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -143,6 +152,14 @@ export default function OnlineRoom({
   const current = connection?.current();
   if (current && connection)
     return <Party onBack={exit} online={connection} onlineView={view} />;
+  if (workshop && connection && !view.lost)
+    return (
+      <Practice
+        lobby={connection}
+        onParty={showRoomDetails}
+        onOnline={showRoomDetails}
+      />
+    );
 
   const host = session?.seat === 0;
   const count = view.members.filter(Boolean).length;
@@ -153,6 +170,16 @@ export default function OnlineRoom({
     view.connected.length === count &&
     view.members.every((label, i) => !label || view.connected.includes(i));
   const staleHost = host && view.locked && !busy;
+  const rankings = arenaIds
+    .map((id) => ({
+      id,
+      count: view.votes.filter(
+        (vote, seat) => vote === id && view.connected.includes(seat),
+      ).length,
+    }))
+    .sort((a, b) => b.count - a.count);
+  const popularArena =
+    rankings[0].count > rankings[1].count ? rankings[0].id : null;
   const link = session
     ? `${window.location.origin}/games/trap-tails?room=${session.code}`
     : '';
@@ -167,6 +194,8 @@ export default function OnlineRoom({
         rounds: 10,
         target: 600,
         doubleDraft: true,
+        scoring,
+        itemWeights,
       });
     } catch (cause) {
       setError(
@@ -210,6 +239,13 @@ export default function OnlineRoom({
                   >
                     {copied ? 'Link disalin' : 'Salin link'}
                   </button>
+                  <button
+                    type='button'
+                    disabled={!connection || staleHost || view.lost}
+                    onClick={() => setWorkshop(true)}
+                  >
+                    Jelajahi bengkel
+                  </button>
                   {view.error && !staleHost && (
                     <button type='button' onClick={() => connection?.retry()}>
                       Sambung ulang
@@ -230,6 +266,11 @@ export default function OnlineRoom({
                             ? 'Menghubungkan…'
                             : 'Kosong'}
                       </span>
+                      {view.votes[i] && (
+                        <span className='block text-xs'>
+                          Arena pilihan · {copy[view.votes[i]]}
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -261,6 +302,16 @@ export default function OnlineRoom({
                         ))}
                       </select>
                     </label>
+                    {popularArena && popularArena !== arena && (
+                      <button
+                        type='button'
+                        onClick={() => setArena(popularArena)}
+                      >
+                        Pakai hasil voting · {copy[popularArena]}
+                      </button>
+                    )}
+                    <ScoringRules value={scoring} onChange={setScoring} />
+                    <DraftPool value={itemWeights} onChange={setItemWeights} />
                     <button
                       type='button'
                       className={style.primary}

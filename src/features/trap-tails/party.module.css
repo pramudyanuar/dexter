@@ -137,6 +137,48 @@
 
 .setup {
   width: min(79%, 540px);
+  max-height: 86%;
+  overflow: auto;
+}
+.scoreRules {
+  margin-block: 10px;
+  padding: 7px 0;
+  border-block: 1px solid #ad8a7380;
+}
+.scoreRules summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.setup > .padHint {
+  margin-block: 0 0.7em;
+  font-size: 0.9em;
+}
+.scoreSettings {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+}
+.scoreSetting {
+  display: grid;
+  grid-template-columns: 1fr min(15%, 60px) min(50%, 170px);
+  gap: 5px;
+  align-items: center;
+}
+.scoreSetting input {
+  width: 100%;
+  padding-inline: 4px;
+  background: #fff2dd;
+  color: #342e2a;
+}
+.draftPool label {
+  display: grid;
+  grid-template-columns: 1fr min(44%, 150px);
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.draftPool p {
+  margin: 8px 0;
 }
 .rules {
   display: grid;
@@ -404,13 +446,9 @@
     linear-gradient(#253f5e48 1px, transparent 1px),
     linear-gradient(90deg, #32536a2b 1px, transparent 1px),
     linear-gradient(#32536a2b 1px, transparent 1px);
-  background-size:
-    6.25% 11.111%,
-    6.25% 11.111%,
-    1.5625% 2.778%,
-    1.5625% 2.778%;
   animation: arrive 0.18s ease-out both;
 }
+.boardEdge,
 .protected,
 .blast,
 .portalGhost,
@@ -418,6 +456,9 @@
 .target {
   position: absolute;
   pointer-events: none;
+}
+.boardEdge {
+  border-inline: 2px solid #253f5e85;
 }
 .portalGhost,
 .trapRange {

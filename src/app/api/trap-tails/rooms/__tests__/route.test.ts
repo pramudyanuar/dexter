@@ -153,3 +153,34 @@ test('room validates payloads, guards checkpoints and ignores stale revisions', 
     ).commands,
   ).toBe(2);
 });
+
+test('signaling expires in three minutes and the room expires in two hours', async () => {
+  let now = Date.now();
+  const clock = jest.spyOn(Date, 'now').mockImplementation(() => now);
+  try {
+    const host = newToken();
+    const guest = newToken();
+    const {
+      payload: { code },
+    } = await request({ type: 'create', name: 'Host', token: host });
+    const joined = await request({
+      type: 'join',
+      name: 'Guest',
+      code,
+      token: guest,
+    });
+    expect(joined.status).toBe(200);
+    const signal = { attempt: newToken(), sdp: 'v=0\r\n' };
+    expect(
+      (await request({ type: 'offer', code, ...signal }, guest)).status,
+    ).toBe(200);
+    now += 180_000;
+    expect(
+      (await request({ type: 'poll', code }, host)).payload.offers,
+    ).toEqual([null, null, null, null]);
+    now += 7_020_000;
+    expect((await request({ type: 'poll', code }, host)).status).toBe(404);
+  } finally {
+    clock.mockRestore();
+  }
+});

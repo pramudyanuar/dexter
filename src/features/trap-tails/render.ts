@@ -16,13 +16,13 @@ import {
 } from 'three';
 
 import { artSheets, seatsArt, spriteFrame } from './art';
-import { ASPECT, frameRunners, WIDE } from './camera';
+import { ASPECT, frameRunners, WIDE, wideFrame } from './camera';
 import {
   type Course,
   courses,
+  DEFAULT_BOUNDS,
   SAW_RADIUS,
-  WIDTH,
-  WORKSHOP_PARTY_SIGN,
+  workshopStations,
 } from './content';
 import { copy } from './copy';
 import {
@@ -40,7 +40,6 @@ import {
   windup,
 } from './mechanisms';
 import { type Frame, type Player, STEP } from './movement';
-import { partyCopy } from './party-copy';
 import { makeRunner } from './rig';
 
 const ROOT = '/games/trap-tails';
@@ -138,6 +137,7 @@ export async function makeRenderer(
   scene.background = new Color('#c88f79');
   const camera = new OrthographicCamera(-16, 16, 9, -9, 0.1, 120);
   camera.position.set(WIDE.x, WIDE.y, 45);
+  let wide = WIDE;
   let framing = { ...WIDE };
 
   function setupTexture(texture: Texture) {
@@ -271,7 +271,7 @@ export async function makeRenderer(
   let blades: Mesh[] = [];
   let belts: Mesh[][] = [];
   let gears: Mesh[][] = [];
-  const arrows: Mesh[] = [];
+  const arrows: Mesh<PlaneGeometry, MeshBasicMaterial>[] = [];
   let pennant: Mesh | undefined;
   let width = 0;
   let height = 0;
@@ -285,7 +285,8 @@ export async function makeRenderer(
     stage.clear();
     for (const material of stageMaterials) material.dispose();
     stageMaterials.clear();
-    framing = { ...WIDE };
+    wide = wideFrame(course.bounds);
+    framing = { ...wide };
 
     const start = course.surfaces[0];
     const tint =
@@ -306,7 +307,10 @@ export async function makeRenderer(
     );
     const towerY = course.goal.y;
     const towerFoot = towerY - 0.4;
-    const towerX = Math.min(WIDTH - 2.56, course.goal.x + 0.66);
+    const towerX = Math.min(
+      (course.bounds ?? DEFAULT_BOUNDS).width - 2.56,
+      course.goal.x + 0.66,
+    );
     plane(
       stage,
       art('towerTop'),
@@ -327,14 +331,24 @@ export async function makeRenderer(
       -2.8,
       tint,
     );
-    const flagX = Math.min(WIDTH - 1.75, course.goal.x + 2.03);
+    const flagX = Math.min(
+      (course.bounds ?? DEFAULT_BOUNDS).width - 1.75,
+      course.goal.x + 2.03,
+    );
     const flagY = towerY + 4.05;
     plane(stage, art('iron'), 0.09, 1.68, flagX, flagY - 0.34, -0.9);
     pennant = plane(stage, flag, 1.55, 0.91, flagX + 0.72, flagY + 0.1, -0.65);
     sign(copy.start, start.x + 0.64, start.y + start.h + 0.56, 1.05);
     sign(copy.finish, course.goal.x + 0.57, towerY + 1.8, 1.6, '#823b36');
     if (course === courses.workshop) {
-      sign(partyCopy.gate, WORKSHOP_PARTY_SIGN.x, WORKSHOP_PARTY_SIGN.y, 1.55);
+      for (const station of Object.values(workshopStations)) {
+        sign(
+          station.sign,
+          station.x,
+          station.y,
+          station.sign.length > 14 ? 2.8 : 1.95,
+        );
+      }
       sign(copy.sprintMarker, 6.6, 2.17, 2.58);
       sign(copy.wallSign, 13.67, 7.26, 2.4, '#584355');
       for (let i = 0; i < 5; i++) {
@@ -597,6 +611,7 @@ export async function makeRenderer(
     const target = frameRunners(
       live.length ? live : views,
       fixed || reduced || next.tick < 30,
+      course.bounds,
     );
     const ease = fixed || reduced ? 1 : 1 - Math.exp(-11 * dt);
     framing.x = MathUtils.lerp(framing.x, target.x, ease);
@@ -617,9 +632,9 @@ export async function makeRenderer(
       2,
     );
 
-    const pan = (factor: number) => (framing.x - WIDE.x) * (1 - factor);
-    backdrop.position.x = WIDE.x + pan(0.1);
-    backdrop.position.y = WIDE.y + (framing.y - WIDE.y) * 0.75;
+    const pan = (factor: number) => (framing.x - wide.x) * (1 - factor);
+    backdrop.position.x = wide.x + pan(0.1);
+    backdrop.position.y = wide.y + (framing.y - wide.y) * 0.75;
     cloudFar.position.x = 8 + pan(0.25);
     cloudNear.position.x = 24.6 + pan(0.5);
     cloudLow.position.x = 7.3 + pan(0.5);

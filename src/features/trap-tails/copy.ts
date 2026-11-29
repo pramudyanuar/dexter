@@ -7,6 +7,8 @@ export const copy = {
   barrel: 'Rain Barrel Yard',
   arena: 'Arena',
   workshop: 'Bengkel latihan',
+  inventory: 'Inventaris',
+  closeInventory: 'Tutup inventaris',
   lab: 'Lab jebakan',
   contraptions: 'Lab mekanisme',
   sparse: 'Lintasan kosong',

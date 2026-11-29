@@ -2,10 +2,10 @@ import {
   type Course,
   courseAt,
   type CrumbleStarts,
+  DEFAULT_BOUNDS,
   type Rect,
   SAW_RADIUS,
   type Surface,
-  WIDTH,
 } from './content';
 import {
   at,
@@ -68,6 +68,9 @@ export type Player = {
 };
 export type Layout = ReturnType<typeof courseAt>;
 export type Frame = { tick: number; player: Player; layout: Layout };
+type Body = Pick<Player, 'x' | 'y' | 'vx' | 'vy'>;
+export const CORPSE_LIMIT = 180;
+export type Corpse = Body & Pick<Player, 'ground'> & { life: number };
 
 export function newRun(course: Course, start = course.start): Frame {
   const layout = courseAt(course, 0);
@@ -100,7 +103,7 @@ export function newRun(course: Course, start = course.start): Frame {
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
 
-function moveX(p: Player, amount: number, surfaces: Surface[]) {
+function moveX(p: Body, amount: number, surfaces: Surface[]) {
   let travel = amount;
   let contact: Surface | undefined;
   for (const s of surfaces) {
@@ -127,12 +130,7 @@ function moveX(p: Player, amount: number, surfaces: Surface[]) {
   return contact;
 }
 
-function moveY(
-  p: Player,
-  amount: number,
-  surfaces: Surface[],
-  ignore?: Surface,
-) {
+function moveY(p: Body, amount: number, surfaces: Surface[], ignore?: Surface) {
   let travel = amount;
   let ground: Surface | undefined;
   let ceiling: Surface | undefined;
@@ -160,6 +158,46 @@ function moveY(
   p.y += travel;
   if (ground || travel !== amount) p.vy = 0;
   return { ground, ceiling };
+}
+
+export function stepCorpse(
+  corpse: Corpse,
+  previous: Layout,
+  layout: Layout,
+  course: Course,
+  bounce: boolean,
+) {
+  const body = { ...corpse, life: corpse.life - 1 };
+  const index = layout.surfaces.findIndex(
+    (s) => !s.gone && s.id === body.ground,
+  );
+  if (index >= 0) {
+    const platform = layout.surfaces[index];
+    const old = previous.surfaces[index];
+    moveX(body, platform.x - old.x, layout.surfaces);
+    moveY(body, platform.y - old.y, layout.surfaces, platform);
+  }
+  body.vx *= index >= 0 ? 0.96 : 0.996;
+  body.vy = Math.max(-17, body.vy - 30 * STEP);
+  moveX(body, body.vx * STEP, layout.surfaces);
+  const { ground } = moveY(body, body.vy * STEP, layout.surfaces);
+  body.ground = ground?.id ?? null;
+  if (bounce && ground?.type === 'spring' && (ground.turn ?? 0) === 0) {
+    body.vy = 10;
+    body.ground = null;
+  }
+  const finished = hits(corpse, body, course.goal);
+  return {
+    finished,
+    body:
+      !finished &&
+      body.life > 0 &&
+      body.y > -1 &&
+      body.x >= -0.5 &&
+      body.x <= (course.bounds ?? DEFAULT_BOUNDS).width + 0.5
+        ? body
+        : null,
+  };
 }
 
 function touchingWall(
@@ -532,7 +570,12 @@ export function stepRun(
       break;
     }
   }
-  if (p.y < -1 || p.x < -0.5 || p.x > WIDTH + 0.5 || hazard) {
+  if (
+    p.y < -1 ||
+    p.x < -0.5 ||
+    p.x > (course.bounds ?? DEFAULT_BOUNDS).width + 0.5 ||
+    hazard
+  ) {
     p.pose = 'dead';
     p.killer = hazard?.owner;
   } else if (finished) {
