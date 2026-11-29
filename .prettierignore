@@ -39,3 +39,6 @@ yarn-error.log*
 CHANGELOG.md
 
 pnpm-lock.yaml
+
+# Supabase CLI-generated local configuration
+/supabase/config.jsonc
