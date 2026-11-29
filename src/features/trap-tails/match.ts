@@ -1,4 +1,4 @@
-import { seededRandom } from '@/lib/games/seeded-random';
+import { seededRandom } from '@/features/games/logic/seeded-random';
 
 import { type Course, courseAt } from './content';
 import {

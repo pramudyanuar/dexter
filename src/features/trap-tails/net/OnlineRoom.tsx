@@ -5,9 +5,9 @@ import { useEffect, useRef, useState } from 'react';
 import style from '../party.module.css';
 import stage from '../stage.module.css';
 
-import { newToken } from '@/lib/rooms/codes';
-import { NAME_MAX } from '@/lib/rooms/player-name';
-import usePlayerName from '@/lib/usePlayerName';
+import { newToken } from '@/features/rooms/codes';
+import { NAME_MAX } from '@/features/rooms/player-name';
+import usePlayerName from '@/features/games/hooks/usePlayerName';
 
 import { codeSchema, idSchema, type Session } from './admission';
 import {

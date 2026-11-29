@@ -1,6 +1,6 @@
-import { newToken } from '@/lib/rooms/codes';
-import { iceServers } from '@/lib/rooms/ice-servers';
-import { callRoom } from '@/lib/rooms/room-request';
+import { newToken } from '@/features/rooms/codes';
+import { iceServers } from '@/features/rooms/ice-servers';
+import { callRoom } from '@/features/rooms/room-request';
 
 import type { Admission, Description, RoomView, Session } from './admission';
 

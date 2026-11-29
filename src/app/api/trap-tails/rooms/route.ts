@@ -1,7 +1,7 @@
-import { createLimiter } from '@/lib/rooms/rate-limit';
-import { RoomError } from '@/lib/rooms/types';
 import { runRoom } from '@/lib/trap-tails/rooms';
 
+import { createLimiter } from '@/features/rooms/rate-limit';
+import { RoomError } from '@/features/rooms/types';
 import { admissionSchema } from '@/features/trap-tails/net/admission';
 
 const throttle = createLimiter(240, 60_000);

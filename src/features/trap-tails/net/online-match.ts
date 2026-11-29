@@ -1,4 +1,4 @@
-import { newToken } from '@/lib/rooms/codes';
+import { newToken } from '@/features/rooms/codes';
 
 import type { Session } from './admission';
 import {

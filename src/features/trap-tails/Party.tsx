@@ -13,7 +13,7 @@ import style from './party.module.css';
 import stage from './stage.module.css';
 
 import ConfirmDialog from '@/components/ConfirmDialog';
-import { shouldIgnoreGameKey } from '@/components/games/snake/controls';
+import { shouldIgnoreGameKey } from '@/features/games/components/snake/controls';
 
 import { seatsArt } from './art';
 import { HEIGHT, WIDTH } from './content';

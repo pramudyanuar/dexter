@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { CODE_ALPHABET, normalizeCode } from '@/lib/rooms/code-format';
+import { CODE_ALPHABET, normalizeCode } from '@/features/rooms/code-format';
 
 export const MAX_SEATS = 4;
 export const codeSchema = z

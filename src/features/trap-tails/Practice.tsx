@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import styles from './stage.module.css';
 
 import ConfirmDialog from '@/components/ConfirmDialog';
-import { shouldIgnoreGameKey } from '@/components/games/snake/controls';
+import { shouldIgnoreGameKey } from '@/features/games/components/snake/controls';
 
 import {
   type Course,

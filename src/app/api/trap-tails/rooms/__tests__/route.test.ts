@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { newToken } from '@/lib/rooms/codes';
+import { newToken } from '@/features/rooms/codes';
 
 import { POST } from '../route';
 

@@ -1,10 +1,8 @@
 import { createHash } from 'node:crypto';
 
-import { CODE_ALPHABET } from '@/lib/rooms/code-format';
-import { cleanName } from '@/lib/rooms/player-name';
-import { RoomError } from '@/lib/rooms/types';
-import { getRedisConfig, redisCommand } from '@/lib/upstash';
-
+import { CODE_ALPHABET } from '@/features/rooms/code-format';
+import { cleanName } from '@/features/rooms/player-name';
+import { RoomError } from '@/features/rooms/types';
 import {
   type Admission,
   type Description,
@@ -12,6 +10,8 @@ import {
   MAX_SEATS,
   type RoomView,
 } from '@/features/trap-tails/net/admission';
+
+import { getRedisConfig, redisCommand } from './upstash';
 
 const ROOM_TTL = 7200;
 const SIGNAL_TTL = 180;
