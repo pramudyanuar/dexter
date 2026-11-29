@@ -2,6 +2,8 @@
 
 import * as React from 'react';
 
+import styles from '@/features/games/monkeys-workshop/preview.module.css';
+
 import useMounted from '@/hooks/useMounted';
 
 import GameShell from '@/features/games/components/GameShell';
@@ -10,6 +12,7 @@ import MonkeyLobby from '@/features/games/components/monkeys/MonkeyLobby';
 import MonkeyTable from '@/features/games/components/monkeys/MonkeyTable';
 import type { MonkeyView } from '@/features/games/logic/monkeys';
 import type { WorkshopView } from '@/features/games/monkeys-workshop/game';
+import WorkshopPreview from '@/features/games/monkeys-workshop/WorkshopPreview';
 import WorkshopTable from '@/features/games/monkeys-workshop/WorkshopTable';
 import { Removed } from '@/features/rooms/components/RoomGate';
 import RoomLobby from '@/features/rooms/components/RoomLobby';
@@ -21,15 +24,26 @@ function Monkeys() {
 
   if (!r.session) {
     return (
-      <RoomLobby
-        blurb='# Three teammates, one case. Solve every puzzle panel together: one player operates the case, one reads the manual, and one sees and speaks.'
-        busy={r.busy}
-        error={r.error}
-        name={r.name}
-        onName={r.setName}
-        onCreate={r.create}
-        onJoin={r.join}
-      />
+      <div className={styles.entry}>
+        <WorkshopPreview />
+        <section
+          id='monkeys-room-entry'
+          className={styles.form}
+          aria-label='Masuk room Three Monkeys'
+        >
+          <RoomLobby
+            compact
+            heading='Buat atau gabung room'
+            blurb='Bagikan kode room ke dua teman, atau masuk dengan kode dari host.'
+            busy={r.busy}
+            error={r.error}
+            name={r.name}
+            onName={r.setName}
+            onCreate={r.create}
+            onJoin={r.join}
+          />
+        </section>
+      </div>
     );
   }
 

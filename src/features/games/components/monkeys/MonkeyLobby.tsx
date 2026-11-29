@@ -6,7 +6,6 @@ import useStoredState from '@/hooks/useStoredState';
 
 import { seatName } from '@/features/games/components/lang';
 import { Stepper } from '@/features/games/components/LobbyControls';
-import MonkeyArt from '@/features/games/components/monkeys/MonkeyArt';
 import { seatColor } from '@/features/games/components/sekata/labels';
 import {
   CAMPAIGN,
@@ -28,6 +27,7 @@ import {
   WORKSHOP_PROGRESS,
   workshopOptions,
 } from '@/features/games/monkeys-workshop/shared';
+import WorkshopPreview from '@/features/games/monkeys-workshop/WorkshopPreview';
 import WorkshopSettings from '@/features/games/monkeys-workshop/WorkshopSettings';
 import { inviteLink, useCopy } from '@/features/rooms/components/RoomBar';
 import { NameEditor } from '@/features/rooms/components/RoomGate';
@@ -82,23 +82,9 @@ export default function MonkeyLobby({ r }: { r: Api }) {
 
   return (
     <div className='mx-auto w-full max-w-3xl'>
-      <header className='mb-6 text-center'>
-        <div className='mb-2 flex justify-center gap-1'>
-          {ROLES.map((role) => (
-            <MonkeyArt key={role} role={role} className='size-16' />
-          ))}
-        </div>
-        <h1 className='text-3xl font-black tracking-[0.12em] text-[#e0b84c] sm:text-4xl'>
-          THREE MONKEYS
-        </h1>
-        <p className='text-sm font-semibold tracking-[0.3em] text-[var(--mute)]'>
-          BOMB DEFUSAL
-        </p>
-        <p className='mx-auto mt-2 max-w-md text-sm text-[var(--mute)]'>
-          Exactly three players. One can touch the bomb but not see it, one can
-          read the manual but not speak, one can see and talk but not hear.
-        </p>
-      </header>
+      <div className='mb-6'>
+        <WorkshopPreview waiting />
+      </div>
 
       <div className='grid gap-5 md:grid-cols-[1fr_1.3fr]'>
         <div className='space-y-5'>
@@ -238,7 +224,7 @@ export default function MonkeyLobby({ r }: { r: Api }) {
                   })
                 }
               />
-              Workshop 2.0 preview
+              Workshop 2.0
             </label>
             {workshop && (
               <WorkshopSettings

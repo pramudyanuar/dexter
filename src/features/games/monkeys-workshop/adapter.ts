@@ -25,6 +25,9 @@ const isWorkshop = (state: State | null): state is WorkshopState =>
 
 export const monkeysRoom: GameDef<State> = {
   ...monkeysGame,
+  get defaultOptions() {
+    return { ...sanitizeMonkeys(undefined), workshop: enabledWorkshop({}) };
+  },
   sanitizeOptions(raw) {
     const options = sanitizeMonkeys(raw);
     const settings =
