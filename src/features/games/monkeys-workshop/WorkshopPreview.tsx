@@ -1,14 +1,18 @@
 'use client';
 
-import dynamic from 'next/dynamic';
 import * as React from 'react';
 
 import styles from './preview.module.css';
 
 import type { Role } from '@/features/games/logic/monkeys-config';
-import type { Clue, Panel } from '@/features/games/monkeys-workshop/shared';
+import type {
+  Clue,
+  Panel,
+  Signal,
+} from '@/features/games/monkeys-workshop/shared';
 
-const Scene = dynamic(() => import('./WorkshopScene'), { ssr: false });
+import { WorkshopBook, WorkshopSignals } from './WorkshopTools';
+import Scene from './WorkshopViewport';
 
 const roles = {
   deaf: {
@@ -66,6 +70,29 @@ const samples: { panel: Panel; clue: Clue }[] = [
     },
   },
 ];
+const rules = [
+  [
+    'Pilih posisi pita Stripe (bergaris).',
+    'Pilih posisi pita Wave (bergelombang).',
+  ],
+  [
+    'Tekan simbol pertama, lalu simbol kedua.',
+    'Tekan simbol terakhir, lalu simbol sebelum terakhir.',
+  ],
+] as const;
+const solutions = [[1], [5, 4]];
+const demoSigns = [
+  'Sun',
+  'Moon',
+  'Point',
+  '1',
+  '2',
+  '5',
+  '6',
+  'Yes',
+  'No',
+  'Reverse',
+];
 
 export default function WorkshopPreview({
   waiting = false,
@@ -74,7 +101,16 @@ export default function WorkshopPreview({
 }) {
   const [role, setRole] = React.useState<Role>('deaf');
   const [active, setActive] = React.useState(0);
-  const [selected, setSelected] = React.useState<number | null>(null);
+  const [choices, setChoices] = React.useState<number[]>([]);
+  const [feedback, setFeedback] = React.useState('');
+  const [bookOpen, setBookOpen] = React.useState(false);
+  const [signals, setSignals] = React.useState<Signal[]>([]);
+  const [replayCount, replay] = React.useReducer((n) => n + 1, 0);
+  const [interaction, setInteraction] = React.useState<{
+    action: string;
+    index?: number;
+    seq: number;
+  }>();
   const [unavailable, setUnavailable] = React.useState(false);
   const [motion, setMotion] = React.useState(false);
   React.useEffect(() => {
@@ -86,16 +122,48 @@ export default function WorkshopPreview({
   }, []);
 
   const focus = (index: number) => {
+    if (active === index) return;
     setActive(index);
-    setSelected(null);
+    setChoices([]);
+    setFeedback('');
   };
   const sample = samples[active];
   const info = roles[role];
+  const solved = choices.length === solutions[active].length;
   const panel = React.useMemo(
-    () => ({ ...sample.panel, selected }),
-    [sample, selected],
+    () => ({ ...sample.panel, selected: choices.at(-1) ?? null, solved }),
+    [sample, choices, solved],
   );
-  const choose = (index: number) => setSelected(index);
+  const choose = (index: number) => {
+    if (solved) return;
+    setInteraction((last) => ({
+      action: 'tap',
+      index,
+      seq: (last?.seq ?? 0) + 1,
+    }));
+    if (solutions[active][choices.length] !== index) {
+      setChoices([]);
+      setFeedback(`Posisi ${index + 1} belum tepat. Coba lagi dari awal.`);
+      return;
+    }
+    setChoices([...choices, index]);
+    setFeedback(
+      choices.length + 1 === solutions[active].length
+        ? 'Panel selesai.'
+        : `Posisi ${index + 1} diterima. Pilih posisi berikutnya.`,
+    );
+  };
+  const send = (sign: string) =>
+    setSignals((history) => [
+      ...history.slice(-7),
+      {
+        seq: (history.at(-1)?.seq ?? 0) + 1,
+        from: 'mute',
+        to: 'deaf',
+        sign,
+        module: active,
+      },
+    ]);
 
   return (
     <section className={styles.deck} aria-labelledby='workshop-preview-title'>
@@ -118,7 +186,6 @@ export default function WorkshopPreview({
               aria-pressed={role === id}
               onClick={() => {
                 setRole(id);
-                setSelected(null);
               }}
             >
               {roles[id].label}
@@ -136,13 +203,18 @@ export default function WorkshopPreview({
         >
           {!unavailable && (
             <Scene
+              demo
               role={role}
               active={active}
               count={samples.length}
               panel={role === 'blind' ? panel : undefined}
               clue={role === 'deaf' ? sample.clue : undefined}
-              replayCount={0}
-              phase='playing'
+              signals={role === 'blind' ? [] : signals}
+              replayCount={replayCount}
+              bookOpen={bookOpen}
+              toggleBook={() => setBookOpen(!bookOpen)}
+              interaction={interaction}
+              phase={solved && role === 'blind' ? 'won' : 'playing'}
               talking={false}
               reduced={motion}
               onUnavailable={() => setUnavailable(true)}
@@ -151,6 +223,11 @@ export default function WorkshopPreview({
                 if (action === 'tap' && index !== undefined) choose(index);
               }}
             />
+          )}
+          {unavailable && (
+            <span className={styles.fallback} role='status'>
+              Tampilan 2D
+            </span>
           )}
         </div>
         <div className={styles.panelBar}>
@@ -176,31 +253,65 @@ export default function WorkshopPreview({
                   key={index}
                   type='button'
                   aria-label={`Posisi ${index + 1}`}
-                  aria-pressed={selected === index}
+                  aria-pressed={choices.includes(index)}
+                  disabled={solved}
                   onClick={() => choose(index)}
                 >
                   {index + 1}
                 </button>
               ))}
             </div>
-            <p role='status'>
-              {selected === null
-                ? 'Pilih satu posisi.'
-                : `Posisi ${selected + 1} ditekan.`}
-            </p>
+            <p role='status'>{feedback || 'Pilih satu posisi.'}</p>
+            {solved && (
+              <button
+                type='button'
+                onClick={() => {
+                  setChoices([]);
+                  setFeedback('');
+                }}
+              >
+                Ulangi panel
+              </button>
+            )}
           </div>
         )}
         {role === 'mute' && (
-          <p className={styles.demoNote}>
-            {active === 0
-              ? 'Contoh aturan Sun: mulai dari pita bergaris.'
-              : 'Contoh aturan Moon: baca simbol dari belakang.'}
-          </p>
+          <div className={styles.tools}>
+            <WorkshopBook
+              active={active}
+              titles={['Panel 1 · Pita', 'Panel 2 · Tombol']}
+              rules={rules[active]}
+              open={bookOpen}
+              setOpen={setBookOpen}
+              turnTo={focus}
+              demo
+            />
+            <WorkshopSignals
+              title='Pilih gestur'
+              signs={demoSigns}
+              last={signals.at(-1)?.sign}
+              send={send}
+              demo
+            />
+          </div>
         )}
         {role === 'deaf' && (
-          <p className={styles.demoNote}>
-            {sample.clue.badge} · {sample.clue.marks.join(' / ')}
-          </p>
+          <div className={styles.tools}>
+            <p>
+              {sample.clue.badge} · {sample.clue.marks.join(' / ')}
+            </p>
+            {signals.length > 0 && (
+              <p role='status'>
+                Manual · Panel {(signals.at(-1)?.module ?? 0) + 1} ·{' '}
+                <strong>{signals.at(-1)?.sign}</strong>
+              </p>
+            )}
+            {signals.length > 0 && !unavailable && (
+              <button type='button' onClick={replay}>
+                Ulangi gestur
+              </button>
+            )}
+          </div>
         )}
       </div>
     </section>

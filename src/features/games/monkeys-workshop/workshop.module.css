@@ -94,7 +94,6 @@
   display: block;
   width: 100%;
   height: 100%;
-  cursor: pointer;
 }
 .countdown {
   position: absolute;
@@ -122,8 +121,7 @@
 .workbench > button {
   justify-self: start;
 }
-.clue,
-.book {
+.clue {
   border-radius: 0.65rem;
   overflow: hidden;
 }
@@ -157,23 +155,6 @@
   background: var(--gold);
   color: #191d1b;
 }
-.book {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  color: #342d24;
-  background: #f3e7d1;
-  border: 4px solid #9c583d;
-}
-.book > div {
-  padding: 0.9rem;
-}
-.book > div + div {
-  border-left: 1px solid #b7a17d;
-}
-.book h3 {
-  margin-bottom: 0.4rem;
-  font-weight: 800;
-}
 .radio {
   min-height: 2rem;
   color: #e2e9e4;
@@ -187,18 +168,23 @@
   background: #233d40;
   border-radius: 0.35rem;
 }
-@media (max-width: 36rem) {
-  .book {
-    grid-template-columns: 1fr;
-  }
-  .book > div + div {
-    border-left: none;
-    border-top: 1px solid #b7a17d;
-  }
-}
-
 .workbench {
   grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 64rem) {
+  .workshop[data-split='true'] {
+    display: grid;
+    align-items: start;
+    grid-template-columns: minmax(0, 1.55fr) minmax(20rem, 1fr);
+  }
+  .workshop[data-split='true'] > :not(.scene, .workbench) {
+    grid-column: 1 / -1;
+  }
+  .workshop[data-split='true'] .scene {
+    position: sticky;
+    top: 0;
+    height: clamp(26rem, 60vh, 37rem);
+  }
 }
 .marks {
   min-width: 0;

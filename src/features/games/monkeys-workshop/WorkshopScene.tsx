@@ -1,7 +1,10 @@
+import { ChevronLeft, ChevronRight, Scan } from 'lucide-react';
 import * as React from 'react';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+import styles from './tools.module.css';
 
 import type { Role } from '@/features/games/logic/monkeys-config';
 import type { Operate } from '@/features/games/monkeys-workshop/PanelControls';
@@ -11,14 +14,21 @@ import type {
   Signal,
 } from '@/features/games/monkeys-workshop/shared';
 
+import { gestureWeight, handPose } from './gestures';
+
 interface Props {
   role: Role;
   active: number;
   count: number;
   panel?: Panel;
   clue?: Clue;
-  signal?: Signal;
+  signals: Signal[];
   replayCount: number;
+  interaction?: { action: string; index?: number; value?: number; seq: number };
+  locked?: boolean;
+  bookOpen?: boolean;
+  toggleBook?: () => void;
+  demo?: boolean;
   event?: { seq: number; module: number; type: string } | null;
   phase: string;
   talking: boolean;
@@ -30,6 +40,7 @@ interface Props {
 
 export default function WorkshopScene(props: Props) {
   const host = React.useRef<HTMLDivElement>(null);
+  const pan = React.useRef(0);
   const live = React.useRef(props);
   React.useEffect(() => {
     live.current = props;
@@ -38,6 +49,7 @@ export default function WorkshopScene(props: Props) {
   React.useEffect(() => {
     const node = host.current;
     if (!node) return;
+    const initial = live.current;
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
@@ -123,6 +135,21 @@ export default function WorkshopScene(props: Props) {
       parent.add(mesh);
       return mesh;
     };
+    const makeHand = (parent: THREE.Object3D, skin: number) => {
+      const wrist = group(parent, 0, 0, 0);
+      ball(wrist, skin, 0, 0, 0.075, 0.146, 0.096, 0.15);
+      ball(wrist, 0xe8b887, 0, 0.055, 0.086, 0.112, 0.049, 0.108);
+      const fingers = [-0.1, -0.036, 0.036, 0.1].map((x, index) => {
+        const finger = group(wrist, x, 0, 0.17);
+        const length = [0.125, 0.142, 0.126, 0.092][index];
+        ball(finger, skin, 0, 0, length / 2, 0.033, 0.037, length / 2 + 0.026);
+        return finger;
+      });
+      const thumb = group(wrist, -0.115, 0, 0.076);
+      ball(thumb, skin, -0.048, 0, 0.035, 0.072, 0.043, 0.051).rotation.y =
+        0.45;
+      return { wrist, fingers, thumb };
+    };
 
     box(scene, 0x35545c, 0, 0.7, -4.4, 16, 10, 0.25);
     for (let i = -6; i <= 6; i++)
@@ -153,7 +180,7 @@ export default function WorkshopScene(props: Props) {
     box(scene, color.dark, 0, 0.01, 0.31, 4.62, 0.19, 2.66);
     box(
       scene,
-      props.role === 'blind' ? 0x4c575a : color.teal,
+      initial.role === 'blind' ? 0x4c575a : color.teal,
       0,
       0.1,
       0.29,
@@ -187,18 +214,26 @@ export default function WorkshopScene(props: Props) {
         scene.add(new THREE.Mesh(merged, batch.material));
       }
     }
-    const book = group(scene, 0, 0.29, 1.07);
-    box(book, color.red, 0, -0.02, 0, 1.6, 0.09, 1.13);
-    for (const x of [-0.39, 0.39])
-      box(book, color.cream, x, 0.035, 0, 0.76, 0.07, 1.04);
+    const book = group(scene, 0, 0.34, 0.68);
+    box(book, color.red, 0, -0.02, 0, 1.66, 0.09, 1.13);
+    box(book, color.cream, -0.39, 0.035, 0, 0.76, 0.07, 1.04);
+    const rightPage = box(book, color.cream, 0.39, 0.035, 0, 0.76, 0.07, 1.04);
     for (let i = 0; i < 5; i++)
       for (const x of [-0.39, 0.39])
         box(book, 0xb4a187, x, 0.078, -0.29 + i * 0.12, 0.49, 0.007, 0.015);
-    book.visible = props.role === 'mute';
+    const cover = group(book, -0.81, 0.11, 0);
+    const coverFace = box(cover, color.red, 0.83, 0, 0, 1.66, 0.09, 1.13);
+    box(cover, color.gold, 0.83, 0.052, -0.04, 0.58, 0.015, 0.27);
+    for (const z of [-0.34, 0, 0.34])
+      box(book, color.dark, -0.8, 0.085, z, 0.08, 0.11, 0.08);
+    const leaf = group(book, 0, 0.089, 0);
+    box(leaf, color.cream, 0.39, 0, 0, 0.76, 0.012, 1.025);
+    leaf.visible = false;
+    book.visible = initial.role === 'mute';
 
     const stations: Role[] = ['blind', 'deaf', 'mute'];
     const avatars = stations
-      .filter((role) => role !== props.role)
+      .filter((role) => role !== initial.role)
       .map((role, i) => {
         const skin =
           role === 'deaf' ? 0x95573e : role === 'mute' ? 0x755141 : 0x835939;
@@ -274,12 +309,45 @@ export default function WorkshopScene(props: Props) {
             0.33,
             0.151,
           ).rotation.x = -0.6;
-          ball(arm, skin, side * 0.11, -0.27, 0.4, 0.15, 0.16, 0.23);
-          ball(arm, 0xe8b887, side * 0.12, -0.19, 0.47, 0.117, 0.085, 0.15);
-          return arm;
+          ball(arm, skin, side * 0.11, -0.25, 0.33, 0.13, 0.14, 0.21);
+          const hand = makeHand(arm, skin);
+          hand.wrist.position.set(side * 0.11, -0.24, 0.47);
+          hand.wrist.scale.x = -side;
+          return { arm, hand };
         });
         return { role, head, mouth, eyes, arms, root };
       });
+    const localHands = [-1, 1].map((side) => {
+      const skin =
+        initial.role === 'deaf'
+          ? 0x95573e
+          : initial.role === 'mute'
+            ? 0x755141
+            : 0x835939;
+      const hand = makeHand(scene, skin);
+      ball(hand.wrist, skin, 0, -0.045, -0.24, 0.124, 0.105, 0.32);
+      hand.wrist.scale.set(-side * 1.2, 1.2, 1.2);
+      hand.wrist.visible = false;
+      return hand;
+    });
+    const shapeHand = (
+      { fingers, thumb }: ReturnType<typeof makeHand>,
+      shape: 'rest' | 'open' | 'point' | 'thumb' | number,
+      weight: number,
+    ) => {
+      fingers.forEach((finger, index) => {
+        const extended =
+          shape === 'open' ||
+          (shape === 'point' && index === 0) ||
+          (typeof shape === 'number' && shape > index);
+        finger.rotation.x = 0.48 + weight * ((extended ? 0.06 : 1.65) - 0.48);
+        finger.rotation.y = extended ? (index - 1.5) * 0.13 * weight : 0;
+      });
+      thumb.rotation.z = shape === 'thumb' ? -0.9 * weight : 0;
+      thumb.rotation.y =
+        (shape === 'thumb' || shape === 'open' || shape === 5 ? 0.66 : -0.52) *
+        weight;
+    };
 
     const panels = group(scene, 0, 0, 0);
     const surface = group(scene, 0, 0, 0);
@@ -287,35 +355,77 @@ export default function WorkshopScene(props: Props) {
     const ray = new THREE.Raycaster();
     let signature = '';
     let pressed: THREE.Object3D | null = null;
-    let pressedAt = 0;
+    let controlAt = -10;
     let screen: THREE.CanvasTexture | null = null;
-    let lastSignal = 0;
-    let lastReplay = 0;
-    let lastEvent = 0;
+    const initialSignal = initial.signals.at(-1);
+    let lastSignal = initialSignal?.seq ?? 0;
+    const queue: Signal[] = initialSignal ? [initialSignal] : [];
+    let playingGesture: Signal | undefined;
+    let lastReplay = initial.replayCount;
+    let lastEvent = initial.event?.seq;
+    let lastInteraction = initial.interaction?.seq;
     let signAt = -10;
     let touchAt = -10;
-    const animationStart = performance.now();
+    let pageAt = -10;
+    let page = initial.active;
+    let pageDirection = 1;
+    let t = 0;
     const targetPos = new THREE.Vector3();
+    const pressTarget = new THREE.Vector3();
     const look = new THREE.Vector3();
     camera.position.set(0, 3.15, 4.1);
+    pan.current = 0;
+    const setPan = (value: number) => {
+      pan.current = THREE.MathUtils.clamp(value, -1.05, 1.05);
+    };
+    let pointer:
+      | { id: number; x: number; y: number; pan: number; moved: boolean }
+      | undefined;
     const point = new THREE.Vector2();
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0 || !e.isPrimary) return;
+      pointer = {
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        pan: pan.current,
+        moved: false,
+      };
+      renderer.domElement.setPointerCapture(e.pointerId);
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!pointer || pointer.id !== e.pointerId) return;
+      const dx = e.clientX - pointer.x;
+      if (Math.hypot(dx, e.clientY - pointer.y) > 8) pointer.moved = true;
+      if (pointer.moved) setPan(pointer.pan - dx * 0.012);
+    };
+    const onCancel = () => {
+      pointer = undefined;
+    };
     const onClick = (e: PointerEvent) => {
+      if (!pointer || pointer.id !== e.pointerId) return;
+      const moved = pointer.moved;
+      pointer = undefined;
+      if (moved) return;
       const rect = renderer.domElement.getBoundingClientRect();
       point.set(
         ((e.clientX - rect.left) / rect.width) * 2 - 1,
         1 - ((e.clientY - rect.top) / rect.height) * 2,
       );
       ray.setFromCamera(point, camera);
-      const hit = ray.intersectObjects(hitboxes)[0]?.object;
+      const p = live.current;
+      const targets = p.toggleBook
+        ? [...hitboxes, coverFace, ...(p.bookOpen ? [rightPage] : [])]
+        : hitboxes;
+      const hit = ray.intersectObjects(targets)[0]?.object;
       if (!hit) return;
-      const { focus, action, index, value } = hit.userData;
-      if (typeof focus === 'number') live.current.focus(focus);
-      else if (action) {
-        if (pressed) pressed.position.y = 0.397;
-        pressed = hit;
-        pressedAt = performance.now();
-        live.current.operate(action, index, value);
+      if (hit === coverFace || hit === rightPage) {
+        p.toggleBook?.();
+        return;
       }
+      const { focus, action, index, value } = hit.userData;
+      if (typeof focus === 'number') p.focus(focus);
+      else if (action && !p.locked) p.operate(action, index, value);
     };
     const rebuild = (p: Props) => {
       for (const parent of [panels, surface]) {
@@ -414,10 +524,8 @@ export default function WorkshopScene(props: Props) {
           d,
           false,
         );
-        if (!panel.solved) {
-          mesh.userData = { action, index, value };
-          hitboxes.push(mesh);
-        }
+        mesh.userData = { action, index, value };
+        if (!panel.solved) hitboxes.push(mesh);
       };
       const relaySliders = control === 'relay' && values.length >= limit;
       if (control === 'sliders' || relaySliders) {
@@ -581,7 +689,11 @@ export default function WorkshopScene(props: Props) {
     };
     const observer = new ResizeObserver(resize);
     node.append(renderer.domElement);
+    renderer.domElement.addEventListener('pointerdown', onDown);
+    renderer.domElement.addEventListener('pointermove', onMove);
     renderer.domElement.addEventListener('pointerup', onClick);
+    renderer.domElement.addEventListener('pointercancel', onCancel);
+    renderer.domElement.addEventListener('lostpointercapture', onCancel);
     renderer.domElement.addEventListener('webglcontextlost', fallback);
     observer.observe(node);
     resize();
@@ -593,6 +705,7 @@ export default function WorkshopScene(props: Props) {
         lastFrame = 0;
         return;
       }
+      const dt = lastFrame ? Math.min(0.05, (frame - lastFrame) / 1000) : 0;
       if (lastFrame) {
         elapsed += frame - lastFrame;
         samples++;
@@ -608,7 +721,7 @@ export default function WorkshopScene(props: Props) {
       }
       lastFrame = frame;
       const p = live.current;
-      const t = (performance.now() - animationStart) / 1000;
+      t += dt;
       const nextSignature = JSON.stringify([
         p.active,
         p.count,
@@ -619,55 +732,193 @@ export default function WorkshopScene(props: Props) {
         rebuild(p);
         signature = nextSignature;
       }
-      if (
-        p.signal &&
-        (p.signal.seq !== lastSignal || lastReplay !== p.replayCount)
-      ) {
-        lastSignal = p.signal.seq;
-        lastReplay = p.replayCount;
-        signAt = t;
+      const latest = p.signals.at(-1);
+      if (latest && latest.seq > lastSignal) {
+        queue.push(...p.signals.filter((signal) => signal.seq > lastSignal));
+        lastSignal = latest.seq;
       }
+      if (latest && lastReplay !== p.replayCount) {
+        queue.push(latest);
+        lastReplay = p.replayCount;
+      }
+      const heldSign = playingGesture ? handPose(playingGesture.sign) : null;
+      const duration =
+        heldSign?.kind === 'count' && heldSign.count > 10 ? 1.6 : 1;
+      if (t - signAt >= duration) {
+        playingGesture = queue.shift();
+        if (playingGesture) signAt = t;
+      }
+      const age = t - signAt;
+      const pose = playingGesture ? handPose(playingGesture.sign) : null;
+      const weight = gestureWeight(
+        age / (pose?.kind === 'count' && pose.count > 10 ? 1.6 : 1),
+        p.reduced,
+      );
+      if (p.interaction && p.interaction.seq !== lastInteraction) {
+        const { seq, action, index, value } = p.interaction;
+        lastInteraction = seq;
+        if (pressed) pressed.position.y = 0.397;
+        pressed =
+          surface.children.find(
+            ({ userData }) =>
+              userData.action === action &&
+              userData.index === index &&
+              (value === undefined || userData.value === value),
+          ) ?? null;
+        if (pressed) {
+          pressTarget.copy(pressed.position);
+          controlAt = t;
+        }
+      }
+      if (p.active !== page) {
+        pageDirection = Math.sign(p.active - page);
+        page = p.active;
+        pageAt = p.bookOpen ? t : -10;
+      }
+      const ease = p.reduced ? 1 : 1 - Math.exp(-dt * 12);
+      cover.rotation.z = THREE.MathUtils.lerp(
+        cover.rotation.z,
+        p.bookOpen ? Math.PI : 0,
+        ease,
+      );
+      const turn = (t - pageAt) / 0.32;
+      leaf.visible = Boolean(p.bookOpen && !p.reduced && turn < 1);
+      if (leaf.visible)
+        leaf.rotation.z = Math.PI * (pageDirection > 0 ? turn : 1 - turn);
+      const gesture = (side: number) => {
+        const kind = pose?.kind;
+        const twin = kind === 'both' || kind === 'sun' || kind === 'count';
+        const raised = Boolean(kind && (twin || side === 1));
+        const direction = kind === 'left' ? -1 : kind === 'right' ? 1 : 0;
+        const count = pose?.kind === 'count' ? pose.count : 0;
+        const beat = count > 10 ? (age < 0.8 ? 10 : count - 10) : count;
+        const shape =
+          pose?.kind === 'count'
+            ? side === 1
+              ? Math.min(beat, 5)
+              : Math.max(Math.min(beat - 5, 5), 0)
+            : direction ||
+                kind === 'up' ||
+                kind === 'down' ||
+                kind === 'point' ||
+                kind === 'moon'
+              ? 'point'
+              : kind === 'thumbs-up' || kind === 'thumbs-down'
+                ? 'thumb'
+                : 'open';
+        const wave =
+          kind === 'wave' && !p.reduced ? Math.sin(age * 20) * 0.26 : 0;
+        const wrist =
+          kind === 'thumbs-down'
+            ? Math.PI
+            : kind === 'thumbs-up'
+              ? -0.86
+              : -direction * 0.88 + wave;
+        return {
+          raised,
+          shape,
+          direction,
+          wrist,
+          pitch:
+            kind === 'down'
+              ? -0.45
+              : kind === 'point'
+                ? -0.98
+                : kind === 'up' || kind === 'sun'
+                  ? -2.03
+                  : -1.66,
+        } as const;
+      };
       if (p.event && p.event.seq !== lastEvent) {
         lastEvent = p.event.seq;
         touchAt = t;
       }
+      const reaction = p.phase === 'won' ? 1 : 0;
+      const touch =
+        p.event?.module === p.active
+          ? gestureWeight((t - touchAt) * 3, p.reduced)
+          : 0;
+      const reach =
+        p.role === 'blind'
+          ? gestureWeight((t - controlAt) * 1.9, p.reduced)
+          : 0;
       const portrait = camera.aspect < 1.18;
+      const center = p.role === 'mute' ? -0.22 : 0.04;
       targetPos.set(
-        p.role === 'mute' ? -0.36 : 0.04,
+        center + pan.current,
         portrait ? 3.42 : 2.91,
-        portrait ? 4.78 : 3.81,
+        portrait ? 4.46 : 3.81,
       );
-      camera.position.lerp(targetPos, p.reduced ? 1 : 0.1);
-      look.set(0, 0.45, -0.42);
+      camera.position.lerp(targetPos, ease);
+      look.set((camera.position.x - center) * 0.56, 0.45, -0.42);
       camera.lookAt(look);
       avatars.forEach(({ role, root, head, mouth, eyes, arms }, i) => {
-        const sign = p.signal?.from === role && t - signAt < 0.85;
-        const touch =
-          p.event?.module === p.active &&
-          role === 'blind' &&
-          t - touchAt < 0.26;
-        const won = p.phase === 'won';
+        const expressive =
+          playingGesture?.from === role ? weight * (1 - reaction) : 0;
+        const acting = role === 'blind' ? touch : 0;
         const amplitude = p.reduced ? 0 : 1;
         root.position.y = -0.26 + amplitude * 0.026 * Math.sin(t * 2 + i);
         head.rotation.z = amplitude * 0.05 * Math.sin(t * 1.6 + i);
-        head.rotation.x = touch ? 0.14 : 0;
+        head.rotation.x = 0.14 * acting - 0.12 * expressive;
         mouth.scale.y =
           p.talking && role === 'deaf'
             ? 0.048 + amplitude * 0.032 * Math.abs(Math.sin(t * 24))
             : 0.04;
         for (const eye of eyes)
           eye.scale.y = p.reduced || (t + i) % 4 > 0.12 ? 1 : 0.11;
-        const signAngle =
-          p.signal?.sign === 'Left' || p.signal?.sign === 'Rotate left'
-            ? 0.8
-            : -0.38;
-        arms[0].rotation.x = touch ? -1.1 : won ? -2.1 : 0;
-        arms[1].rotation.x = sign || won ? -2.35 : 0;
-        arms[1].rotation.z = sign ? signAngle : 0;
+        arms.forEach(({ arm, hand }, index) => {
+          const side = index ? 1 : -1;
+          const { raised, shape, direction, wrist, pitch } = gesture(side);
+          const raisedWeight = raised ? expressive : 0;
+          arm.rotation.x = THREE.MathUtils.lerp(
+            arm.rotation.x,
+            pitch * raisedWeight -
+              0.7 * acting * Number(index === 0) -
+              1.9 * reaction,
+            ease,
+          );
+          arm.rotation.y = THREE.MathUtils.lerp(
+            arm.rotation.y,
+            direction * 0.98 * raisedWeight,
+            ease,
+          );
+          hand.wrist.rotation.z = wrist * raisedWeight;
+          shapeHand(
+            hand,
+            reaction ? 'open' : shape,
+            Math.max(raisedWeight, reaction),
+          );
+        });
       });
-      if (pressed && !p.reduced) {
-        const progress = Math.min(1, (performance.now() - pressedAt) / 190);
-        pressed.position.y = 0.397 - 0.065 * Math.sin(progress * Math.PI);
+      localHands.forEach((hand, index) => {
+        const side = index ? 1 : -1;
+        const { raised, shape, direction, wrist, pitch } = gesture(side);
+        const signing = playingGesture?.from === p.role && raised ? weight : 0;
+        const pressing = index === 1 ? reach : 0;
+        hand.wrist.visible = Math.max(pressing, signing) > 0.02;
+        if (!hand.wrist.visible) return;
+        if (pressing > 0) {
+          hand.wrist.position.set(
+            pressTarget.x + 0.12,
+            0.56 + (1 - pressing) * 0.25,
+            THREE.MathUtils.lerp(2.05, pressTarget.z + 0.26, pressing),
+          );
+          hand.wrist.rotation.set(-0.35, Math.PI + 0.24, 0);
+          shapeHand(hand, 'point', pressing);
+        } else {
+          hand.wrist.position.set(
+            side * 0.72 + direction * 0.36,
+            THREE.MathUtils.lerp(-0.3, 0.95, signing),
+            1.58,
+          );
+          hand.wrist.rotation.set(pitch * 0.63, direction * 0.52, wrist);
+          shapeHand(hand, shape, signing);
+        }
+      });
+      if (pressed) {
+        const progress = Math.min(1, (t - controlAt) / 0.19);
+        pressed.position.y =
+          0.397 - (p.reduced ? 0 : 0.065 * Math.sin(progress * Math.PI));
         if (progress === 1) pressed = null;
       }
       renderer.render(scene, camera);
@@ -675,7 +926,11 @@ export default function WorkshopScene(props: Props) {
     return () => {
       renderer.setAnimationLoop(null);
       observer.disconnect();
+      renderer.domElement.removeEventListener('pointerdown', onDown);
+      renderer.domElement.removeEventListener('pointermove', onMove);
       renderer.domElement.removeEventListener('pointerup', onClick);
+      renderer.domElement.removeEventListener('pointercancel', onCancel);
+      renderer.domElement.removeEventListener('lostpointercapture', onCancel);
       renderer.domElement.removeEventListener('webglcontextlost', fallback);
       renderer.domElement.remove();
       for (const parent of [panels, surface])
@@ -689,5 +944,45 @@ export default function WorkshopScene(props: Props) {
       renderer.dispose();
     };
   }, [props.role]);
-  return <div ref={host} aria-hidden='true' className='absolute inset-0' />;
+  return (
+    <>
+      <div ref={host} aria-hidden='true' className={styles.canvas} />
+      <div
+        className={styles.camera}
+        role='group'
+        aria-label={props.demo ? 'Sudut pandang 3D' : '3D camera'}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') pan.current = 0;
+        }}
+      >
+        <button
+          type='button'
+          aria-label={props.demo ? 'Lihat kiri' : 'Look left'}
+          onClick={() => {
+            pan.current = Math.max(-1.05, pan.current - 0.53);
+          }}
+        >
+          <ChevronLeft size={19} aria-hidden='true' />
+        </button>
+        <button
+          type='button'
+          aria-label={props.demo ? 'Pusatkan pandangan' : 'Center camera'}
+          onClick={() => {
+            pan.current = 0;
+          }}
+        >
+          <Scan size={17} aria-hidden='true' />
+        </button>
+        <button
+          type='button'
+          aria-label={props.demo ? 'Lihat kanan' : 'Look right'}
+          onClick={() => {
+            pan.current = Math.min(1.05, pan.current + 0.53);
+          }}
+        >
+          <ChevronRight size={19} aria-hidden='true' />
+        </button>
+      </div>
+    </>
+  );
 }

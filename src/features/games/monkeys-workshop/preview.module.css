@@ -114,13 +114,30 @@
 }
 .panelBar > span,
 .sampleControls > p,
-.demoNote {
+.tools > p {
   font-size: 0.875rem;
   color: #d9e5db;
 }
-.demoNote {
-  min-height: 2.8rem;
-  padding: 0 0.9rem 0.7rem;
+.tools {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.55rem 0.9rem 0.9rem;
+}
+.tools > button {
+  justify-self: start;
+}
+.fallback {
+  position: absolute;
+  top: 0.6rem;
+  left: 0.6rem;
+  padding: 0.25rem 0.55rem;
+  border-radius: 0.4rem;
+  background: #182a32;
+  font-size: 0.85rem;
+}
+.deck button:disabled {
+  opacity: 0.75;
+  cursor: default;
 }
 .form {
   margin-top: 1.2rem;

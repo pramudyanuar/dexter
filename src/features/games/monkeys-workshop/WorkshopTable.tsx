@@ -1,6 +1,5 @@
 'use client';
 
-import dynamic from 'next/dynamic';
 import * as React from 'react';
 
 import styles from './workshop.module.css';
@@ -26,7 +25,9 @@ import {
 } from '@/features/games/monkeys-workshop/shared';
 import type { useRoom } from '@/features/rooms/useRoom';
 
-const Scene = dynamic(() => import('./WorkshopScene'), { ssr: false });
+import { WorkshopBook, WorkshopSignals } from './WorkshopTools';
+import Scene from './WorkshopViewport';
+
 type Api = ReturnType<typeof useRoom>;
 const STATIONS: Record<Role, string> = {
   blind: 'Hands',
@@ -115,31 +116,6 @@ function ClueDisplay({ clue }: { clue: Clue }) {
   );
 }
 
-function SignalKeys({
-  keys,
-  disabled,
-  send,
-}: {
-  keys: readonly string[];
-  disabled: boolean;
-  send: (sign: string) => void;
-}) {
-  return (
-    <div className='flex flex-wrap gap-2'>
-      {keys.map((sign) => (
-        <button
-          type='button'
-          disabled={disabled}
-          key={sign}
-          onClick={() => send(sign)}
-        >
-          {sign}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 export default function WorkshopTable({
   r,
   view,
@@ -148,6 +124,13 @@ export default function WorkshopTable({
   view: WorkshopView;
 }) {
   const [active, setActive] = React.useState(0);
+  const [bookOpen, setBookOpen] = React.useState(false);
+  const [interaction, setInteraction] = React.useState<{
+    action: string;
+    index?: number;
+    value?: number;
+    seq: number;
+  }>();
   const [volume, setVolume] = useStoredState('monkeys-workshop-volume', 1);
   const [replayCount, replaySignal] = React.useReducer((n) => n + 1, 0);
   const [flat, setFlat] = useStoredState('monkeys-workshop-flat', false);
@@ -189,6 +172,7 @@ export default function WorkshopTable({
   const role = view.role;
   const voice = useVoice(r.session, consent ? view.voice : null, volume);
   const playing = view.phase === 'playing';
+  const hasScene = !flat && !fallback;
   const over =
     view.phase === 'won' || view.phase === 'lost' || view.phase === 'abandoned';
   const clock = useClock(
@@ -207,6 +191,10 @@ export default function WorkshopTable({
   const manual = view.manual?.[active];
   const disabled = pending || view.paused || !playing;
   const signal = view.signals.at(-1);
+  const lastSent = (to: Role) =>
+    view.signals.findLast(
+      (item) => item.from === role && item.to === to && item.module === active,
+    )?.sign;
   const modulesSolved = view.layout.filter((m) => m.solved).length;
   const audioReady =
     !view.voice ||
@@ -238,8 +226,15 @@ export default function WorkshopTable({
   };
 
   const operate: Operate = (action, index, value) => {
-    if (!disabled)
+    if (!disabled && !inFlight.current) {
+      setInteraction((last) => ({
+        action,
+        index,
+        value,
+        seq: (last?.seq ?? 0) + 1,
+      }));
       void send({ t: 'panel', module: active, action, index, value });
+    }
   };
   const sign = (sign: string, to?: Role) =>
     void send({ t: 'signal', module: active, sign, to });
@@ -249,7 +244,11 @@ export default function WorkshopTable({
       <p role='status'>Only seated teammates can see the live workshop.</p>
     );
   return (
-    <section className={styles.workshop} aria-label='Three Monkeys Workshop'>
+    <section
+      className={styles.workshop}
+      aria-label='Three Monkeys Workshop'
+      data-split={playing && hasScene}
+    >
       <header className={styles.hud}>
         <div>
           <p className={styles.station}>
@@ -311,31 +310,6 @@ export default function WorkshopTable({
         </details>
       </header>
 
-      {!flat && !fallback && (
-        <div className={styles.scene}>
-          <Scene
-            role={role}
-            active={active}
-            count={view.layout.length}
-            clue={role === 'deaf' && playing ? clue : undefined}
-            panel={playing && !view.paused ? panel : undefined}
-            signal={signal}
-            replayCount={replayCount}
-            event={view.event}
-            phase={view.phase}
-            talking={voice.level > 0.1 && !voice.muted}
-            reduced={reduced || motionPreference}
-            onUnavailable={() => setFallback(true)}
-            focus={setActive}
-            operate={operate}
-          />
-          {view.phase === 'countdown' && (
-            <p className={styles.countdown} aria-live='polite'>
-              {Math.max(1, Math.ceil(countdown / 1000))}
-            </p>
-          )}
-        </div>
-      )}
       {fallback && (
         <p className='px-4 pt-2 text-sm' role='status'>
           3D unavailable. The case is open in 2D.
@@ -390,6 +364,37 @@ export default function WorkshopTable({
         </div>
       )}
 
+      {hasScene && (
+        <div className={styles.scene}>
+          <Scene
+            role={role}
+            active={active}
+            count={view.layout.length}
+            clue={role === 'deaf' && playing ? clue : undefined}
+            panel={playing ? panel : undefined}
+            locked={disabled}
+            signals={view.signals}
+            interaction={interaction}
+            bookOpen={Boolean(playing && bookOpen)}
+            toggleBook={
+              manual && playing ? () => setBookOpen(!bookOpen) : undefined
+            }
+            replayCount={replayCount}
+            event={view.event}
+            phase={view.phase}
+            talking={voice.level > 0.1 && !voice.muted}
+            reduced={reduced || motionPreference}
+            onUnavailable={() => setFallback(true)}
+            focus={setActive}
+            operate={operate}
+          />
+          {view.phase === 'countdown' && (
+            <p className={styles.countdown} aria-live='polite'>
+              {Math.max(1, Math.ceil(countdown / 1000))}
+            </p>
+          )}
+        </div>
+      )}
       {over ? (
         <div className={styles.workbench}>
           <h2>{view.phase === 'won' ? 'Case stabilized' : 'Shift ended'}</h2>
@@ -524,19 +529,21 @@ export default function WorkshopTable({
         </div>
       ) : (
         <div className={styles.workbench}>
-          <nav className={styles.tabs} aria-label='Case panels'>
-            {view.layout.map((m, i) => (
-              <button
-                key={m.id}
-                aria-current={i === active ? 'true' : undefined}
-                onClick={() => setActive(i)}
-              >
-                Panel {i + 1}
-                {role !== 'blind' ? ` · ${FAMILIES[m.family]}` : ''}
-                {m.solved ? ' · Solved' : ''}
-              </button>
-            ))}
-          </nav>
+          {role !== 'mute' && (
+            <nav className={styles.tabs} aria-label='Case panels'>
+              {view.layout.map((m, i) => (
+                <button
+                  key={m.id}
+                  aria-current={i === active ? 'true' : undefined}
+                  onClick={() => setActive(i)}
+                >
+                  Panel {i + 1}
+                  {role !== 'blind' ? ` · ${FAMILIES[m.family]}` : ''}
+                  {m.solved ? ' · Solved' : ''}
+                </button>
+              ))}
+            </nav>
+          )}
           {layout && (
             <h2>
               Panel {active + 1}
@@ -568,50 +575,55 @@ export default function WorkshopTable({
             </div>
           )}
           {manual && (
-            <div className={styles.book}>
-              <div>
-                <h3>Sun</h3>
-                <p>{manual[0]}</p>
-              </div>
-              <div>
-                <h3>Moon</h3>
-                <p>{manual[1]}</p>
-              </div>
-            </div>
+            <WorkshopBook
+              active={active}
+              titles={view.layout.map(
+                (m, i) => `Panel ${i + 1} · ${FAMILIES[m.family]}`,
+              )}
+              rules={manual}
+              open={bookOpen}
+              setOpen={setBookOpen}
+              turnTo={setActive}
+              reduced={reduced || motionPreference}
+            />
           )}
           {role === 'mute' && (
-            <details open>
-              <summary>Signal to Eyes & voice</summary>
-              <SignalKeys keys={SIGNS} disabled={disabled} send={sign} />
-            </details>
+            <WorkshopSignals
+              title='Signal to Eyes & voice'
+              signs={SIGNS}
+              last={lastSent('deaf')}
+              disabled={disabled}
+              send={sign}
+            />
           )}
           {role === 'deaf' && (
             <>
-              <details open>
-                <summary>Ask Manual</summary>
-                <SignalKeys
-                  keys={QUERY}
-                  disabled={disabled}
-                  send={(s) => sign(s, 'mute')}
-                />
-              </details>
+              <WorkshopSignals
+                title='Ask Manual'
+                signs={QUERY}
+                last={lastSent('mute')}
+                disabled={disabled}
+                send={(s) => sign(s, 'mute')}
+              />
               {view.assist && (
-                <details>
-                  <summary>Send directions to Hands</summary>
-                  <SignalKeys
-                    keys={ASSIST}
-                    disabled={disabled}
-                    send={(s) => sign(s, 'blind')}
-                  />
-                </details>
+                <WorkshopSignals
+                  title='Send directions to Hands'
+                  signs={ASSIST}
+                  last={lastSent('blind')}
+                  disabled={disabled}
+                  send={(s) => sign(s, 'blind')}
+                />
               )}
             </>
           )}
           {role === 'blind' && (
-            <details>
-              <summary>Acknowledge Eyes & voice</summary>
-              <SignalKeys keys={ACK} disabled={disabled} send={sign} />
-            </details>
+            <WorkshopSignals
+              title='Acknowledge Eyes & voice'
+              signs={ACK}
+              last={lastSent('deaf')}
+              disabled={disabled}
+              send={sign}
+            />
           )}
           <div className={styles.radio} role='log' aria-label='Recent signals'>
             {view.signals.slice(-8).map((s) => (

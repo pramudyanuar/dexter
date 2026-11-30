@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 
+import { workshopOptions } from '@/features/games/monkeys-workshop/shared';
 import { newCode, newToken } from '@/features/rooms/codes';
 import { capacityOf, newRoom, toView } from '@/features/rooms/engine';
 import { getGameConfig } from '@/features/rooms/game-config-store';
@@ -76,6 +77,21 @@ export async function POST(req: Request) {
     const baseOpts = GAMES[game].defaultOptions;
     const gameOpts =
       game in cfg ? cfg[game as Exclude<keyof typeof cfg, 'room'>] : undefined;
+    const workshopDefaults =
+      game === 'monkeys' &&
+      baseOpts &&
+      typeof baseOpts === 'object' &&
+      'workshop' in baseOpts &&
+      baseOpts.workshop &&
+      cfg.monkeys.mode === 'custom'
+        ? {
+            workshop: workshopOptions({
+              count: cfg.monkeys.custom.modules,
+              seconds: cfg.monkeys.custom.seconds,
+              strikes: cfg.monkeys.custom.strikes,
+            }),
+          }
+        : {};
     const roomOpts = {
       maxStrikes: cfg.room.maxStrikes,
       leaveGraceSeconds: cfg.room.leaveGraceSeconds,
@@ -86,6 +102,7 @@ export async function POST(req: Request) {
     const mergedOpts = {
       ...(baseOpts && typeof baseOpts === 'object' ? baseOpts : {}),
       ...(gameOpts ?? {}),
+      ...workshopDefaults,
       ...roomOpts,
     };
 
