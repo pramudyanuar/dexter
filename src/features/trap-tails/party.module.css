@@ -135,8 +135,9 @@
 }
 
 .sessionField {
-  width: 100%;
+  width: min(100%, max(280px, calc((100dvh - 10.5rem) * 16 / 9)));
   aspect-ratio: 16 / 9;
+  margin-inline: auto;
   border: 1px solid #c49a73;
 }
 
