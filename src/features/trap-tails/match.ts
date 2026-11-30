@@ -3,21 +3,23 @@ import { seededRandom } from '@/features/games/logic/seeded-random';
 import { type ArenaId, type Course, courseAt, DEFAULT_BOUNDS } from './content';
 import {
   assembledCourse,
+  blastRadius,
   BOARD_LIMIT,
   type ItemId,
   itemIds,
   ITEMS,
   type Part,
   partyCourses,
+  type Position,
   previewPlacement,
   startPositions,
 } from './items';
-import type { Direction, Point } from './mechanisms';
 import {
   type Corpse,
   CORPSE_LIMIT,
   type Input,
   type Layout,
+  type MovementRules,
   newRun,
   type Player,
   startCrumbles,
@@ -57,6 +59,10 @@ export type Rules = {
   doubleDraft: boolean;
   scoring?: ScoreRules;
   itemWeights?: Partial<Record<ItemId, number>>;
+  buildSeconds?: number;
+  raceSeconds?: number;
+  movement?: MovementRules;
+  roster?: { character: number; outfit: number }[];
 };
 export type Award = { category: Category; points: number; round: number };
 export type RunnerResult = {
@@ -105,7 +111,7 @@ export type Action =
       type: 'place';
       serial: number;
       seat: number;
-      position: (Point & { turn: Direction }) | null;
+      position: Position | null;
     };
 
 export const SECONDS: Record<Exclude<Phase, 'victory'>, number> = {
@@ -129,13 +135,37 @@ export const SCORE = {
 export const scoreCategories = Object.keys(SCORE) as Category[];
 export const MAX_CATEGORY_POINTS = 300;
 export const MAX_ITEM_WEIGHT = 8;
+export const defaultRoster = [0, 1, 2, 3].map((character) => ({
+  character,
+  outfit: 0,
+}));
+
+export function chooseRunner(
+  roster: typeof defaultRoster,
+  seat: number,
+  selected: (typeof defaultRoster)[number],
+) {
+  return roster.map((runner, i) => {
+    if (i === seat) return selected;
+    return runner.character === selected.character
+      ? { ...runner, character: roster[seat].character }
+      : runner;
+  });
+}
 
 const seats = (count: number) => Array.from({ length: count }, (_, i) => i);
 const timer = (state: Match, phase: Exclude<Phase, 'victory'>): Match => ({
   ...state,
   phase,
   serial: state.serial + 1,
-  left: (phase === 'race' && state.tieAttempt ? 60 : SECONDS[phase]) * 60,
+  left:
+    (phase === 'race'
+      ? state.tieAttempt
+        ? 60
+        : (state.rules.raceSeconds ?? SECONDS.race)
+      : phase === 'build'
+        ? (state.rules.buildSeconds ?? SECONDS.build)
+        : SECONDS[phase]) * 60,
 });
 
 function resetRace(course: Course, count: number, active = seats(count)): Race {
@@ -191,7 +221,7 @@ function startDraft(state: Match): Match {
   const candidates = itemIds.filter(
     (id) =>
       state.rules.itemWeights?.[id] !== 0 &&
-      (id !== 'bomb' || state.board.length > 0),
+      (!blastRadius(id) || state.board.length > 0),
   );
   if (candidates.length === 0) {
     return afterBuild({
@@ -298,19 +328,18 @@ export function dispatchMatch(state: Match, action: Action): Match {
       state.course,
     );
     if (preview.error) return state;
-    const board =
-      pick.item === 'bomb'
-        ? state.board.filter((part) => !preview.targets.includes(part.id))
-        : [
-            ...state.board,
-            {
-              ...preview.point,
-              id: `part-${state.nextPart}`,
-              item: pick.item,
-              owner: seat,
-              mount: preview.mount,
-            },
-          ];
+    const board = blastRadius(pick.item)
+      ? state.board.filter((part) => !preview.targets.includes(part.id))
+      : [
+          ...state.board,
+          {
+            ...preview.point,
+            id: `part-${state.nextPart}`,
+            item: pick.item,
+            owner: seat,
+            mount: preview.mount,
+          },
+        ];
     next = {
       ...state,
       board,
@@ -424,7 +453,11 @@ function stepRace(
         ? player
         : { ...player, pose: 'dead' as const, age: 0 };
     }
-    if (!state.tieAttempt && state.left === 0 && old.tick >= SECONDS.race * 60)
+    if (
+      !state.tieAttempt &&
+      state.left === 0 &&
+      old.tick >= (state.rules.raceSeconds ?? SECONDS.race) * 60
+    )
       return player;
     if (state.tieAttempt && player.pose === 'dead' && player.age >= 75) {
       return newRun(
@@ -437,6 +470,7 @@ function stepRace(
       { tick: old.tick, layout: old.layout, player },
       inputs[i] ?? neutral,
       layout,
+      state.rules.movement,
     ).player;
     if (next.pose === 'dead') {
       if (

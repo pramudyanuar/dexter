@@ -19,13 +19,13 @@ export default function ScoringRules({
 }) {
   return (
     <details className={style.scoreRules}>
-      <summary>Aturan skor</summary>
+      <summary>Scoring rules</summary>
       <div className={style.scoreSettings}>
         {scoreCategories.map((category) => (
           <div className={style.scoreSetting} key={category}>
             <span>{categoryCopy[category]}</span>
             <input
-              aria-label={`Poin ${categoryCopy[category]}`}
+              aria-label={`Points · ${categoryCopy[category]}`}
               type='number'
               min={0}
               max={MAX_CATEGORY_POINTS}
@@ -45,7 +45,7 @@ export default function ScoringRules({
               }}
             />
             <select
-              aria-label={`Syarat ${categoryCopy[category]}`}
+              aria-label={`When awarded · ${categoryCopy[category]}`}
               value={value?.gates?.[category] ?? 'mixedOnly'}
               onChange={(event) =>
                 onChange({
@@ -58,8 +58,8 @@ export default function ScoringRules({
                 })
               }
             >
-              <option value='mixedOnly'>Jika hasil campuran</option>
-              <option value='always'>Di semua hasil</option>
+              <option value='mixedOnly'>Mixed results only</option>
+              <option value='always'>Always</option>
             </select>
           </div>
         ))}
@@ -72,7 +72,7 @@ export default function ScoringRules({
             onChange({ ...value, postmortem: event.target.checked })
           }
         />
-        Hitung finis setelah gugur
+        Count posthumous finishes
       </label>
       <label className={style.check}>
         <input
@@ -83,7 +83,7 @@ export default function ScoringRules({
             onChange({ ...value, corpseCoins: event.target.checked })
           }
         />
-        Hitung koin saat finis setelah gugur
+        Count coins on a posthumous finish
       </label>
       <label className={style.check}>
         <input
@@ -94,7 +94,7 @@ export default function ScoringRules({
             onChange({ ...value, corpseBounce: event.target.checked })
           }
         />
-        Pegas bisa memantulkan pelari yang gugur
+        Springs bounce fallen runners
       </label>
     </details>
   );

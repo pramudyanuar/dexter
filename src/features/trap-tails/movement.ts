@@ -10,6 +10,8 @@ import {
 import {
   at,
   COIN_RADIUS,
+  DROP_RADIUS,
+  DROP_TRAVEL,
   fanForce,
   footprint,
   type Gadget,
@@ -35,6 +37,12 @@ export type Input = {
   sprint: boolean;
   jumpPressed: boolean;
   jumpHeld: boolean;
+};
+export type MovementRules = {
+  gravity?: number;
+  speed?: number;
+  jump?: number;
+  wallKicks?: boolean;
 };
 export type Pose =
   | 'idle'
@@ -296,7 +304,13 @@ function hazardHit(before: Frame, p: Player, layout: Layout, tick: number) {
     if (g.disabled) continue;
     if (g.kind === 'gravity' && diskHit(p, before.player, g, old, GRAVITY_CORE))
       return g;
-    if (g.kind === 'spikes') {
+    if (
+      g.kind === 'drop' &&
+      g.y < old.y &&
+      diskHit(p, before.player, g, old, DROP_RADIUS)
+    )
+      return g;
+    if (g.kind === 'spikes' || g.kind === 'spikeBlock') {
       const shifted = { x: a.x + g.x - old.x, y: a.y + g.y - old.y };
       if (
         spikeTeeth(g).some((tooth) =>
@@ -337,7 +351,7 @@ function hazardHit(before: Frame, p: Player, layout: Layout, tick: number) {
       before.player,
       bolt,
       bolt.from,
-      bolt.kind === 'glider' ? 0.145 : 0.085,
+      bolt.kind === 'glider' ? 0.145 : bolt.kind === 'puck' ? 0.12 : 0.085,
     ),
   );
 }
@@ -349,14 +363,21 @@ export function startCrumbles(
 ): CrumbleStarts {
   let starts = layout.crumbles;
   for (const player of players) {
+    if (player.pose === 'dead' || player.pose === 'finish') continue;
+    for (const trap of layout.gadgets) {
+      if (
+        trap.kind !== 'drop' ||
+        starts[trap.id] !== undefined ||
+        Math.abs(player.x - trap.x) > 0.9 ||
+        player.y > trap.y ||
+        trap.y - player.y > DROP_TRAVEL + BODY_HEIGHT
+      )
+        continue;
+      if (starts === layout.crumbles) starts = { ...starts };
+      starts[trap.id] = tick;
+    }
     const id = player.ground;
-    if (
-      !id ||
-      player.pose === 'dead' ||
-      player.pose === 'finish' ||
-      starts[id] !== undefined
-    )
-      continue;
+    if (!id || starts[id] !== undefined) continue;
     if (
       layout.surfaces.some(
         (surface) => surface.id === id && surface.type === 'crumble',
@@ -379,6 +400,7 @@ export function stepRun(
     frame.layout.bolts,
     startCrumbles(frame.layout, [frame.player], frame.tick),
   ),
+  rules: MovementRules = {},
 ): Frame {
   const tick = frame.tick + 1;
   const before = frame.player;
@@ -452,6 +474,7 @@ export function stepRun(
     const target =
       direction *
       (input.sprint ? 8 : 5.2) *
+      (rules.speed ?? 1) *
       (coating && coating.kind === 'resin' ? 0.46 : 1);
     const acceleration = p.ground
       ? coating && coating.kind === 'ice'
@@ -468,14 +491,14 @@ export function stepRun(
     if (direction) p.facing = direction;
   }
 
-  if (p.buffer && (p.coyote || wall)) {
+  if (p.buffer && (p.coyote || (rules.wallKicks !== false && wall))) {
     if (wall && !p.coyote) {
-      p.vx = -wall * 6.8;
+      p.vx = -wall * 6.8 * (rules.speed ?? 1);
       p.facing = wall === 1 ? -1 : 1;
-      p.vy = 10.5;
+      p.vy = 10.5 * (rules.jump ?? 1);
       p.lock = 6;
     } else {
-      p.vy = 11;
+      p.vy = 11 * (rules.jump ?? 1);
     }
     p.buffer = 0;
     p.coyote = 0;
@@ -483,14 +506,14 @@ export function stepRun(
     p.cuttable = true;
   }
   if (!input.jumpHeld && p.cuttable) {
-    p.vy = Math.min(p.vy, 4.5);
+    p.vy = Math.min(p.vy, 4.5 * (rules.jump ?? 1));
     p.cuttable = false;
   }
 
   if (force.x) p.vx = clamp(p.vx + force.x * STEP, -11, 11);
   if (force.y) p.vy = clamp(p.vy + force.y * STEP, -17, 17);
   const up = p.vy > 0;
-  p.vy = Math.max(-17, p.vy - (up ? 30 : 37) * STEP);
+  p.vy = Math.max(-17, p.vy - (up ? 30 : 37) * (rules.gravity ?? 1) * STEP);
   const beltSpeed =
     standingOn?.type === 'conveyor' ? 2.2 * (standingOn.belt ?? 1) : 0;
   const dx = (p.vx + beltSpeed) * STEP;

@@ -21,7 +21,9 @@ import { type ConnectionView, connectRoom, roomCall } from './rtc';
 import { type ArenaId, courseAt, DEFAULT_BOUNDS } from '../content';
 import {
   type Action,
+  chooseRunner,
   CRATE_OPEN_TICK,
+  defaultRoster,
   dispatchMatch,
   type Match,
   newMatch,
@@ -53,6 +55,7 @@ export type OnlineView = ConnectionView & {
   lost: boolean;
   paused: boolean;
   votes: (ArenaId | null)[];
+  looks?: typeof defaultRoster;
 };
 
 export function openOnlineMatch(
@@ -86,6 +89,7 @@ export function openOnlineMatch(
   let jumpQueued = false;
   let lastLobbySent = 0;
   const votes: (ArenaId | null)[] = [null, null, null, null];
+  let looks = defaultRoster;
   const lobbyPlayers = new Map<
     number,
     { previous: LobbyPose; player: LobbyPose; at: number; seq: number }
@@ -110,6 +114,7 @@ export function openOnlineMatch(
         members: (string | null)[];
         connected: number[];
         votes?: (ArenaId | null)[];
+        looks?: typeof defaultRoster;
       }
     | undefined;
   let lobbyState = '';
@@ -123,6 +128,7 @@ export function openOnlineMatch(
       lost,
       paused,
       votes: authority ? [...votes] : (publicRoster?.votes ?? []),
+      looks: authority ? looks : publicRoster?.looks,
     });
   }
   function header(): Envelope {
@@ -158,6 +164,7 @@ export function openOnlineMatch(
           members: view.members,
           connected: view.connected,
           votes,
+          looks,
         },
         true,
         seat,
@@ -299,7 +306,13 @@ export function openOnlineMatch(
     predicted = { tick: race.tick, layout: race.layout, player: own };
     if (own.pose !== 'dead' && own.pose !== 'finish') {
       for (const record of pending)
-        predicted = stepRun(match.course, predicted, record.input);
+        predicted = stepRun(
+          match.course,
+          predicted,
+          record.input,
+          undefined,
+          match.rules.movement,
+        );
     }
     if (previous && own.pose !== 'dead' && own.pose !== 'finish') {
       const dx = previous.x - predicted.player.x;
@@ -326,6 +339,12 @@ export function openOnlineMatch(
       return;
     }
     if (!match && packet.matchId === lobbyId && view.connected.includes(seat)) {
+      if (packet.type === 'runner' && reliable) {
+        looks = chooseRunner(looks, seat, packet.runner);
+        sendRoster();
+        publish();
+        return;
+      }
       if (packet.type === 'lobbyVote' && reliable) {
         votes[seat] = packet.arena;
         sendRoster();
@@ -484,6 +503,14 @@ export function openOnlineMatch(
     authority,
     current: () => match,
     cursors: () => cursors,
+    chooseRunner(runner: (typeof defaultRoster)[number]) {
+      if (match || closed) return;
+      if (authority) {
+        looks = chooseRunner(looks, session.seat, runner);
+        sendRoster();
+        publish();
+      } else send({ type: 'runner', runner }, true);
+    },
     vote(arena: ArenaId) {
       if (match || closed) return;
       if (authority) {
@@ -527,7 +554,10 @@ export function openOnlineMatch(
       if (stopped || closed) return;
       epoch++;
       matchId = newToken();
-      match = newMatch(rules, crypto.getRandomValues(new Uint32Array(1))[0]);
+      match = newMatch(
+        { ...rules, roster: rules.roster ?? looks },
+        crypto.getRandomValues(new Uint32Array(1))[0],
+      );
       paused = false;
       ack.fill(0);
       phaseChanged();
@@ -628,7 +658,13 @@ export function openOnlineMatch(
       } else if (match.phase === 'race' && view.connected.includes(0)) {
         if (!predicted) reconcile(match.race, 0);
         if (!predicted) return;
-        const next = stepRun(match.course, predicted, input);
+        const next = stepRun(
+          match.course,
+          predicted,
+          input,
+          undefined,
+          match.rules.movement,
+        );
         predicted = next;
         jumpQueued ||= input.jumpPressed;
         clientStep++;

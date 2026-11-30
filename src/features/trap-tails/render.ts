@@ -15,7 +15,7 @@ import {
   WebGLRenderer,
 } from 'three';
 
-import { artSheets, seatsArt, spriteFrame } from './art';
+import { artSheets, seatsArt, spriteFrame, wardrobe } from './art';
 import { ASPECT, frameRunners, WIDE, wideFrame } from './camera';
 import {
   type Course,
@@ -25,11 +25,14 @@ import {
   workshopStations,
 } from './content';
 import { copy } from './copy';
+import { ITEMS } from './items';
 import {
   at,
   CRUMBLE_DELAY,
+  DROP_WARNING,
   FAN_RANGE,
   GADGET_DIMENSIONS,
+  gateWarning,
   GRAVITY_RANGE,
   pistonReach,
   SWING_LENGTH,
@@ -44,7 +47,13 @@ import { makeRunner } from './rig';
 
 const ROOT = '/games/trap-tails';
 type DrawOptions = {
-  runners?: { before: Player; player: Player; seat: number }[];
+  runners?: {
+    before: Player;
+    player: Player;
+    seat: number;
+    character?: number;
+    outfit?: number;
+  }[];
   collected?: Record<string, number>;
 };
 
@@ -106,7 +115,7 @@ export async function makeRenderer(
 ) {
   const loader = new TextureLoader();
   const images = await Promise.allSettled([
-    ...['orchard', 'cannery', 'barrel'].map((name) =>
+    ...['orchard', 'cannery', 'barrel', 'loft'].map((name) =>
       loader.loadAsync(`${ROOT}/${name}.webp`),
     ),
     ...artSheets.map((sheet) => loader.loadAsync(sheet.file)),
@@ -118,7 +127,7 @@ export async function makeRenderer(
     throw new Error('Trap Tails textures could not be loaded');
   }
 
-  const [orchard, cannery, barrel, ...sheets] = images.map(
+  const [orchard, cannery, barrel, loft, ...sheets] = images.map(
     (image) => (image as PromiseFulfilledResult<Texture>).value,
   );
   let renderer: WebGLRenderer;
@@ -227,16 +236,18 @@ export async function makeRenderer(
   const rig = new Group();
   scene.add(rig);
   const runners = seatsArt.map(({ mark, color, prefix }) => {
+    const badge = plane(rig, art('coin'), 0.16, 0.16, 0.1, 0.66, 0.09);
     const person = makeRunner(
       (name, w, h, x, y, z) => plane(rig, art(prefix + name), w, h, x, y, z),
       art(prefix + 'alarm'),
       prefix === 'fox-',
+      badge,
     );
     rig.add(person.root);
     const label = setupTexture(labelTexture(mark, '#30343a', color));
     textures.add(label);
     const marker = plane(scene, label, 0.48, 0.32, 0, 0, 1);
-    return { ...person, marker };
+    return { ...person, marker, badge };
   });
 
   const flag = setupTexture(flagTexture());
@@ -278,7 +289,7 @@ export async function makeRenderer(
 
   function changeCourse(course: Course) {
     current = course;
-    backdrop.material.map = { orchard, cannery, barrel }[
+    backdrop.material.map = { orchard, cannery, barrel, loft }[
       course.theme ?? 'orchard'
     ];
     cloudFar.visible = cloudNear.visible = cloudLow.visible = !course.theme;
@@ -294,7 +305,9 @@ export async function makeRenderer(
         ? '#aac8e9'
         : course.theme === 'barrel'
           ? '#bbcda5'
-          : '#ffffff';
+          : course.theme === 'loft'
+            ? '#c5b8ee'
+            : '#ffffff';
     plane(
       stage,
       art('station'),
@@ -413,11 +426,13 @@ export async function makeRenderer(
         art(
           s.type === 'conveyor'
             ? 'belt'
-            : s.type === 'spring'
-              ? 'spring'
-              : s.type === 'crumble'
-                ? 'crumble'
-                : 'wood',
+            : s.type === 'gate'
+              ? 'iron'
+              : s.type === 'spring'
+                ? 'spring'
+                : s.type === 'crumble'
+                  ? 'crumble'
+                  : 'wood',
         ),
         rotated ? s.h : s.w,
         rotated ? s.w : s.h,
@@ -427,6 +442,7 @@ export async function makeRenderer(
         s.type === 'ledge' && !course.theme ? '#9ea8a3' : tint,
       );
       if (s.type !== 'conveyor') board.rotation.z = (turn * Math.PI) / 2;
+      else if (s.belt === -1) board.scale.x *= -1;
       return board;
     });
     belts = course.surfaces.map((s) =>
@@ -483,15 +499,7 @@ export async function makeRenderer(
     });
     gears = (course.gadgets ?? []).map((g) => {
       const [w, h] = GADGET_DIMENSIONS[g.kind];
-      const base = plane(
-        stage,
-        art(g.kind === 'arm' ? 'wheel' : g.kind),
-        w,
-        h,
-        g.x,
-        g.y,
-        -0.86,
-      );
+      const base = plane(stage, art(ITEMS[g.kind].art), w, h, g.x, g.y, -0.86);
       if (g.kind === 'piston' || g.kind === 'swing') {
         return [
           base,
@@ -506,6 +514,8 @@ export async function makeRenderer(
           plane(stage, art('saw'), 0.68, 0.68, g.x, g.y, -0.82),
         ];
       }
+      if (g.kind === 'drop')
+        return [base, plane(stage, art('swing-rod'), 0.1, 1, g.x, g.y, -0.94)];
       if (g.kind === 'portal' && g.link) {
         return [
           base,
@@ -658,6 +668,10 @@ export async function makeRenderer(
         platform.position.y = s.y + s.h / 2 - fall * fall * 0.008;
         platform.rotation.z = fall * 0.025;
       }
+      if (platform && s.type === 'gate')
+        (platform.material as MeshBasicMaterial).color.set(
+          gateWarning(next.tick) ? '#ff996f' : '#d7bde9',
+        );
       belts[i].forEach((marker, j) => {
         marker.position.x =
           s.x +
@@ -696,6 +710,18 @@ export async function makeRenderer(
       });
       if (g.disabled) return;
       base.rotation.z = g.kind === 'portal' ? 0 : angle;
+      if (g.kind === 'drop') {
+        const origin = course.gadgets![i];
+        const [cord] = extra;
+        const start = next.layout.crumbles[g.id];
+        const warning =
+          start !== undefined && next.tick - start <= DROP_WARNING;
+        (base.material as MeshBasicMaterial).color.set(
+          warning ? '#ff9766' : '#ffffff',
+        );
+        cord.scale.y = origin.y + 0.45 - point.y;
+        cord.position.y = (origin.y + 0.45 + point.y) / 2;
+      }
       if (g.kind === 'portal' && g.link) {
         const [other] = extra;
         const oldLink = old.link ?? g.link;
@@ -738,7 +764,12 @@ export async function makeRenderer(
         base.scale.x =
           0.5 * (reduced ? 1 : 0.25 + Math.abs(Math.sin(time * 6)) * 0.75);
       }
-      if (g.kind === 'arrow' || g.kind === 'piston' || g.kind === 'glider') {
+      if (
+        g.kind === 'arrow' ||
+        g.kind === 'piston' ||
+        g.kind === 'glider' ||
+        g.kind === 'puck'
+      ) {
         const material = base.material as MeshBasicMaterial;
         material.color.set(windup(g, next.tick) ? '#ffd39a' : '#ffffff');
       }
@@ -790,11 +821,16 @@ export async function makeRenderer(
       arrows[i] = mesh;
       mesh.visible = !bolt.stopped;
       mesh.material.map = art(
-        bolt.kind === 'glider' ? 'glider-flight' : 'bolt',
+        bolt.kind === 'glider'
+          ? 'glider-flight'
+          : bolt.kind === 'puck'
+            ? 'coin'
+            : 'bolt',
       );
+      mesh.material.color.set(bolt.kind === 'puck' ? '#7facc5' : '#ffffff');
       mesh.scale.set(
-        bolt.kind === 'glider' ? 0.62 : 0.43,
-        bolt.kind === 'glider' ? 0.23 : 0.16,
+        bolt.kind === 'glider' ? 0.62 : bolt.kind === 'puck' ? 0.24 : 0.43,
+        bolt.kind === 'glider' ? 0.23 : bolt.kind === 'puck' ? 0.24 : 0.16,
         1,
       );
       mesh.rotation.z = (bolt.turn * Math.PI) / 2;
@@ -811,10 +847,15 @@ export async function makeRenderer(
       r.marker.visible = false;
     });
     for (const view of views) {
-      const runner = runners[view.seat];
+      const runner = runners[view.character ?? view.seat];
+      const marker = runners[view.seat].marker;
+      const badgeColor = wardrobe[view.outfit ?? 0].color;
+      runner.badge.visible = badgeColor !== null;
+      if (badgeColor)
+        (runner.badge.material as MeshBasicMaterial).color.set(badgeColor);
       runner.update(view.player, view.x, view.y, time, dt, reduced);
-      runner.marker.visible = Boolean(options.runners) && runner.root.visible;
-      runner.marker.position.set(view.x, view.y + 1.52, 1);
+      marker.visible = Boolean(options.runners) && runner.root.visible;
+      marker.position.set(view.x, view.y + 1.52, 1);
     }
     const impact =
       !reduced && (p.pose === 'land' || p.pose === 'dead' || p.pose === 'kick');

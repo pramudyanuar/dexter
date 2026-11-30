@@ -10,17 +10,38 @@ import {
   type Race,
   scoreCategories,
 } from '../match';
-import { PORTAL_COOLDOWN } from '../mechanisms';
+import {
+  PORTAL_COOLDOWN,
+  PORTAL_MAX_DISTANCE,
+  PORTAL_MIN_DISTANCE,
+} from '../mechanisms';
 import { CORPSE_LIMIT, type Input } from '../movement';
 
 const integer = (max: number) => z.number().int().min(0).max(max);
+const lastRaceTick = 60 * 60 + CORPSE_LIMIT + 1;
 const sequence = integer(10_000_000);
+const runner = z.object({ character: seatSchema, outfit: integer(3) });
+const rosterSchema = z
+  .array(runner)
+  .length(4)
+  .refine(
+    (roster) =>
+      new Set(roster.map(({ character }) => character)).size === roster.length,
+  );
 const angle = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]);
 const axis = z.union([z.literal(-1), z.literal(0), z.literal(1)]);
 const x = z.number().min(-32).max(64);
 const y = z.number().min(-32).max(64);
 const point = z.object({ x, y });
-const cursor = point.extend({ turn: angle });
+const cursor = point.extend({
+  turn: angle,
+  portalDistance: z
+    .number()
+    .min(PORTAL_MIN_DISTANCE)
+    .max(PORTAL_MAX_DISTANCE)
+    .multipleOf(0.5)
+    .optional(),
+});
 const item = z.enum(itemIds);
 const shortId = z.string().min(1).max(48);
 const token = z.object({ id: shortId, item });
@@ -59,7 +80,7 @@ const player = point.extend({
   lock: integer(10),
   land: integer(10),
   cuttable: z.boolean(),
-  age: integer(3700),
+  age: integer(lastRaceTick),
   pose,
   killer: seatSchema.optional(),
   portalCooldown: integer(PORTAL_COOLDOWN).optional(),
@@ -71,18 +92,18 @@ const bolt = point.extend({
   owner: seatSchema.optional(),
   life: integer(115),
   stopped: z.boolean().optional(),
-  kind: z.literal('glider').optional(),
+  kind: z.enum(['glider', 'puck']).optional(),
 });
 const race = z
   .object({
-    tick: integer(3700),
+    tick: integer(lastRaceTick),
     players: z.array(player).min(2).max(4),
     active: z.array(seatSchema).min(2).max(4),
-    finished: z.array(integer(3700).nullable()).min(2).max(4),
+    finished: z.array(integer(lastRaceTick).nullable()).min(2).max(4),
     collected: z.record(z.string().regex(/^part-\d+$/), seatSchema),
     bolts: z.array(bolt).max(48),
     crumbles: z
-      .record(z.string().regex(/^part-\d+$/), integer(3700))
+      .record(z.string().regex(/^part-\d+$/), integer(lastRaceTick))
       .refine((entries) => Object.keys(entries).length <= BOARD_LIMIT)
       .optional(),
     corpses: z
@@ -95,7 +116,11 @@ const race = z
       .min(2)
       .max(4)
       .optional(),
-    postmortem: z.array(integer(3700).nullable()).min(2).max(4).optional(),
+    postmortem: z
+      .array(integer(lastRaceTick).nullable())
+      .min(2)
+      .max(4)
+      .optional(),
   })
   .refine(
     (r) =>
@@ -108,6 +133,17 @@ const rules = z.object({
   rounds: integer(15).min(5),
   target: integer(1200).min(300),
   doubleDraft: z.boolean(),
+  buildSeconds: integer(45).min(10).optional(),
+  raceSeconds: integer(60).min(15).optional(),
+  movement: z
+    .object({
+      gravity: z.number().min(0.8).max(1.2).optional(),
+      speed: z.number().min(0.8).max(1.2).optional(),
+      jump: z.number().min(0.8).max(1.2).optional(),
+      wallKicks: z.boolean().optional(),
+    })
+    .optional(),
+  roster: rosterSchema.optional(),
   itemWeights: z.partialRecord(item, integer(MAX_ITEM_WEIGHT)).optional(),
   scoring: z
     .object({
@@ -196,6 +232,7 @@ const guestAction = z.discriminatedUnion('type', [
 const guest = z.discriminatedUnion('type', [
   z.object({ ...envelope, type: z.literal('hello') }),
   z.object({ ...envelope, type: z.literal('lobbyPose'), player: lobbyPose }),
+  z.object({ ...envelope, type: z.literal('runner'), runner }),
   z.object({
     ...envelope,
     type: z.literal('lobbyVote'),
@@ -219,6 +256,7 @@ const host = z.discriminatedUnion('type', [
     members: z.array(z.string().max(40).nullable()).length(4),
     connected: z.array(seatSchema).max(4),
     votes: z.array(z.enum(arenaIds).nullable()).length(4).optional(),
+    looks: rosterSchema.optional(),
   }),
   z.object({
     ...envelope,
@@ -328,7 +366,7 @@ export function buildMatch(
 export function boardHash(board: Match['board']) {
   let hash = 0x811c9dc5;
   const bytes = JSON.stringify(
-    board.map(({ id, item, x, y, turn, owner, mount }) => [
+    board.map(({ id, item, x, y, turn, owner, mount, portalDistance }) => [
       id,
       item,
       x,
@@ -336,6 +374,7 @@ export function boardHash(board: Match['board']) {
       turn,
       owner,
       mount ?? null,
+      ...(portalDistance === undefined ? [] : [portalDistance]),
     ]),
   );
   for (let i = 0; i < bytes.length; i++)

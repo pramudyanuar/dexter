@@ -28,6 +28,13 @@ export const seatsArt = [
   },
 ] as const;
 
+export const wardrobe = [
+  { label: 'Original', color: null },
+  { label: 'Mint badge', color: '#6df1cc' },
+  { label: 'Peach badge', color: '#ff9979' },
+  { label: 'Lilac badge', color: '#d3a2ff' },
+] as const;
+
 export const artSheets = [
   { ...original, file: '/games/trap-tails/cutouts.webp' },
   { ...extras, file: '/games/trap-tails/party-cutouts.webp' },
