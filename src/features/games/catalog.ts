@@ -35,6 +35,19 @@ export type GameCategory = keyof typeof GAME_CATEGORIES;
 
 const ALL_GAMES: readonly GameEntry[] = [
   {
+    id: 'trap-tails',
+    categories: ['party', 'arcade'],
+    minutes: [3, 12],
+    solo: true,
+    online: true,
+    players: '1–4',
+    title: 'Trap Tails',
+    href: '/games/trap-tails',
+    description:
+      'Coba jebakan di lab atau rakit lintasan dan balapan bareng di Party lokal atau online.',
+    controls: 'A/D atau panah gerak, Spasi lompat, Shift sprint saat latihan',
+  },
+  {
     id: 'sumo',
     categories: ['arcade', 'party'],
     minutes: [2, 6],

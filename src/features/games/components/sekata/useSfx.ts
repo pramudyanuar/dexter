@@ -47,9 +47,17 @@ const TONES: Record<Sfx, [number, number, number][]> = {
 };
 
 /** Small synthesised sounds, with a mute switch that is remembered. */
-export default function useSfx() {
-  const [muted, setMuted] = useStoredState<boolean>('sekata-muted', false);
+export default function useSfx(storageKey = 'sekata-muted') {
+  const [muted, setMuted] = useStoredState<boolean>(storageKey, false);
   const ctx = React.useRef<AudioContext | null>(null);
+  React.useEffect(
+    () => () => {
+      const audio = ctx.current;
+      ctx.current = null;
+      if (audio && audio.state !== 'closed') void audio.close().catch(() => {});
+    },
+    [],
+  );
 
   const play = React.useCallback(
     (kind: Sfx) => {
@@ -62,7 +70,7 @@ export default function useSfx() {
         if (!AC) return;
         ctx.current ??= new AC();
         const ac = ctx.current;
-        if (ac.state === 'suspended') void ac.resume();
+        if (ac.state === 'suspended') void ac.resume().catch(() => {});
         const t0 = ac.currentTime;
         for (const [freq, at, len] of TONES[kind]) {
           const osc = ac.createOscillator();

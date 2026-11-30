@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import * as React from 'react';
 
 /**
@@ -1933,6 +1934,17 @@ function SumoArenaArt() {
 }
 
 const ART: Record<string, () => React.JSX.Element> = {
+  'trap-tails': () => (
+    <Image
+      src='/games/trap-tails/thumbnail.webp'
+      alt=''
+      role='presentation'
+      width={640}
+      height={360}
+      unoptimized
+      className='size-full object-cover'
+    />
+  ),
   sumo: SumoArenaArt,
   bola: BolaPixel,
   tv: TvArena,
