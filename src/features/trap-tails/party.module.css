@@ -31,6 +31,207 @@
   outline-offset: 2px;
 }
 
+.mainLobby {
+  display: grid;
+  width: 100%;
+  align-items: center;
+  min-height: min(92dvh, 670px);
+  padding: clamp(16px, 5vw, 72px);
+  color: #ffedcf;
+  background:
+    linear-gradient(90deg, #251f29f5, #302632bf 55%, #30263245),
+    url('/games/trap-tails/orchard.webp') center / cover;
+}
+
+.lobbyFrame {
+  overflow-y: auto;
+}
+
+.libraryLink {
+  display: inline-block;
+  margin-bottom: 14px;
+  color: #f9e8cd;
+  font-size: 0.875rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.mainLobby h1,
+.sessionHeader h1 {
+  margin: 0 0 0.45em;
+  font:
+    900 clamp(34px, 8vw, 96px) / 0.95 Georgia,
+    serif;
+  letter-spacing: -0.07em;
+}
+
+.modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 680px;
+  gap: 8px;
+}
+
+.modes button {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  min-height: 72px;
+  padding: 12px;
+  text-align: start;
+  background: #302830e8;
+}
+
+.modes strong {
+  font:
+    800 clamp(17px, 2.4vw, 27px) / 1 Georgia,
+    serif;
+}
+
+.modes span {
+  color: #eac9a6;
+  font-size: 0.84rem;
+}
+
+.courseSession {
+  container-type: normal;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: clamp(12px, 2vw, 30px);
+  background: #29242d;
+  color: #f9e8cd;
+  font-size: 0.875rem;
+}
+
+.sessionHeader,
+.sessionHeader > div,
+.sessionFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.sessionHeader {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.sessionHeader h1 {
+  margin: 0;
+  font-size: clamp(26px, 4vw, 52px);
+}
+
+.sessionBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.sessionBody:has(.editorTools) {
+  grid-template-columns: minmax(0, 1fr) minmax(215px, 27%);
+}
+
+.courseSession .sessionField {
+  width: min(100%, max(280px, calc((100dvh - 13rem) * 16 / 9)));
+  aspect-ratio: 16 / 9;
+  margin-inline: auto;
+  border: 1px solid #c49a73;
+}
+
+.sessionField:focus-visible {
+  outline: 3px solid #edb277;
+}
+
+.sessionFooter,
+.sessionHelp {
+  margin: 8px 0;
+}
+
+.trialResult {
+  display: inline-block;
+  padding-inline-end: 12px;
+}
+
+.editorGrid {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+  background-image:
+    linear-gradient(#fff4ca30 1px, transparent 1px),
+    linear-gradient(90deg, #fff4ca30 1px, transparent 1px);
+  background-size: 3.125% 5.5556%;
+}
+
+.editorGhost {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  min-height: 24px;
+  padding-inline: 4px;
+  border: 2px solid #89ebdb;
+  background: #273c3cbf;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.editorGhost[data-valid='false'] {
+  border-color: #ff9e99;
+}
+
+.editorGhost > span {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+.editorStatus {
+  min-height: 3.2em;
+}
+
+.editorPalette {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  max-height: 46vh;
+  overflow: auto;
+}
+
+.editorPalette button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-inline: 5px;
+  text-align: start;
+}
+
+.editorPalette button > span {
+  flex: 0 0 23px;
+  height: 23px;
+}
+
+.sessionNotice {
+  position: absolute;
+  inset: 45% 5% auto;
+  margin: 0;
+  padding: 12px;
+  text-align: center;
+  background: #302830;
+  color: #f9e8cd;
+}
+
+@media (max-width: 700px) {
+  .sessionBody:has(.editorTools) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .modes button {
+    min-height: 62px;
+  }
+}
+
 .hud {
   position: absolute;
   z-index: 6;
@@ -129,10 +330,40 @@
 }
 
 .onlineForm input {
+  width: 100%;
+  min-width: 0;
   border: 1px solid #a68769;
   border-radius: 4px;
   color: #342e2a;
   background: #fff2dd;
+}
+
+.setup.onlineForm {
+  max-height: 86cqh;
+}
+
+.roomFields {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 10px;
+}
+
+.roomActions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.portalDistance {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.portalDistance select {
+  min-width: 0;
+  padding-inline: 4px;
 }
 
 .setup {
@@ -223,6 +454,11 @@
 .instructions kbd {
   font-size: 0.81em;
   white-space: nowrap;
+}
+
+.instructions select {
+  grid-column: span 3;
+  width: 100%;
 }
 .primary {
   min-width: 88px;

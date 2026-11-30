@@ -31,7 +31,7 @@ import {
 } from './content';
 import { copy } from './copy';
 import { getPads, idlePad, moveInput, readPad } from './gamepad';
-import { itemIds, ITEMS } from './items';
+import { blastRadius, type ItemId, itemIds, ITEMS, trapSample } from './items';
 import { newRun, STEP, stepRun, touchesCoin } from './movement';
 import type { OnlineMatch } from './net/online-match';
 import { itemCopy, partyCopy } from './party-copy';
@@ -42,7 +42,7 @@ type Ready = 'loading' | 'ready' | 'unavailable' | 'contextLost';
 type Outcome = 'won' | 'dead' | null;
 const stations = Object.keys(workshopStations) as StationId[];
 const stationCopy: Record<StationId, string> = {
-  online: 'Party online',
+  online: 'Online Party',
   local: partyCopy.name,
   inventory: copy.inventory,
   cannery: copy.cannery,
@@ -91,10 +91,14 @@ export default function Practice({
   onParty,
   onOnline,
   lobby,
+  onBack,
+  initialCourse = 'workshop',
 }: {
   onParty: () => void;
   onOnline: () => void;
   lobby?: OnlineMatch;
+  onBack?: () => void;
+  initialCourse?: CourseId;
 }) {
   const router = useRouter();
   const sfx = useSfx('trap-tails-muted');
@@ -110,7 +114,8 @@ export default function Practice({
   const [status, setStatus] = useState<Ready>('loading');
   const [outcome, setOutcome] = useState<Outcome>(null);
   const [hasCoin, setHasCoin] = useState(false);
-  const [courseId, setCourseId] = useState<CourseId>('workshop');
+  const [courseId, setCourseId] = useState<CourseId>(initialCourse);
+  const [sample, setSample] = useState<ItemId | null>(null);
   const [checkpoint, setCheckpoint] = useState<Checkpoint>('startMarker');
   const [fixed, setFixed] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -123,13 +128,16 @@ export default function Practice({
     paused,
     leaving,
     revision: 0,
+    sample: null as Course | null,
   });
 
   const changeCourse = useCallback((next: CourseId) => {
     controls.current.courseId = next;
+    controls.current.sample = null;
     controls.current.checkpoint = 'startMarker';
     controls.current.revision++;
     setCourseId(next);
+    setSample(null);
     setCheckpoint('startMarker');
     setOutcome(null);
     setHasCoin(false);
@@ -147,7 +155,7 @@ export default function Practice({
         setLobbyVote(id);
       } else changeCourse(id);
     },
-    [changeCourse, lobby, onOnline, onParty],
+    [changeCourse, lobby, onOnline, onParty, setLobbyVote],
   );
 
   function changeCheckpoint(next: Checkpoint) {
@@ -156,6 +164,16 @@ export default function Practice({
     setCheckpoint(next);
     setOutcome(null);
     setHasCoin(false);
+  }
+
+  function sampleTrap(item: ItemId) {
+    controls.current.sample = trapSample(item);
+    controls.current.revision++;
+    setSample(item);
+    setOutcome(null);
+    setHasCoin(false);
+    inventory.current?.close();
+    fieldRef.current?.focus({ preventScroll: true });
   }
 
   function reset() {
@@ -267,10 +285,12 @@ export default function Practice({
 
       if (revision !== state.revision) {
         revision = state.revision;
-        course = courses[state.courseId];
+        course = state.sample ?? courses[state.courseId];
         previous = newRun(
           course,
-          lobbyStart ?? startPoints[state.courseId]?.[state.checkpoint],
+          state.sample
+            ? undefined
+            : (lobbyStart ?? startPoints[state.courseId]?.[state.checkpoint]),
         );
         current = previous;
         collected = {};
@@ -432,29 +452,22 @@ export default function Practice({
             <p>
               {lobby
                 ? `Room ${lobby.session.code}`
-                : copy[
-                    courses[courseId] === courses.workshop
-                      ? 'orchard'
-                      : courseId
-                  ]}
+                : sample
+                  ? `Trap Lab · ${itemCopy[sample][0]}`
+                  : copy[
+                      courses[courseId] === courses.workshop
+                        ? 'orchard'
+                        : courseId
+                    ]}
             </p>
             <h1>{copy.title}</h1>
           </div>
           <div className={styles.tools}>
             {lobby ? (
               <button type='button' onClick={onParty}>
-                Detail room
+                Room details
               </button>
-            ) : (
-              <>
-                <button type='button' className='px-2' onClick={onOnline}>
-                  Party online
-                </button>
-                <button type='button' onClick={onParty}>
-                  {partyCopy.name}
-                </button>
-              </>
-            )}
+            ) : null}
             <button
               type='button'
               aria-label={copy.inventory}
@@ -499,11 +512,15 @@ export default function Practice({
             </button>
             <button
               type='button'
-              aria-label={copy.back}
-              title={copy.back}
+              aria-label={onBack ? 'Game modes' : copy.back}
+              title={onBack ? 'Game modes' : copy.back}
               onClick={() => {
                 if (lobby) {
                   onParty();
+                  return;
+                }
+                if (onBack) {
+                  onBack();
                   return;
                 }
                 controls.current.leaving = true;
@@ -545,13 +562,16 @@ export default function Practice({
           )}
         </div>
 
-        {station && status === 'ready' && !paused && (
-          <div className={styles.station}>
-            <button type='button' onClick={() => activateStation(station)}>
-              {stationCopy[station]} <kbd>E / X</kbd>
-            </button>
-          </div>
-        )}
+        {station &&
+          station !== 'inventory' &&
+          status === 'ready' &&
+          !paused && (
+            <div className={styles.station}>
+              <button type='button' onClick={() => activateStation(station)}>
+                {stationCopy[station]} <kbd>E / X</kbd>
+              </button>
+            </div>
+          )}
         <dialog
           ref={inventory}
           className={styles.inventory}
@@ -571,6 +591,15 @@ export default function Practice({
                   <strong>{itemCopy[id][0]}</strong>
                   <p>{itemCopy[id][1]}</p>
                 </div>
+                {!lobby && !blastRadius(id) && (
+                  <button
+                    type='button'
+                    aria-label={`Try ${itemCopy[id][0]}`}
+                    onClick={() => sampleTrap(id)}
+                  >
+                    Try
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -590,7 +619,7 @@ export default function Practice({
           <div className={styles.options}>
             {lobby ? (
               <select
-                aria-label='Voting arena'
+                aria-label='Vote for an arena'
                 value={lobbyVote ?? ''}
                 onChange={(event) => {
                   const arena = event.target.value as ArenaId;
@@ -599,7 +628,7 @@ export default function Practice({
                 }}
               >
                 <option value='' disabled>
-                  Voting arena
+                  Vote for an arena
                 </option>
                 {arenaIds.map((id) => (
                   <option key={id} value={id}>
@@ -610,11 +639,16 @@ export default function Practice({
             ) : (
               <select
                 aria-label={copy.setup}
-                value={courseId}
+                value={sample ? 'sample' : courseId}
                 onChange={(event) =>
                   changeCourse(event.target.value as CourseId)
                 }
               >
+                {sample && (
+                  <option value='sample' disabled>
+                    {itemCopy[sample][0]}
+                  </option>
+                )}
                 {(Object.keys(courses) as CourseId[]).map((id) => (
                   <option key={id} value={id}>
                     {copy[id]}
@@ -622,7 +656,7 @@ export default function Practice({
                 ))}
               </select>
             )}
-            {!lobby && startPoints[courseId] && (
+            {!lobby && !sample && startPoints[courseId] && (
               <select
                 aria-label={copy.checkpoint}
                 value={checkpoint}

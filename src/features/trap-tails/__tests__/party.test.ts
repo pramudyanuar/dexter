@@ -1,6 +1,7 @@
 import { type Course, courseAt } from '../content';
 import {
   assembledCourse,
+  blastRadius,
   demolitionTargets,
   itemIds,
   ITEMS,
@@ -224,7 +225,11 @@ test('mixed, first, solo, distinct trap victims, coin and comeback score as one 
 });
 
 test.each(
-  itemIds.filter((item) => !['bomb', 'spikes', 'ice', 'resin'].includes(item)),
+  itemIds.filter(
+    (item) =>
+      !blastRadius(item) &&
+      !['spikes', 'spikeBlock', 'ice', 'resin'].includes(item),
+  ),
 )('%s commits its physical footprint when rotated as supported', (item) => {
   for (const turn of ITEMS[item].turns) {
     const placement = previewPlacement([], item, { x: 9.24, y: 12.16, turn });
