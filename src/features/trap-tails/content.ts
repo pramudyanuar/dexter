@@ -56,11 +56,13 @@ export const HEIGHT = 18;
 export const DEFAULT_BOUNDS = { width: WIDTH, height: HEIGHT };
 export const SAW_RADIUS = 0.47;
 export const workshopStations = {
+  home: { x: 1.75, y: 3.82, sign: 'GAME MODES [E]' },
   online: { x: 3.85, y: 4.35, sign: 'ONLINE [E]' },
   local: { x: 6.15, y: 4.35, sign: 'PARTY [E]' },
   inventory: { x: 10.15, y: 4.53, sign: 'INVENTORY [E]' },
   cannery: { x: 15.85, y: 5.56, sign: 'CLOUD CANNERY [E]' },
   barrel: { x: 19.3, y: 6.18, sign: 'RAIN BARREL [E]' },
+  gallery: { x: 23.3, y: 6.25, sign: 'TRAP LAB [E]' },
 } as const;
 export type StationId = keyof typeof workshopStations;
 export type CrumbleStarts = Record<string, number>;

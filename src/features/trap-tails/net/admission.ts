@@ -2,7 +2,9 @@ import { z } from 'zod';
 
 import { CODE_ALPHABET, normalizeCode } from '@/features/rooms/code-format';
 
-export const MAX_SEATS = 4;
+import { MAX_SEATS } from '../seats';
+
+export { MAX_SEATS };
 export const codeSchema = z
   .string()
   .max(20)
@@ -56,6 +58,11 @@ export const admissionSchema = z.discriminatedUnion('type', [
     score: z.string().max(8_192),
   }),
   z.object({ type: z.literal('leave'), code: codeSchema }),
+  z.object({
+    type: z.literal('kick'),
+    code: codeSchema,
+    seat: seatSchema.min(1),
+  }),
 ]);
 export type Admission = z.output<typeof admissionSchema>;
 export type Session = { code: string; token: string; seat: number };

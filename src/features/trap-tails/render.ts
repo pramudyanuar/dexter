@@ -25,7 +25,7 @@ import {
   workshopStations,
 } from './content';
 import { copy } from './copy';
-import { ITEMS } from './items';
+import { galleryPieces, ITEMS, trapGallery } from './items';
 import {
   at,
   CRUMBLE_DELAY,
@@ -43,6 +43,7 @@ import {
   windup,
 } from './mechanisms';
 import { type Frame, type Player, STEP } from './movement';
+import { itemCopy } from './party-copy';
 import { makeRunner } from './rig';
 
 const ROOT = '/games/trap-tails';
@@ -235,10 +236,13 @@ export async function makeRenderer(
   );
   const rig = new Group();
   scene.add(rig);
-  const runners = seatsArt.map(({ mark, color, prefix }) => {
+  const runners = seatsArt.map((runner) => {
+    const { mark, color, prefix } = runner;
+    const tint = 'tint' in runner ? runner.tint : undefined;
     const badge = plane(rig, art('coin'), 0.16, 0.16, 0.1, 0.66, 0.09);
     const person = makeRunner(
-      (name, w, h, x, y, z) => plane(rig, art(prefix + name), w, h, x, y, z),
+      (name, w, h, x, y, z) =>
+        plane(rig, art(prefix + name), w, h, x, y, z, tint),
       art(prefix + 'alarm'),
       prefix === 'fox-',
       badge,
@@ -308,16 +312,17 @@ export async function makeRenderer(
           : course.theme === 'loft'
             ? '#c5b8ee'
             : '#ffffff';
-    plane(
-      stage,
-      art('station'),
-      start.w * 1.02,
-      3.32,
-      start.x + start.w / 2,
-      start.y + start.h - 1.79,
-      -2.8,
-      tint,
-    );
+    if (course !== trapGallery)
+      plane(
+        stage,
+        art('station'),
+        start.w * 1.02,
+        3.32,
+        start.x + start.w / 2,
+        start.y + start.h - 1.79,
+        -2.8,
+        tint,
+      );
     const towerY = course.goal.y;
     const towerFoot = towerY - 0.4;
     const towerX = Math.min(
@@ -353,6 +358,9 @@ export async function makeRenderer(
     pennant = plane(stage, flag, 1.55, 0.91, flagX + 0.72, flagY + 0.1, -0.65);
     sign(copy.start, start.x + 0.64, start.y + start.h + 0.56, 1.05);
     sign(copy.finish, course.goal.x + 0.57, towerY + 1.8, 1.6, '#823b36');
+    if (course === trapGallery)
+      for (const part of galleryPieces)
+        sign(itemCopy[part.item][0], part.x, part.y + 1.42, 3.3);
     if (course === courses.workshop) {
       for (const station of Object.values(workshopStations)) {
         sign(
@@ -384,6 +392,20 @@ export async function makeRenderer(
       const x = s.x + s.w / 2;
       const y = s.y + s.h / 2;
       if (s.type === 'iron') {
+        if (s.owner !== undefined && s.turn !== undefined) {
+          const rotated = s.turn % 2 === 1;
+          const frame = plane(
+            stage,
+            art('iron'),
+            rotated ? s.h : s.w,
+            rotated ? s.w : s.h,
+            x,
+            y,
+            -1.5,
+          );
+          frame.rotation.z = (s.turn * Math.PI) / 2;
+          return frame;
+        }
         const count = Math.max(1, Math.round(s.h / s.w));
         for (let i = 1; i < count; i++) {
           plane(

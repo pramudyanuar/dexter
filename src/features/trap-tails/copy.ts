@@ -11,6 +11,7 @@ export const copy = {
   inventory: 'Inventory',
   closeInventory: 'Close inventory',
   lab: 'Trap Lab',
+  gallery: 'Trap Lab',
   contraptions: 'Mechanism Lab',
   sparse: 'Empty course',
   course: 'Course · 12 pieces',

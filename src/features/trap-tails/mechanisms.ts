@@ -29,6 +29,8 @@ export const VECTOR = [
   { x: 0, y: -1 },
 ] as const;
 export const GADGET_DIMENSIONS = {
+  bomb: [0.9, 0.9],
+  largeBomb: [1.25, 1.25],
   spikes: [2, 0.5],
   spikeBlock: [0.86, 0.5],
   arrow: [1, 1],

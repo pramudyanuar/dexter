@@ -9,7 +9,7 @@ import usePlayerName from '@/features/games/hooks/usePlayerName';
 import { newToken } from '@/features/rooms/codes';
 import { cleanName, NAME_MAX } from '@/features/rooms/player-name';
 
-import { codeSchema, idSchema, type Session } from './admission';
+import { codeSchema, idSchema, MAX_SEATS, type Session } from './admission';
 import {
   type OnlineMatch,
   type OnlineView,
@@ -49,7 +49,7 @@ function restore(invite: string | null): Session | null {
       idSchema.safeParse(current.token).success &&
       Number.isInteger(current.seat) &&
       current.seat >= 0 &&
-      current.seat < 4 &&
+      current.seat < MAX_SEATS &&
       (!invite || invite === current.code)
     )
       return current;
@@ -117,7 +117,12 @@ export default function OnlineRoom({
   }
 
   const enter = useCallback(
-    async (action: 'create' | 'join', roomCode: string, playerName: string) => {
+    async (
+      action: 'create' | 'join',
+      roomCode: string,
+      playerName: string,
+      fromInvite = false,
+    ) => {
       if (task.current || typeof RTCPeerConnection === 'undefined') {
         if (!task.current) setError('This browser does not support WebRTC.');
         return;
@@ -127,8 +132,8 @@ export default function OnlineRoom({
         setError('Enter a six-character room code.');
         return;
       }
-      const displayName = cleanName(playerName);
-      if (!displayName) {
+      const chosenName = cleanName(playerName);
+      if (!chosenName && !fromInvite) {
         setError('Enter your player name.');
         return;
       }
@@ -139,6 +144,13 @@ export default function OnlineRoom({
       if (action === 'join' && parsed.data !== joinAttempt.current?.code)
         joinAttempt.current = { code: parsed.data!, token: newToken() };
       const token = action === 'join' ? joinAttempt.current!.token : newToken();
+      const guestNumber = () =>
+        crypto
+          .getRandomValues(new Uint16Array(1))[0]
+          .toString(16)
+          .padStart(4, '0')
+          .toUpperCase();
+      const displayName = chosenName ?? `Guest ${guestNumber()}`;
       try {
         const response = (await roomCall(
           action === 'create'
@@ -149,7 +161,7 @@ export default function OnlineRoom({
         )) as Session;
         if (controller.signal.aborted) return;
         persist(response);
-        saveName(displayName);
+        if (chosenName) saveName(chosenName);
         setConnection(null);
         setView(empty);
         setSession(response);
@@ -167,17 +179,11 @@ export default function OnlineRoom({
   );
 
   useEffect(() => {
-    if (
-      !invite ||
-      session ||
-      !cleanName(savedName) ||
-      autoJoined.current === invite
-    )
-      return;
+    if (!invite || session || autoJoined.current === invite) return;
     const timer = setTimeout(() => {
       if (task.current) return;
       autoJoined.current = invite;
-      void enter('join', invite, savedName);
+      void enter('join', invite, savedName, true);
     }, 0);
     return () => clearTimeout(timer);
   }, [enter, invite, savedName, session]);
@@ -223,7 +229,7 @@ export default function OnlineRoom({
     setError('');
     try {
       await connection.start({
-        seats: count as 2 | 3 | 4,
+        seats: count as Rules['seats'],
         arena,
         rounds: 10,
         target: 600,
@@ -244,7 +250,7 @@ export default function OnlineRoom({
   return (
     <div className={stage.frame}>
       <section
-        className={`${stage.stage} ${style.party}`}
+        className={`${stage.stage} ${style.party} ${session ? '' : style.roomAdmission}`}
         aria-label='Online Party'
       >
         <div className={style.center}>
@@ -330,7 +336,7 @@ export default function OnlineRoom({
                   </div>
                 )}
                 <ul className='my-2 grid list-none grid-cols-2 gap-2 p-0'>
-                  {Array.from({ length: 4 }, (_, i) => (
+                  {Array.from({ length: MAX_SEATS }, (_, i) => (
                     <li
                       key={i}
                       className='rounded border border-[#ad8a73] px-2 py-1'
@@ -405,8 +411,8 @@ export default function OnlineRoom({
               <>
                 <p>
                   {invite
-                    ? 'Enter your name to join the invited room.'
-                    : 'Invite up to three friends with a room code.'}
+                    ? 'Joining the invited room. Use the form to try again.'
+                    : 'Invite up to five friends with a room code.'}
                 </p>
                 <form
                   className={style.roomFields}

@@ -21,7 +21,7 @@ export const itemCopy: Record<ItemId, [string, string]> = {
     'Moves runners standing on it. Flip to reverse direction.',
   ],
   lift: ['Rail lift', 'Carries runners and mounted devices vertically.'],
-  bomb: ['Demolition charge', 'Removes placed pieces within the blast radius.'],
+  bomb: ['Demolition charge', 'Removes nearby traps and platforms.'],
   coin: [
     'Leaf coin',
     'One runner can collect it. Finish while carrying it to score.',
@@ -66,7 +66,7 @@ export const itemCopy: Record<ItemId, [string, string]> = {
   ],
   largeBomb: [
     'Wide demolition charge',
-    'Removes placed pieces across a wider radius.',
+    'Removes nearby traps and platforms across a wider radius.',
   ],
   puck: [
     'Puck launcher',
@@ -113,7 +113,7 @@ export const errorCopy: Record<PlacementError, string> = {
   protected: 'Keep the start and finish areas clear.',
   blocked: 'This piece overlaps another object.',
   mount: 'Bring the piece closer to a platform edge.',
-  empty: 'Aim at pieces placed by players.',
+  empty: 'No removable pieces in range.',
   cap: 'Piece limit reached. Use a demolition charge.',
   turn: 'This piece cannot face that direction.',
 };

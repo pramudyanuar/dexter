@@ -21,8 +21,6 @@ import useSfx from '@/features/games/components/sekata/useSfx';
 import { shouldIgnoreGameKey } from '@/features/games/components/snake/controls';
 
 import {
-  type ArenaId,
-  arenaIds,
   type Course,
   type CourseId,
   courses,
@@ -31,7 +29,15 @@ import {
 } from './content';
 import { copy } from './copy';
 import { getPads, idlePad, moveInput, readPad } from './gamepad';
-import { blastRadius, type ItemId, itemIds, ITEMS, trapSample } from './items';
+import {
+  blastRadius,
+  galleryStarts,
+  type ItemId,
+  itemIds,
+  ITEMS,
+  trapGallery,
+  trapSample,
+} from './items';
 import { newRun, STEP, stepRun, touchesCoin } from './movement';
 import type { OnlineMatch } from './net/online-match';
 import { itemCopy, partyCopy } from './party-copy';
@@ -41,40 +47,16 @@ import Sprite from './Sprite';
 type Ready = 'loading' | 'ready' | 'unavailable' | 'contextLost';
 type Outcome = 'won' | 'dead' | null;
 const stations = Object.keys(workshopStations) as StationId[];
+type PracticeCourse = CourseId | 'gallery';
 const stationCopy: Record<StationId, string> = {
+  home: 'Game modes',
   online: 'Online Party',
   local: partyCopy.name,
   inventory: copy.inventory,
   cannery: copy.cannery,
   barrel: copy.barrel,
+  gallery: copy.gallery,
 };
-const checkpoints = {
-  contraptions: {
-    startMarker: courses.contraptions.start,
-    portalMarker: { x: 10.8, y: 3.1 },
-    wheelMarker: { x: 19.1, y: 3.4 },
-    gravityMarker: { x: 22.9, y: 4.1 },
-  },
-  workshop: {
-    startMarker: courses.workshop.start,
-    wallMarker: { x: 10.65, y: 3.3 },
-    liftMarker: { x: 22.4, y: 5.35 },
-    goalMarker: { x: 26.95, y: 7.1 },
-  },
-  lab: {
-    startMarker: courses.lab.start,
-    arrowMarker: { x: 11, y: 3 },
-    fanMarker: { x: 15.3, y: 3.55 },
-    pistonMarker: { x: 19.05, y: 4.3 },
-    swingMarker: { x: 23.9, y: 4.75 },
-  },
-} satisfies Record<string, Record<string, Course['start']>>;
-type Checkpoint =
-  | keyof typeof checkpoints.workshop
-  | keyof typeof checkpoints.lab
-  | keyof typeof checkpoints.contraptions;
-type CheckpointMap = Partial<Record<Checkpoint, Course['start']>>;
-const startPoints: Partial<Record<CourseId, CheckpointMap>> = checkpoints;
 const aliases: Record<string, 'left' | 'right' | 'jump' | 'sprint'> = {
   ArrowLeft: 'left',
   KeyA: 'left',
@@ -98,7 +80,7 @@ export default function Practice({
   onOnline: () => void;
   lobby?: OnlineMatch;
   onBack?: () => void;
-  initialCourse?: CourseId;
+  initialCourse?: PracticeCourse;
 }) {
   const router = useRouter();
   const sfx = useSfx('trap-tails-muted');
@@ -110,20 +92,19 @@ export default function Practice({
   const fieldRef = useRef<HTMLElement>(null);
   const inventory = useRef<HTMLDialogElement>(null);
   const [station, setStation] = useState<StationId | null>(null);
-  const [lobbyVote, setLobbyVote] = useState<ArenaId | null>(null);
   const [status, setStatus] = useState<Ready>('loading');
   const [outcome, setOutcome] = useState<Outcome>(null);
   const [hasCoin, setHasCoin] = useState(false);
-  const [courseId, setCourseId] = useState<CourseId>(initialCourse);
+  const [courseId, setCourseId] = useState<PracticeCourse>(initialCourse);
   const [sample, setSample] = useState<ItemId | null>(null);
-  const [checkpoint, setCheckpoint] = useState<Checkpoint>('startMarker');
+  const [floor, setFloor] = useState(0);
   const [fixed, setFixed] = useState(false);
   const [paused, setPaused] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const controls = useRef({
     courseId,
-    checkpoint,
+    floor,
     fixed,
     paused,
     leaving,
@@ -131,37 +112,37 @@ export default function Practice({
     sample: null as Course | null,
   });
 
-  const changeCourse = useCallback((next: CourseId) => {
+  const changeCourse = useCallback((next: PracticeCourse) => {
     controls.current.courseId = next;
     controls.current.sample = null;
-    controls.current.checkpoint = 'startMarker';
+    controls.current.floor = 0;
     controls.current.revision++;
     setCourseId(next);
     setSample(null);
-    setCheckpoint('startMarker');
+    setFloor(0);
     setOutcome(null);
     setHasCoin(false);
   }, []);
 
   const activateStation = useCallback(
     (id: StationId) => {
-      if (id === 'online') onOnline();
+      if (id === 'home') (onBack ?? onParty)();
+      else if (id === 'online') onOnline();
       else if (id === 'local') onParty();
       else if (id === 'inventory') {
         const dialog = inventory.current;
         if (dialog && !dialog.open) dialog.showModal();
-      } else if (lobby) {
+      } else if (lobby && (id === 'cannery' || id === 'barrel')) {
         lobby.vote(id);
-        setLobbyVote(id);
-      } else changeCourse(id);
+      } else if (!lobby) changeCourse(id);
     },
-    [changeCourse, lobby, onOnline, onParty, setLobbyVote],
+    [changeCourse, lobby, onBack, onOnline, onParty],
   );
 
-  function changeCheckpoint(next: Checkpoint) {
-    controls.current.checkpoint = next;
+  function changeFloor(next: number) {
+    controls.current.floor = next;
     controls.current.revision++;
-    setCheckpoint(next);
+    setFloor(next);
     setOutcome(null);
     setHasCoin(false);
   }
@@ -285,12 +266,19 @@ export default function Practice({
 
       if (revision !== state.revision) {
         revision = state.revision;
-        course = state.sample ?? courses[state.courseId];
+        course =
+          state.sample ??
+          (state.courseId === 'gallery'
+            ? trapGallery
+            : courses[state.courseId]);
         previous = newRun(
           course,
           state.sample
             ? undefined
-            : (lobbyStart ?? startPoints[state.courseId]?.[state.checkpoint]),
+            : (lobbyStart ??
+                (state.courseId === 'gallery'
+                  ? galleryStarts[state.floor]
+                  : undefined)),
         );
         current = previous;
         collected = {};
@@ -352,6 +340,7 @@ export default function Practice({
         runner.pose !== 'dead' &&
         runner.pose !== 'finish'
           ? (stations.find((id) => {
+              if (lobby && id === 'gallery') return false;
               const target = workshopStations[id];
               return (
                 Math.abs(runner.x - target.x) < 1 &&
@@ -454,28 +443,21 @@ export default function Practice({
                 ? `Room ${lobby.session.code}`
                 : sample
                   ? `Trap Lab · ${itemCopy[sample][0]}`
-                  : copy[
-                      courses[courseId] === courses.workshop
-                        ? 'orchard'
-                        : courseId
-                    ]}
+                  : copy[courseId]}
             </p>
             <h1>{copy.title}</h1>
           </div>
           <div className={styles.tools}>
-            {lobby ? (
-              <button type='button' onClick={onParty}>
-                Room details
+            {courseId !== 'workshop' && (
+              <button
+                type='button'
+                aria-label={copy.inventory}
+                title={copy.inventory}
+                onClick={() => activateStation('inventory')}
+              >
+                <PackageOpen size={17} aria-hidden='true' />
               </button>
-            ) : null}
-            <button
-              type='button'
-              aria-label={copy.inventory}
-              title={copy.inventory}
-              onClick={() => activateStation('inventory')}
-            >
-              <PackageOpen size={17} aria-hidden='true' />
-            </button>
+            )}
             <button
               type='button'
               aria-label={sfx.muted ? copy.unmute : copy.mute}
@@ -510,25 +492,27 @@ export default function Practice({
             >
               <RotateCcw aria-hidden='true' size={17} />
             </button>
-            <button
-              type='button'
-              aria-label={onBack ? 'Game modes' : copy.back}
-              title={onBack ? 'Game modes' : copy.back}
-              onClick={() => {
-                if (lobby) {
-                  onParty();
-                  return;
-                }
-                if (onBack) {
-                  onBack();
-                  return;
-                }
-                controls.current.leaving = true;
-                setLeaving(true);
-              }}
-            >
-              <ArrowLeft aria-hidden='true' size={19} />
-            </button>
+            {(courseId !== 'workshop' || status !== 'ready') && (
+              <button
+                type='button'
+                aria-label={onBack ? 'Game modes' : copy.back}
+                title={onBack ? 'Game modes' : copy.back}
+                onClick={() => {
+                  if (lobby) {
+                    onParty();
+                    return;
+                  }
+                  if (onBack) {
+                    onBack();
+                    return;
+                  }
+                  controls.current.leaving = true;
+                  setLeaving(true);
+                }}
+              >
+                <ArrowLeft aria-hidden='true' size={19} />
+              </button>
+            )}
           </div>
         </header>
 
@@ -562,16 +546,13 @@ export default function Practice({
           )}
         </div>
 
-        {station &&
-          station !== 'inventory' &&
-          status === 'ready' &&
-          !paused && (
-            <div className={styles.station}>
-              <button type='button' onClick={() => activateStation(station)}>
-                {stationCopy[station]} <kbd>E / X</kbd>
-              </button>
-            </div>
-          )}
+        {station && status === 'ready' && !paused && (
+          <div className={styles.station}>
+            <button type='button' onClick={() => activateStation(station)}>
+              {stationCopy[station]} <kbd>E / X</kbd>
+            </button>
+          </div>
+        )}
         <dialog
           ref={inventory}
           className={styles.inventory}
@@ -608,70 +589,36 @@ export default function Practice({
               type='button'
               onClick={() => {
                 inventory.current?.close();
-                changeCourse('contraptions');
+                changeCourse('gallery');
               }}
             >
-              {copy.contraptions}
+              {copy.gallery}
             </button>
           )}
         </dialog>
         <footer className={styles.footer}>
           <div className={styles.options}>
-            {lobby ? (
-              <select
-                aria-label='Vote for an arena'
-                value={lobbyVote ?? ''}
-                onChange={(event) => {
-                  const arena = event.target.value as ArenaId;
-                  setLobbyVote(arena);
-                  lobby.vote(arena);
-                }}
-              >
-                <option value='' disabled>
-                  Vote for an arena
-                </option>
-                {arenaIds.map((id) => (
-                  <option key={id} value={id}>
-                    {copy[id]}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <select
-                aria-label={copy.setup}
-                value={sample ? 'sample' : courseId}
-                onChange={(event) =>
-                  changeCourse(event.target.value as CourseId)
-                }
-              >
-                {sample && (
-                  <option value='sample' disabled>
-                    {itemCopy[sample][0]}
-                  </option>
-                )}
-                {(Object.keys(courses) as CourseId[]).map((id) => (
-                  <option key={id} value={id}>
-                    {copy[id]}
-                  </option>
-                ))}
-              </select>
+            {!lobby && courseId !== 'workshop' && (
+              <button type='button' onClick={() => changeCourse('workshop')}>
+                {copy.workshop}
+              </button>
             )}
-            {!lobby && !sample && startPoints[courseId] && (
-              <select
-                aria-label={copy.checkpoint}
-                value={checkpoint}
-                onChange={(event) =>
-                  changeCheckpoint(event.target.value as Checkpoint)
-                }
-              >
-                {(Object.keys(startPoints[courseId]!) as Checkpoint[]).map(
-                  (id) => (
-                    <option key={id} value={id}>
-                      {copy[id]}
-                    </option>
-                  ),
-                )}
-              </select>
+            {courseId === 'gallery' &&
+              !sample &&
+              galleryStarts.map((_, i) => (
+                <button
+                  key={i}
+                  type='button'
+                  aria-pressed={floor === i}
+                  onClick={() => changeFloor(i)}
+                >
+                  Floor {i + 1}
+                </button>
+              ))}
+            {sample && (
+              <button type='button' onClick={() => changeCourse('gallery')}>
+                {copy.gallery}
+              </button>
             )}
             {hasCoin && (
               <span className={styles.keys} role='status'>

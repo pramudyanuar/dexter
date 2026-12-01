@@ -18,7 +18,7 @@ const modes = [
   {
     id: 'online',
     label: 'Online Party',
-    detail: 'Create a room or join your friends.',
+    detail: 'Create or join a room for 2–6 players.',
   },
   {
     id: 'local',
@@ -76,7 +76,7 @@ export default function Game() {
         onParty={() => setMode('local')}
         onOnline={() => setMode('online')}
         onBack={back}
-        initialCourse={screen === 'lab' ? 'contraptions' : 'workshop'}
+        initialCourse={screen === 'lab' ? 'gallery' : 'workshop'}
       />
     );
   return (

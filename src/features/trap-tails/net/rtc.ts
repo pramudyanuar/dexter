@@ -64,6 +64,8 @@ export function connectRoom(session: Session, handlers: Handlers) {
   const host = session.seat === 0;
   const peers = new Map<number, Peer>();
   const attempts = new Map<number, string>();
+  const removed = new Set<number>();
+  const pendingRemoval = new Set<number>();
   let locked = false;
   let members: (string | null)[] = [];
   let pending = true;
@@ -151,7 +153,11 @@ export function connectRoom(session: Session, handlers: Handlers) {
     }
     pc.addEventListener('datachannel', (event) => attach(event.channel));
     pc.addEventListener('connectionstatechange', () => {
-      if (pc.connectionState === 'failed' && peers.get(seat) === peer) {
+      if (
+        (pc.connectionState === 'failed' ||
+          (peer.ready && pc.connectionState === 'disconnected')) &&
+        peers.get(seat) === peer
+      ) {
         drop(seat);
         wake();
       }
@@ -171,7 +177,7 @@ export function connectRoom(session: Session, handlers: Handlers) {
     await gatherIce(peer.pc, abort.signal);
     if (closed || peers.get(0) !== peer) return;
     const sdp = peer.pc.localDescription?.sdp;
-    if (!sdp) throw new Error('Penawaran WebRTC kosong.');
+    if (!sdp) throw new Error('Empty WebRTC offer.');
     await sendRequest({
       type: 'offer',
       code: session.code,
@@ -188,7 +194,7 @@ export function connectRoom(session: Session, handlers: Handlers) {
       await gatherIce(peer.pc, abort.signal);
       if (closed || peers.get(seat) !== peer) return;
       const sdp = peer.pc.localDescription?.sdp;
-      if (!sdp) throw new Error('Jawaban WebRTC kosong.');
+      if (!sdp) throw new Error('Empty WebRTC answer.');
       await sendRequest({
         type: 'answer',
         code: session.code,
@@ -212,6 +218,12 @@ export function connectRoom(session: Session, handlers: Handlers) {
         else if (!peer.ready && now - peer.last > 9000 && !peer.applying)
           drop(seat);
       }
+      for (const seat of pendingRemoval) {
+        await sendRequest({ type: 'kick', code: session.code, seat });
+        pendingRemoval.delete(seat);
+        members = members.map((name, i) => (i === seat ? null : name));
+        emit();
+      }
       const connected = host
         ? members.filter(Boolean).length > 1 &&
           members.every((name, i) => !name || i === 0 || peers.get(i)?.ready)
@@ -224,8 +236,8 @@ export function connectRoom(session: Session, handlers: Handlers) {
         now - failedSince > SIGNAL_TIMEOUT
       ) {
         const next = host
-          ? 'Koneksi pemain terputus. Pemain bisa mencoba sambung ulang.'
-          : 'Koneksi belum berhasil. Coba sambung ulang atau ganti jaringan.';
+          ? 'A player disconnected.'
+          : 'Could not connect. Try again or use another network.';
         if (error !== next) {
           error = next;
           emit();
@@ -247,7 +259,7 @@ export function connectRoom(session: Session, handlers: Handlers) {
       emit();
       if (host) {
         for (let i = 1; i < members.length; i++) {
-          if (!members[i]) {
+          if (!members[i] || removed.has(i)) {
             drop(i);
             attempts.delete(i);
             continue;
@@ -286,13 +298,17 @@ export function connectRoom(session: Session, handlers: Handlers) {
         (cause as { status?: number }).status === 404 ||
         (cause as { status?: number }).status === 403
       ) {
-        error = cause instanceof Error ? cause.message : 'Room tidak tersedia.';
+        error =
+          cause instanceof Error ? cause.message : 'The room is unavailable.';
         pending = false;
         emit();
         stop();
         return;
       }
-      error = cause instanceof Error ? cause.message : 'Koneksi room terputus.';
+      error =
+        cause instanceof Error
+          ? cause.message
+          : 'The room connection was lost.';
       pending = false;
       emit();
     } finally {
@@ -343,6 +359,12 @@ export function connectRoom(session: Session, handlers: Handlers) {
           emit();
         },
       );
+    },
+    kick(seat: number) {
+      if (!host || closed || removed.has(seat)) return;
+      removed.add(seat);
+      pendingRemoval.add(seat);
+      wake();
     },
     retry() {
       if (closed) return;

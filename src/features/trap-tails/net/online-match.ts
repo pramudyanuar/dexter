@@ -1,6 +1,6 @@
 import { newToken } from '@/features/rooms/codes';
 
-import type { Session } from './admission';
+import { MAX_SEATS, type Session } from './admission';
 import {
   boardHash,
   buildMatch,
@@ -34,7 +34,6 @@ import {
 import { type Frame, type Input, STEP, stepRun } from '../movement';
 
 const IDLE = fromMask(0);
-const GRACE = 25_000;
 const SNAPSHOT_EVERY = 3;
 const INPUT_HISTORY = 24;
 const LOBBY_INTERVAL = 120;
@@ -74,8 +73,6 @@ export function openOnlineMatch(
   let stopped = false;
   let lost = false;
   let latency: number | null = null;
-  let disconnectedAt = 0;
-  let reconnecting = false;
   let nextSync = 0;
   let lastResync = 0;
   let clientStep = 0;
@@ -88,7 +85,10 @@ export function openOnlineMatch(
   let samples: Sample[] = [];
   let jumpQueued = false;
   let lastLobbySent = 0;
-  const votes: (ArenaId | null)[] = [null, null, null, null];
+  const votes: (ArenaId | null)[] = Array.from(
+    { length: MAX_SEATS },
+    () => null,
+  );
   let looks = defaultRoster;
   const lobbyPlayers = new Map<
     number,
@@ -100,8 +100,8 @@ export function openOnlineMatch(
   const controlSeq = new Map<number, number>();
   const lastJump = new Map<number, number>();
   const lastPreview = new Map<number, number>();
-  const ack = [0, 0, 0, 0];
-  const offline = new Map<number, number>();
+  const ack = Array.from({ length: MAX_SEATS }, () => 0);
+  const forfeits = new Set<number>();
   let view: ConnectionView = {
     members: [],
     connected: [],
@@ -157,7 +157,7 @@ export function openOnlineMatch(
     send({ type: 'sync', state: packMatch(match), paused }, true, seat);
   }
   function sendRoster(seat: number | null = null) {
-    if (view.members.length === 4) {
+    if (view.members.length === MAX_SEATS) {
       send(
         {
           type: 'room',
@@ -284,7 +284,7 @@ export function openOnlineMatch(
       msg.ack.length === match.rules.seats &&
       msg.race.active.every((seat) => seat < match!.rules.seats)
     ) {
-      if (msg.boardHash !== boardHash(match.board)) {
+      if (msg.boardHash !== boardHash(match.board, match.removedTerrain)) {
         const now = performance.now();
         if (now - lastResync > 500) {
           lastResync = now;
@@ -326,6 +326,7 @@ export function openOnlineMatch(
   }
 
   function receive(seat: number, raw: string, reliable: boolean) {
+    if (forfeits.has(seat)) return;
     if (!authority) {
       const packet = readPacket(raw, 'host');
       if (packet) updateGuest(packet, reliable);
@@ -405,30 +406,28 @@ export function openOnlineMatch(
 
   const wire = connectRoom(session, {
     view(next) {
-      const now = performance.now();
       if (authority) {
         for (const i of view.connected)
-          if (i > 0 && !next.connected.includes(i)) {
-            offline.set(i, now);
+          if (match && i > 0 && !next.connected.includes(i)) {
+            forfeits.add(i);
+            wire.kick(i);
             commands.delete(i);
           }
-        for (const i of next.connected) offline.delete(i);
         for (let i = 1; i < votes.length; i++) {
           if (!next.members[i]) votes[i] = null;
           if (!next.connected.includes(i)) lobbyPlayers.delete(i);
         }
       } else if (!next.connected.includes(0) && view.connected.includes(0)) {
         lobbyPlayers.clear();
-        disconnectedAt = now;
-        reconnecting = true;
-      } else if (next.connected.includes(0)) {
-        reconnecting = false;
-        disconnectedAt = 0;
+        if (match) {
+          lost = true;
+          wire.stop();
+        }
       }
       view = next;
       if (authority && !match) {
         const state = JSON.stringify([next.members, next.connected]);
-        if (next.members.length === 4 && lobbyState !== state) {
+        if (next.members.length === MAX_SEATS && lobbyState !== state) {
           lobbyState = state;
           sendRoster();
         }
@@ -465,7 +464,10 @@ export function openOnlineMatch(
         match: matchId,
         epoch,
         serial: match.serial,
-        board: JSON.stringify(match.board),
+        board: JSON.stringify({
+          parts: match.board,
+          removed: match.removedTerrain,
+        }),
         score: JSON.stringify(match.scores),
       },
       session.token,
@@ -482,10 +484,6 @@ export function openOnlineMatch(
       } else send({ type: 'pong', stamp: 0 }, false);
     } else {
       send({ type: 'ping', stamp: performance.now() }, false);
-      if (reconnecting && performance.now() - disconnectedAt > GRACE) {
-        lost = true;
-        publish();
-      }
     }
   }
   const heartbeatTimer = setInterval(heartbeat, 800);
@@ -549,7 +547,7 @@ export function openOnlineMatch(
       });
     },
     async start(rules: Rules) {
-      if (!authority) return;
+      if (!authority || forfeits.size) return;
       if (!match) await wire.lock(rules.seats);
       if (stopped || closed) return;
       epoch++;
@@ -558,6 +556,11 @@ export function openOnlineMatch(
         { ...rules, roster: rules.roster ?? looks },
         crypto.getRandomValues(new Uint32Array(1))[0],
       );
+      for (let seat = 1; seat < rules.seats; seat++)
+        if (!view.connected.includes(seat)) {
+          forfeits.add(seat);
+          wire.kick(seat);
+        }
       paused = false;
       ack.fill(0);
       phaseChanged();
@@ -614,11 +617,9 @@ export function openOnlineMatch(
       }
       if (authority) {
         const now = performance.now();
-        const forfeits = new Set<number>();
         const inputs = match.race.players.map((_, seat) => {
           if (seat === 0) return input;
-          const gone = offline.get(seat);
-          if (gone !== undefined && now - gone > GRACE) forfeits.add(seat);
+          if (forfeits.has(seat)) return IDLE;
           const packet = commands.get(seat);
           if (!packet || now - (commandTime.get(seat) ?? 0) > 300) return IDLE;
           ack[seat] = packet.seq;
@@ -629,6 +630,7 @@ export function openOnlineMatch(
         const before = match;
         match = tickParty(before, inputs, forfeits);
         if (match.serial !== before.serial) phaseChanged();
+        else if (match.departed.length !== before.departed.length) sync();
         else if (
           match.phase === 'race' &&
           match.race.tick % SNAPSHOT_EVERY === 0
@@ -640,7 +642,7 @@ export function openOnlineMatch(
               ack: ack.slice(0, match.rules.seats),
               left: match.left,
               revision: match.nextPart,
-              boardHash: boardHash(match.board),
+              boardHash: boardHash(match.board, match.removedTerrain),
             },
             false,
           );
