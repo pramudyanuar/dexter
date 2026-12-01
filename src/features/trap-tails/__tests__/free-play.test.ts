@@ -63,7 +63,7 @@ it('warns and drops a counterweight only after a runner enters its sensor', () =
 
 it('preserves unique characters when a seat changes its look', () => {
   const roster = chooseRunner(defaultRoster, 0, { character: 2, outfit: 3 });
-  expect(roster.map(({ character }) => character)).toEqual([2, 1, 0, 3]);
+  expect(roster.map(({ character }) => character)).toEqual([2, 1, 0, 3, 4, 5]);
   expect(roster[0].outfit).toBe(3);
   expect(defaultRoster[0]).toEqual({ character: 0, outfit: 0 });
 });

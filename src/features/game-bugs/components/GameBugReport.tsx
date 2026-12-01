@@ -30,6 +30,7 @@ export default function GameBugReport({ game }: { game: string }) {
       pathname={pathname}
       gameTitle={page.gameTitle}
       session={session?.code && session.token ? session : null}
+      english={game === 'trap-tails'}
     />
   );
 }
@@ -41,10 +42,12 @@ function ReportTab({
   gameTitle,
   pathname,
   session,
+  english,
 }: {
   gameTitle: string;
   pathname: string;
   session: RoomSession | null;
+  english: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -88,9 +91,11 @@ function ReportTab({
     } catch (error) {
       if (!controller.signal.aborted) {
         setError(
-          error instanceof Error && error.name === 'Error'
-            ? error.message
-            : 'Gagal mengambil catatan game.',
+          english
+            ? 'Could not capture the match details.'
+            : error instanceof Error && error.name === 'Error'
+              ? error.message
+              : 'Gagal mengambil catatan game.',
         );
       }
     } finally {
@@ -129,9 +134,11 @@ function ReportTab({
       if (reportRoom && (error as { status?: number }).status === 404)
         setDraft(null);
       setError(
-        error instanceof Error && error.name === 'Error'
-          ? error.message
-          : SAVE_ERROR,
+        english
+          ? 'Could not send the report. Try again.'
+          : error instanceof Error && error.name === 'Error'
+            ? error.message
+            : SAVE_ERROR,
       );
     } finally {
       submitting.current = false;
@@ -157,7 +164,7 @@ function ReportTab({
         className='group fixed top-[42%] right-[env(safe-area-inset-right)] z-40 flex h-24 w-11 cursor-pointer touch-manipulation justify-end rounded-l-lg focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset'
       >
         <span className='flex h-full w-7 rotate-180 items-center justify-center rounded-r-lg border border-l-0 border-line-strong bg-card text-xs font-semibold text-ink shadow-lg transition-colors [writing-mode:vertical-rl] group-hover:border-accent group-hover:bg-surface sm:w-9'>
-          Laporkan bug
+          {english ? 'Report a bug' : 'Laporkan bug'}
         </span>
       </button>
       <dialog
@@ -176,27 +183,30 @@ function ReportTab({
         className='m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-xl border border-line bg-surface p-5 text-ink shadow-xl backdrop:bg-black/60 sm:p-6'
       >
         <h2 id='game-bug-title' className='text-lg font-semibold'>
-          Laporkan bug
+          {english ? 'Report a bug' : 'Laporkan bug'}
         </h2>
         <p className='mt-1 text-sm text-mute'>{gameTitle}</p>
         <form onSubmit={submit} className='mt-5'>
           {sent ? (
             <p role='status' className='text-sm'>
-              Laporan terkirim. Terima kasih!
+              {english
+                ? 'Report sent. Thank you!'
+                : 'Laporan terkirim. Terima kasih!'}
             </p>
           ) : (
             <>
               {reportRoom && (
                 <p className='mb-3 text-sm text-mute'>
-                  Kondisi game saat laporan dibuka disertakan agar admin bisa
-                  mengecek masalahnya.
+                  {english
+                    ? 'Match details from when you opened this form will be included.'
+                    : 'Kondisi game saat laporan dibuka disertakan agar admin bisa mengecek masalahnya.'}
                 </p>
               )}
               <label
                 htmlFor='game-bug-description'
                 className='mb-2 block text-sm font-medium'
               >
-                Apa yang terjadi?
+                {english ? 'What happened?' : 'Apa yang terjadi?'}
               </label>
               <textarea
                 id='game-bug-description'
@@ -210,7 +220,11 @@ function ReportTab({
                   setDescription(event.target.value);
                   setError('');
                 }}
-                placeholder='Ceritakan langkah sebelum bug muncul.'
+                placeholder={
+                  english
+                    ? 'Describe the steps that led to the bug.'
+                    : 'Ceritakan langkah sebelum bug muncul.'
+                }
                 className='block w-full resize-y rounded-lg border border-line-strong bg-card px-3 py-2 text-base text-ink placeholder:text-mute focus:border-accent focus:ring-accent'
               />
               {error && (
@@ -220,7 +234,9 @@ function ReportTab({
               )}
               {capturing && (
                 <p role='status' className='mt-2 text-sm text-mute'>
-                  Mengambil catatan game…
+                  {english
+                    ? 'Capturing match details…'
+                    : 'Mengambil catatan game…'}
                 </p>
               )}
               {reportRoom && needsCapture && !capturing && (
@@ -230,7 +246,7 @@ function ReportTab({
                     onClick={() => void capture(reportRoom)}
                     className='underline'
                   >
-                    Ambil catatan lagi
+                    {english ? 'Retry capture' : 'Ambil catatan lagi'}
                   </button>
                   <button
                     type='button'
@@ -240,7 +256,9 @@ function ReportTab({
                     }}
                     className='underline'
                   >
-                    Lanjut tanpa catatan room
+                    {english
+                      ? 'Continue without match details'
+                      : 'Lanjut tanpa catatan room'}
                   </button>
                 </div>
               )}
@@ -254,7 +272,13 @@ function ReportTab({
               onClick={() => dialog.current?.close()}
               className='min-h-11 rounded-lg border border-line-strong px-4 font-medium hover:border-mute focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50'
             >
-              {sent ? 'Tutup' : 'Batal'}
+              {sent
+                ? english
+                  ? 'Close'
+                  : 'Tutup'
+                : english
+                  ? 'Cancel'
+                  : 'Batal'}
             </button>
             {!sent && (
               <button
@@ -262,7 +286,13 @@ function ReportTab({
                 disabled={busy || needsCapture || !description.trim()}
                 className='min-h-11 rounded-lg bg-ink px-4 font-semibold text-paper hover:opacity-90 focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50'
               >
-                {busy ? 'Mengirim…' : 'Kirim laporan'}
+                {busy
+                  ? english
+                    ? 'Sending…'
+                    : 'Mengirim…'
+                  : english
+                    ? 'Send report'
+                    : 'Kirim laporan'}
               </button>
             )}
           </div>

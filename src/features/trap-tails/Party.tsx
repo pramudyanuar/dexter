@@ -36,6 +36,7 @@ import {
   previewPlacement,
   protectedZones,
   RAIL_TRAVEL,
+  removeTerrain,
 } from './items';
 import {
   type Action,
@@ -91,8 +92,6 @@ const controls = [
     down: 'KeyS',
     sprint: 'ShiftLeft',
     confirm: 'KeyE',
-    rotate: 'KeyR',
-    flip: 'KeyF',
     label: 'A D · W · Left Shift',
     place: 'E',
   },
@@ -138,6 +137,7 @@ const onlineKeys: Record<string, string> = {
 const second = (value: number) => Math.ceil(value / 60);
 const initialCursors = (): Position[] =>
   seatsArt.map((_, i) => ({ x: 8 + i * 2.5, y: 7 + i, turn: 0 as Direction }));
+const initialFocus = () => seatsArt.map(() => 0);
 const visibleDraft = (m: Match) =>
   m.offers.filter((offer) => !isClaimed(m.picks, offer.id));
 function DraftSprite({ item }: { item: ItemId }) {
@@ -178,7 +178,11 @@ export default function Party({
   const [match, setMatch] = useState<Match | null>(null);
   const [cursors, setCursors] = useState(initialCursors);
   const [seat, setSeat] = useState(online?.session.seat ?? 0);
-  const [focus, setFocus] = useState([0, 0, 0, 0]);
+  const activeSeat = useRef(seat);
+  useEffect(() => {
+    activeSeat.current = seat;
+  }, [seat]);
+  const [focus, setFocus] = useState(initialFocus);
   const [paused, setPaused] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [fixed, setFixed] = useState(false);
@@ -201,7 +205,7 @@ export default function Party({
     leaving: false,
     fixed: false,
   });
-  const pointer = useRef({ cursors: initialCursors(), focus: [0, 0, 0, 0] });
+  const pointer = useRef({ cursors: initialCursors(), focus: initialFocus() });
   const roster = match?.rules.roster ?? rules.roster ?? defaultRoster;
   const portraits = roster.map(({ character }) => seatsArt[character]);
   const names = portraits.map(
@@ -227,7 +231,7 @@ export default function Party({
           online?.session.seat ??
             (next.round + next.box - 2) % next.rules.seats,
         );
-        pointer.current = { cursors: initialCursors(), focus: [0, 0, 0, 0] };
+        pointer.current = { cursors: initialCursors(), focus: initialFocus() };
         setCursors(pointer.current.cursors);
         setFocus(pointer.current.focus);
       }
@@ -372,13 +376,9 @@ export default function Party({
             seat: i,
             position: pointer.current.cursors[i],
           });
-        else if (
-          (code === c.sprint || ('rotate' in c && code === c.rotate)) &&
-          !event.repeat
-        )
+        else if ((code === c.sprint || code === 'KeyR') && !event.repeat)
           rotate(i);
-        else if ('flip' in c && code === c.flip && !event.repeat)
-          rotate(i, true);
+        else if (code === 'KeyF' && !event.repeat) rotate(i, true);
         else if (
           code === c.left ||
           code === c.right ||
@@ -435,15 +435,15 @@ export default function Party({
       }
       if (live.current.paused) return;
       const code = online ? (onlineKeys[event.code] ?? event.code) : event.code;
+      if (m.phase === 'build' && (code === 'KeyR' || code === 'KeyF')) {
+        event.preventDefault();
+        onKey.current(event, online?.session.seat ?? activeSeat.current);
+        return;
+      }
       const keySeat = controls.findIndex(
         (c, index) =>
           index < (online ? 1 : m.rules.seats) &&
-          ([c.left, c.right, c.up, c.down, c.sprint, c.confirm].includes(
-            code,
-          ) ||
-            (m.phase === 'build' &&
-              'rotate' in c &&
-              (code === c.rotate || code === c.flip))),
+          [c.left, c.right, c.up, c.down, c.sprint, c.confirm].includes(code),
       );
       if (keySeat < 0) return;
       const i = online?.session.seat ?? keySeat;
@@ -778,8 +778,12 @@ export default function Party({
                 m.board,
                 token.item,
                 point,
-                partyCourses[m.rules.arena ?? 'orchard'],
+                removeTerrain(
+                  partyCourses[m.rules.arena ?? 'orchard'],
+                  m.removedTerrain,
+                ),
                 m.course,
+                true,
               )
             : null;
         })
@@ -1311,6 +1315,17 @@ export default function Party({
                         />
                       )),
                     )}
+                  {m.course.surfaces
+                    .filter((surface) =>
+                      activePreview.baseTargets?.includes(surface.id),
+                    )
+                    .map((surface) => (
+                      <span
+                        key={surface.id}
+                        className={style.target}
+                        style={area(surface)}
+                      />
+                    ))}
                 </>
               )}
             </div>
@@ -1380,7 +1395,7 @@ export default function Party({
                   }
                 >
                   {t.rotate}
-                  {(online || seat === 0) && ' (R)'}
+                  {' (R)'}
                 </button>
                 <button
                   type='button'
@@ -1393,7 +1408,7 @@ export default function Party({
                   }
                 >
                   {t.flip}
-                  {(online || seat === 0) && ' (F)'}
+                  {' (F)'}
                 </button>
                 <button
                   type='button'
@@ -1445,7 +1460,7 @@ export default function Party({
                           ? controls[0].label
                           : onlineView?.connected.includes(i)
                             ? t.racer
-                            : 'Koneksi terputus'
+                            : 'Disconnected'
                         : controls[i].label}
                   {coins > 0 && (
                     <small>
@@ -1551,7 +1566,7 @@ export default function Party({
             <div className={style.sign}>
               <span>{m.winners.length > 1 ? t.tied : phaseCopy.victory}</span>
               <strong>{m.winners.map((i) => names[i]).join(' & ')}</strong>
-              {(!online || online.authority) && (
+              {(!online || (online.authority && !m.departed.length)) && (
                 <button className={style.primary} type='button' onClick={begin}>
                   {t.rematch}
                 </button>
@@ -1569,26 +1584,18 @@ export default function Party({
                   {copy.resume}
                 </button>
               ) : (
-                <p>Menunggu host melanjutkan.</p>
+                <p>Waiting for the host to resume.</p>
               )}
             </div>
           </div>
         )}
         {online &&
           onlineView &&
-          ((!online.authority &&
-            (!onlineView.connected.includes(0) || onlineView.lost)) ||
-            onlineView.error) && (
+          !online.authority &&
+          (!onlineView.connected.includes(0) || onlineView.lost) && (
             <div className={`${style.center} ${style.pause}`}>
               <div className={style.paper} role='status'>
-                <p>
-                  {onlineView.lost
-                    ? 'Koneksi ke host terputus.'
-                    : onlineView.error || 'Menyambung ulang ke host…'}
-                </p>
-                <button type='button' onClick={() => online.retry()}>
-                  Sambung ulang
-                </button>
+                <p>Disconnected from the host. You have left the match.</p>
                 <button type='button' className='ml-2' onClick={onBack}>
                   {copy.leave}
                 </button>
@@ -1600,7 +1607,7 @@ export default function Party({
           onlineView?.latency !== undefined && (
             <span
               className='absolute right-4 bottom-3 rounded bg-[#332833eb] px-2 py-1 text-xs'
-              aria-label='Latensi ke host'
+              aria-label='Latency to host'
             >
               {onlineView.latency} ms
             </span>

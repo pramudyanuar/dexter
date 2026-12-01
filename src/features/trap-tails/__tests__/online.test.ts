@@ -150,6 +150,43 @@ test('an online dropout becomes a DNF without a trap owner', () => {
   expect(next.race.players[2].killer).toBeUndefined();
   expect(next.race.corpses[2]).toBeNull();
   expect(next.race.players[1].pose).toBe('idle');
+  expect(next.race.active).toEqual([0, 1, 3]);
+  expect(next.departed).toEqual([2]);
+});
+
+test('six-player matches synchronize destroyed terrain and skip a departing builder', () => {
+  const match = newMatch({ ...rule, seats: 6 }, 42);
+  const token = { item: 'bomb' as const, id: 'demo' };
+  const building = {
+    ...match,
+    phase: 'build' as const,
+    picks: [token, token, null, null, null, token],
+    done: [false, false, true, true, true, false],
+  };
+  const placed = dispatchMatch(building, {
+    type: 'place',
+    serial: 0,
+    seat: 0,
+    position: { x: 8.5, y: 3, turn: 0 },
+  });
+  expect(placed.removedTerrain).toContain('wall');
+  expect(placed.course.surfaces.map(({ id }) => id)).toEqual(
+    expect.arrayContaining(['start', 'tower']),
+  );
+  const dropped = tickParty(placed, [], new Set([5]));
+  expect(dropped.done[5]).toBe(true);
+  expect(dropped.done[1]).toBe(false);
+  const packed = packMatch(dropped);
+  const accepted = readPacket(
+    JSON.stringify({ ...header, type: 'sync', state: packed, paused: false }),
+    'host',
+  );
+  expect(accepted?.type).toBe('sync');
+  if (accepted?.type === 'sync') {
+    const guest = buildMatch(accepted.state, match, true);
+    expect(guest.course).toEqual(dropped.course);
+    expect(guest.race.players).toHaveLength(6);
+  }
 });
 
 test('a reliable reconnect reconstructs the configured scoring and authority corpse state', () => {

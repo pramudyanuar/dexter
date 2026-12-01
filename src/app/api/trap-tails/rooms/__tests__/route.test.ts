@@ -1,5 +1,6 @@
 /** @jest-environment node */
 import { newToken } from '@/features/rooms/codes';
+import { MAX_SEATS } from '@/features/trap-tails/seats';
 
 import { POST } from '../route';
 
@@ -34,7 +35,7 @@ async function request(body: unknown, token?: string) {
   };
 }
 
-test('a private room admits four unique seats, validates tokens, freezes roster, and closes for guests', async () => {
+test('a private room admits six unique seats, removes a disconnected seat, and closes for guests', async () => {
   const host = newToken();
   const room = await request({ type: 'create', name: 'Host', token: host });
   expect(room.status).toBe(200);
@@ -45,7 +46,7 @@ test('a private room admits four unique seats, validates tokens, freezes roster,
   });
   expect(room.commands).toBe(2);
   const { code } = room.payload;
-  const tokens = Array.from({ length: 4 }, () => newToken());
+  const tokens = Array.from({ length: 6 }, () => newToken());
   const joins = await Promise.all(
     tokens.map((token, i) =>
       request({ type: 'join', name: `Guest ${i}`, code, token }),
@@ -56,17 +57,17 @@ test('a private room admits four unique seats, validates tokens, freezes roster,
       .filter((j) => j.status === 200)
       .map((j) => j.payload.seat)
       .sort(),
-  ).toEqual([1, 2, 3]);
+  ).toEqual([1, 2, 3, 4, 5]);
   expect(joins.filter((j) => j.status === 409)).toHaveLength(1);
   const guest = tokens[joins.findIndex((j) => j.status === 200)];
   expect((await request({ type: 'poll', code }, newToken())).status).toBe(403);
-  expect((await request({ type: 'start', code, seats: 4 }, guest)).status).toBe(
+  expect((await request({ type: 'start', code, seats: 6 }, guest)).status).toBe(
     403,
   );
   expect((await request({ type: 'start', code, seats: 3 }, host)).status).toBe(
     409,
   );
-  expect((await request({ type: 'start', code, seats: 4 }, host)).status).toBe(
+  expect((await request({ type: 'start', code, seats: 6 }, host)).status).toBe(
     200,
   );
   expect(
@@ -77,6 +78,19 @@ test('a private room admits four unique seats, validates tokens, freezes roster,
     locked: true,
     members: expect.arrayContaining(['Host']),
   });
+  const sixth = tokens[joins.findIndex((j) => j.payload.seat === 5)];
+  expect((await request({ type: 'kick', code, seat: 5 }, guest)).status).toBe(
+    403,
+  );
+  expect((await request({ type: 'kick', code, seat: 5 }, host)).status).toBe(
+    200,
+  );
+  expect((await request({ type: 'poll', code }, sixth)).status).toBe(403);
+  expect(
+    (await request({ type: 'join', name: 'Returning', code, token: sixth }))
+      .status,
+  ).toBe(409);
+  expect((await request({ type: 'poll', code }, guest)).status).toBe(200);
   expect((await request({ type: 'leave', code }, host)).status).toBe(200);
   expect((await request({ type: 'poll', code }, guest)).status).toBe(404);
 });
@@ -107,7 +121,7 @@ test('offers only reach the host, answers only reach the corresponding guest', a
   expect(inbox.payload.offers[a.payload.seat]).toEqual({ attempt, sdp });
   expect(
     (await request({ type: 'poll', code }, guests[1])).payload.offers,
-  ).toEqual([null, null, null, null]);
+  ).toEqual(Array(MAX_SEATS).fill(null));
   const answer = { type: 'answer', code, seat: a.payload.seat, attempt, sdp };
   expect((await request(answer, guests[1])).status).toBe(403);
   expect((await request(answer, host)).status).toBe(200);
@@ -177,7 +191,7 @@ test('signaling expires in three minutes and the room expires in two hours', asy
     now += 180_000;
     expect(
       (await request({ type: 'poll', code }, host)).payload.offers,
-    ).toEqual([null, null, null, null]);
+    ).toEqual(Array(MAX_SEATS).fill(null));
     now += 7_020_000;
     expect((await request({ type: 'poll', code }, host)).status).toBe(404);
   } finally {

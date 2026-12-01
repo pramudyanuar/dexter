@@ -84,7 +84,7 @@ export async function runRoom(
     !config &&
     (process.env.VERCEL || process.env.NODE_ENV === 'production')
   ) {
-    throw new RoomError('Penyimpanan Party online belum tersedia.', 503);
+    throw new RoomError('Online Party storage is unavailable.', 503);
   }
   let commands = 0;
   async function command<T>(args: (number | string)[], fallback: () => T) {
@@ -108,10 +108,7 @@ export async function runRoom(
       },
     );
     if (hits > max)
-      throw new RoomError(
-        'Terlalu banyak permintaan. Coba sebentar lagi.',
-        429,
-      );
+      throw new RoomError('Too many requests. Try again shortly.', 429);
   }
   const wrap = <T>(value: T) => ({
     value,
@@ -128,7 +125,9 @@ export async function runRoom(
         revision: 0,
         locked: false,
         closed: false,
-        members: [member, null, null, null],
+        members: Array.from({ length: MAX_SEATS }, (_, seat) =>
+          seat === 0 ? member : null,
+        ),
       };
       const value = JSON.stringify(room);
       const saved = await command<string | null>(
@@ -141,12 +140,12 @@ export async function runRoom(
       );
       if (saved === 'OK') return wrap({ code, seat: 0, token: op.token });
     }
-    throw new RoomError('Kode room belum tersedia.', 503);
+    throw new RoomError('Could not generate a room code.', 503);
   }
 
   const token = op.type === 'join' ? op.token : supplied;
   if (!idSchema.safeParse(token).success)
-    throw new RoomError('Token kursi tidak valid.', 403);
+    throw new RoomError('Invalid seat token.', 403);
   const tokenHash = hash(token!);
   if (op.type === 'offer' || op.type === 'answer')
     await limit(tokenHash, 24, 60);
@@ -156,10 +155,11 @@ export async function runRoom(
     const [raw] = await combine([key]);
     const room = parse<Room>(raw);
     if (!room || room.closed)
-      throw new RoomError('Room sudah ditutup atau kedaluwarsa.', 404);
+      throw new RoomError('The room has closed or expired.', 404);
+    while (room.members.length < MAX_SEATS) room.members.push(null);
     const seat = room.members.findIndex((m) => m?.hash === tokenHash);
     if (op.type !== 'join' && seat < 0)
-      throw new RoomError('Kursi tidak tersedia di room ini.', 403);
+      throw new RoomError('This seat is no longer in the room.', 403);
     if (op.type === 'poll') {
       const guests = room.members
         .map((m, i) => (i > 0 && m ? { member: m, seat: i } : null))
@@ -192,10 +192,10 @@ export async function runRoom(
         (op.type === 'offer' && seat === 0) ||
         (op.type === 'answer' && (seat !== 0 || op.seat === 0))
       ) {
-        throw new RoomError('Arah koneksi tidak valid.', 403);
+        throw new RoomError('Invalid connection direction.', 403);
       }
       const peer = room.members[op.type === 'offer' ? seat : op.seat];
-      if (!peer) throw new RoomError('Kursi belum tersedia.', 409);
+      if (!peer) throw new RoomError('This seat is unavailable.', 409);
       const signal = signalKey(code, peer, op.type);
       const desc = JSON.stringify({ attempt: op.attempt, sdp: op.sdp });
       await command(['SET', signal, desc, 'EX', SIGNAL_TTL], () => {
@@ -208,34 +208,39 @@ export async function runRoom(
     const revision = room.revision;
     if (op.type === 'join') {
       if (seat >= 0) return wrap({ code, seat, token });
-      if (room.locked) throw new RoomError('Pertandingan sudah dimulai.', 409);
+      if (room.locked)
+        throw new RoomError('The match has already started.', 409);
       const free = room.members.findIndex((m) => m === null);
-      if (free < 0) throw new RoomError('Room sudah penuh.', 409);
+      if (free < 0) throw new RoomError('The room is full.', 409);
       room.members[free] = {
         hash: tokenHash,
-        name: cleanName(op.name) ?? `Pemain ${free + 1}`,
+        name: cleanName(op.name) ?? `Player ${free + 1}`,
       };
       result = { code, seat: free, token };
     } else if (op.type === 'start') {
-      if (seat !== 0) throw new RoomError('Hanya host yang bisa mulai.', 403);
+      if (seat !== 0)
+        throw new RoomError('Only the host can start the match.', 403);
       if (room.locked) {
         if (room.members.filter(Boolean).length === op.seats)
           return wrap(result);
-        throw new RoomError('Daftar pemain berubah.', 409);
+        throw new RoomError('The roster changed.', 409);
       }
       if (
         room.members.filter(Boolean).length !== op.seats ||
         room.members.slice(0, op.seats).some((m) => m === null)
       ) {
         throw new RoomError(
-          'Daftar pemain berubah. Tunggu sampai semua kursi tersambung.',
+          'The roster changed. Wait for all players to connect.',
           409,
         );
       }
       room.locked = true;
     } else if (op.type === 'checkpoint') {
       if (seat !== 0 || !room.locked)
-        throw new RoomError('Hanya host aktif yang bisa menyimpan fase.', 403);
+        throw new RoomError(
+          'Only the active host can save match progress.',
+          403,
+        );
       const last = room.checkpoint;
       if (
         last &&
@@ -251,10 +256,14 @@ export async function runRoom(
         board: op.board,
         score: op.score,
       };
+    } else if (op.type === 'kick') {
+      if (seat !== 0)
+        throw new RoomError('Only the host can remove players.', 403);
+      if (!room.locked || !room.members[op.seat]) return wrap(result);
+      room.members[op.seat] = null;
     } else if (op.type === 'leave') {
       if (seat === 0) room.closed = true;
-      else if (!room.locked) room.members[seat] = null;
-      else return wrap(result);
+      else room.members[seat] = null;
     }
     room.revision++;
     const value = JSON.stringify(room);
@@ -268,5 +277,5 @@ export async function runRoom(
     );
     if (saved === 1) return wrap(result);
   }
-  throw new RoomError('Room sedang berubah. Coba lagi.', 409);
+  throw new RoomError('The room changed. Try again.', 409);
 }

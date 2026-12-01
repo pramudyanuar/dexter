@@ -105,6 +105,7 @@ export type Preview = {
   base: Rect;
   error?: PlacementError;
   targets: string[];
+  baseTargets?: string[];
   mount?: string;
 };
 export const BLAST = 1.6;
@@ -255,7 +256,7 @@ export function assembledCourse(parts: Part[], base = partyBase): Course {
 
 export function protectedZones(base = partyBase) {
   return [
-    { x: base.start.x - 1.4, y: base.start.y - 0.35, w: 4.15, h: 2.2 },
+    { x: base.start.x - 1.4, y: base.start.y - 0.35, w: 4.55, h: 2.2 },
     {
       x: base.goal.x - 0.45,
       y: base.goal.y - 0.36,
@@ -265,10 +266,38 @@ export function protectedZones(base = partyBase) {
   ];
 }
 
+export function destructibleSurfaces(course: Course) {
+  return course.surfaces.filter(
+    (surface, index) =>
+      index > 0 &&
+      !(
+        surface.x < course.goal.x + course.goal.w &&
+        surface.x + surface.w > course.goal.x &&
+        surface.y <= course.goal.y &&
+        surface.y + surface.h >= course.goal.y - 0.2
+      ),
+  );
+}
+
+export function removeTerrain(
+  base: Course,
+  removed: readonly string[],
+): Course {
+  if (!removed.length) return base;
+  return {
+    ...base,
+    surfaces: base.surfaces.filter((s) => !removed.includes(s.id)),
+    gadgets: base.gadgets?.filter(
+      (g) => !g.mount || !removed.includes(g.mount),
+    ),
+  };
+}
+
 export function demolitionTargets(
   parts: Part[],
   center: Point,
   radius = BLAST,
+  baseTargets: string[] = [],
 ) {
   const targets = new Set(
     parts
@@ -281,7 +310,11 @@ export function demolitionTargets(
   );
   // Mounts point to earlier objects, so one pass reaches every descendant.
   for (const part of parts)
-    if (part.mount && targets.has(part.mount)) targets.add(part.id);
+    if (
+      part.mount &&
+      (targets.has(part.mount) || baseTargets.includes(part.mount))
+    )
+      targets.add(part.id);
   return [...targets];
 }
 
@@ -291,6 +324,7 @@ export function previewPlacement(
   position: Position,
   base = partyBase,
   board = assembledCourse(parts, base),
+  demolishBase = false,
 ): Preview {
   const { width, height } = base.bounds ?? DEFAULT_BOUNDS;
   let point: Position = {
@@ -319,19 +353,34 @@ export function previewPlacement(
   }
   let rect = itemRect(item, point);
   const blast = blastRadius(item);
-  const targets = blast ? demolitionTargets(parts, point, blast) : [];
+  const baseTargets =
+    blast && demolishBase
+      ? destructibleSurfaces(base)
+          .filter(
+            (surface) =>
+              distanceToRect(
+                point,
+                board.surfaces.find((s) => s.id === surface.id) ?? surface,
+              ) <= blast,
+          )
+          .map(({ id }) => id)
+      : [];
+  const targets = blast
+    ? demolitionTargets(parts, point, blast, baseTargets)
+    : [];
   let mount: string | undefined;
   const result = (error?: PlacementError): Preview => ({
     point,
     base: rect,
     targets,
+    ...(baseTargets.length ? { baseTargets } : {}),
     mount,
     error,
   });
   if (blast) {
     if (point.x < 0 || point.y < 0 || point.x > width || point.y > height)
       return result('bounds');
-    return result(targets.length ? undefined : 'empty');
+    return result(targets.length || baseTargets.length ? undefined : 'empty');
   }
   const modifier = item === 'resin' || item === 'ice';
   const spikes = item === 'spikes' || item === 'spikeBlock';
@@ -450,10 +499,37 @@ export function previewPlacement(
 
 export function startPositions(course: Course, seats: number) {
   return Array.from({ length: seats }, (_, seat) => ({
-    x: course.start.x + seat * 0.73,
+    x: course.start.x + seat * (seats > 4 ? 0.57 : 0.73),
     y: course.start.y,
   }));
 }
+
+export const galleryStarts = Array.from(
+  { length: Math.ceil(itemIds.length / 8) },
+  (_, floor) => ({ x: 2, y: 1.6 + floor * 7 }),
+);
+export const galleryPieces = itemIds.map((item, i): Part => ({
+  id: `gallery-${i}`,
+  item,
+  owner: 0,
+  turn: item === 'arrow' || item === 'puck' || item === 'glider' ? 1 : 0,
+  x: 5 + (i % 8) * 5.5,
+  y: galleryStarts[Math.floor(i / 8)].y + (item === 'drop' ? 4.3 : 2.65),
+}));
+export const trapGallery = assembledCourse(galleryPieces, {
+  bounds: { width: 48, height: galleryStarts.length * 7 + 1 },
+  start: galleryStarts[0],
+  goal: { x: 45.8, y: galleryStarts.at(-1)!.y, w: 1.15, h: 1.7 },
+  surfaces: galleryStarts.map(({ y }, floor) => ({
+    id: `lab-floor-${floor}`,
+    x: 0.5,
+    y: y - 0.5,
+    w: 47,
+    h: 0.5,
+    type: 'wood',
+  })),
+  saws: [],
+});
 
 export function trapSample(item: ItemId): Course {
   const floor: Surface = {

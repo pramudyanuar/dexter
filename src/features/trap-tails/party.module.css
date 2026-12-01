@@ -342,6 +342,20 @@
   max-height: 86cqh;
 }
 
+.party.roomAdmission {
+  min-height: min(310px, 100dvh);
+}
+
+.roomAdmission .onlineForm {
+  width: min(94%, 540px);
+  max-height: 100%;
+  font-size: max(0.875rem, 1.1cqw);
+}
+
+.onlineForm input::placeholder {
+  color: #674f3c;
+}
+
 .roomFields {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
@@ -555,6 +569,8 @@
   isolation: isolate;
   display: flex;
   width: 16%;
+  min-width: 0;
+  overflow-wrap: anywhere;
   min-height: clamp(58px, 8.9cqw, 113px);
   flex-direction: column;
   align-items: center;
