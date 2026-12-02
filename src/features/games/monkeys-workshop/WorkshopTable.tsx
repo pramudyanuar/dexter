@@ -25,15 +25,11 @@ import {
 } from '@/features/games/monkeys-workshop/shared';
 import type { useRoom } from '@/features/rooms/useRoom';
 
+import { type Channel, stationNames } from './station-face';
+import WorkshopStage from './WorkshopStage';
 import { WorkshopBook, WorkshopSignals } from './WorkshopTools';
-import Scene from './WorkshopViewport';
 
 type Api = ReturnType<typeof useRoom>;
-const STATIONS: Record<Role, string> = {
-  blind: 'Hands',
-  mute: 'Manual',
-  deaf: 'Eyes & voice',
-};
 const GUIDE: Record<Role, string> = {
   blind:
     'Only you can operate the case. Choose a panel and follow the directions from Eyes & voice.',
@@ -41,7 +37,7 @@ const GUIDE: Record<Role, string> = {
   deaf: 'Read the panel badge. Ask Manual for its rule, interpret the marks, then tell Hands what to do.',
 };
 
-function ClueDisplay({ clue }: { clue: Clue }) {
+function ClueDisplay({ clue, reduced }: { clue: Clue; reduced: boolean }) {
   const [pulse, setPulse] = React.useState<number | null>(null);
   const timer = React.useRef<ReturnType<typeof setInterval> | undefined>(
     undefined,
@@ -76,9 +72,11 @@ function ClueDisplay({ clue }: { clue: Clue }) {
             );
           })}
         </div>
-        <button onClick={replay} disabled={pulse !== null}>
-          Replay marks
-        </button>
+        {!reduced && (
+          <button onClick={replay} disabled={pulse !== null}>
+            Replay marks
+          </button>
+        )}
         <details>
           <summary>Read the marks instead</summary>
           <p>{clue.marks.join(' → ')}</p>
@@ -107,7 +105,7 @@ function ClueDisplay({ clue }: { clue: Clue }) {
         ))}
       </ol>
       {clue.key && <p>Key · {clue.key.join(' / ')}</p>}
-      {clue.replay && (
+      {clue.replay && !reduced && (
         <button onClick={replay} disabled={pulse !== null}>
           Replay pattern
         </button>
@@ -123,16 +121,10 @@ export default function WorkshopTable({
   r: Api;
   view: WorkshopView;
 }) {
-  const [active, setActive] = React.useState(0);
+  const [selection, setActive] = React.useState(0);
+  const active = Math.min(selection, Math.max(0, view.layout.length - 1));
   const [bookOpen, setBookOpen] = React.useState(false);
-  const [interaction, setInteraction] = React.useState<{
-    action: string;
-    index?: number;
-    value?: number;
-    seq: number;
-  }>();
   const [volume, setVolume] = useStoredState('monkeys-workshop-volume', 1);
-  const [replayCount, replaySignal] = React.useReducer((n) => n + 1, 0);
   const [flat, setFlat] = useStoredState('monkeys-workshop-flat', false);
   const [fallback, setFallback] = React.useState(false);
   const [reduced, setReduced] = useStoredState(
@@ -190,7 +182,6 @@ export default function WorkshopTable({
   const clue = view.clues?.[active];
   const manual = view.manual?.[active];
   const disabled = pending || view.paused || !playing;
-  const signal = view.signals.at(-1);
   const lastSent = (to: Role) =>
     view.signals.findLast(
       (item) => item.from === role && item.to === to && item.module === active,
@@ -227,12 +218,6 @@ export default function WorkshopTable({
 
   const operate: Operate = (action, index, value) => {
     if (!disabled && !inFlight.current) {
-      setInteraction((last) => ({
-        action,
-        index,
-        value,
-        seq: (last?.seq ?? 0) + 1,
-      }));
       void send({ t: 'panel', module: active, action, index, value });
     }
   };
@@ -243,16 +228,44 @@ export default function WorkshopTable({
     return (
       <p role='status'>Only seated teammates can see the live workshop.</p>
     );
+  const channels: Channel[] =
+    role === 'mute'
+      ? [{ label: 'Signal to Eyes & voice', signs: SIGNS, send: sign }]
+      : role === 'blind'
+        ? [{ label: 'Acknowledge Eyes & voice', signs: ACK, send: sign }]
+        : [
+            { label: 'Ask Manual', signs: QUERY, send: (s) => sign(s, 'mute') },
+            ...(view.assist
+              ? [
+                  {
+                    label: 'Direct Hands',
+                    signs: ASSIST,
+                    send: (s: string) => sign(s, 'blind'),
+                  },
+                ]
+              : []),
+          ];
+  const panelLabels = playing
+    ? view.layout.map(
+        (item, i) =>
+          'Panel ' +
+          (i + 1) +
+          (role === 'blind' ? '' : ' · ' + FAMILIES[item.family]),
+      )
+    : [];
+  const eventStatus =
+    view.event && view.event.type !== 'touch'
+      ? 'Panel ' +
+        (view.event.module + 1) +
+        ' · ' +
+        (view.event.type === 'solved' ? 'Solved' : 'Try again')
+      : undefined;
   return (
-    <section
-      className={styles.workshop}
-      aria-label='Three Monkeys Workshop'
-      data-split={playing && hasScene}
-    >
+    <section className={styles.workshop} aria-label='Three Monkeys Workshop'>
       <header className={styles.hud}>
         <div>
           <p className={styles.station}>
-            {STATIONS[role]} · {view.assist ? 'Assist' : 'Strict'}
+            {stationNames[role]} · {view.assist ? 'Assist' : 'Strict'}
           </p>
           <h1>
             {view.mode === 'campaign'
@@ -366,20 +379,26 @@ export default function WorkshopTable({
 
       {hasScene && (
         <div className={styles.scene}>
-          <Scene
+          <WorkshopStage
+            key={role + '-' + view.round}
             role={role}
             active={active}
-            count={view.layout.length}
+            labels={panelLabels}
+            solved={view.layout.map((item) => item.solved)}
             clue={role === 'deaf' && playing ? clue : undefined}
             panel={playing ? panel : undefined}
+            rules={role === 'mute' && playing ? manual : undefined}
             locked={disabled}
             signals={view.signals}
-            interaction={interaction}
+            channels={playing ? channels : undefined}
             bookOpen={Boolean(playing && bookOpen)}
-            toggleBook={
-              manual && playing ? () => setBookOpen(!bookOpen) : undefined
+            setBookOpen={setBookOpen}
+            status={pending ? 'Waiting for confirmation…' : eventStatus}
+            maintenance={
+              playing && role === 'blind' && view.maintenance
+                ? () => void send({ t: 'maintenance' })
+                : undefined
             }
-            replayCount={replayCount}
             event={view.event}
             phase={view.phase}
             talking={voice.level > 0.1 && !voice.muted}
@@ -527,7 +546,7 @@ export default function WorkshopTable({
             </>
           )}
         </div>
-      ) : (
+      ) : !hasScene ? (
         <div className={styles.workbench}>
           {role !== 'mute' && (
             <nav className={styles.tabs} aria-label='Case panels'>
@@ -571,7 +590,11 @@ export default function WorkshopTable({
           {clue && (
             <div className={styles.clue}>
               <strong>{clue.badge} badge</strong>
-              <ClueDisplay key={active} clue={clue} />
+              <ClueDisplay
+                key={active}
+                clue={clue}
+                reduced={reduced || motionPreference}
+              />
             </div>
           )}
           {manual && (
@@ -628,14 +651,11 @@ export default function WorkshopTable({
           <div className={styles.radio} role='log' aria-label='Recent signals'>
             {view.signals.slice(-8).map((s) => (
               <p key={s.seq}>
-                {STATIONS[s.from]} · Panel {s.module + 1} ·{' '}
+                {stationNames[s.from]} · Panel {s.module + 1} ·{' '}
                 <strong>{s.sign}</strong>
               </p>
             ))}
           </div>
-          {signal && !flat && !fallback && (
-            <button onClick={replaySignal}>Replay last gesture</button>
-          )}
           {pending && <p role='status'>Waiting for confirmation…</p>}
           {view.event && view.event.type !== 'touch' && (
             <p role='status'>
@@ -644,6 +664,11 @@ export default function WorkshopTable({
             </p>
           )}
         </div>
+      ) : null}
+      {playing && hasScene && view.maintenanceWarning && (
+        <p className={styles.notice} role='status'>
+          Maintenance due. Tell Hands to tap the service button.
+        </p>
       )}
     </section>
   );

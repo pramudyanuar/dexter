@@ -9,28 +9,22 @@
   inset: 0;
 }
 .canvas canvas {
-  cursor: grab;
   touch-action: pan-y pinch-zoom;
 }
-.canvas canvas:active {
-  cursor: grabbing;
-}
-.camera {
+.stage {
   position: absolute;
-  right: 0.65rem;
-  bottom: 0.65rem;
-  display: flex;
-  gap: 0.3rem;
-  padding: 0.3rem;
-  border-radius: 0.65rem;
-  background: #182a32e8;
+  inset: 0;
 }
-.camera button {
-  display: grid;
-  place-items: center;
-  min-width: 44px;
-  min-height: 44px;
+.sceneAccess {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 1px;
   padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .book button,
 .book select,

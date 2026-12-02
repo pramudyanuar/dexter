@@ -92,7 +92,7 @@
 }
 .stage {
   position: relative;
-  height: clamp(13.5rem, 35vw, 24.5rem);
+  height: clamp(22rem, 53vw, 33rem);
   overflow: hidden;
   background-color: #28434a;
   background-position: center;

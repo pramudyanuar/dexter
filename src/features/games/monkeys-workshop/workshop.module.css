@@ -86,7 +86,7 @@
 }
 .scene {
   position: relative;
-  height: clamp(17rem, 48vw, 34rem);
+  height: clamp(25rem, 55vw, 38rem);
   background: radial-gradient(ellipse at center, #435d60, #213942);
   overflow: hidden;
 }
@@ -170,21 +170,6 @@
 }
 .workbench {
   grid-template-columns: minmax(0, 1fr);
-}
-@media (min-width: 64rem) {
-  .workshop[data-split='true'] {
-    display: grid;
-    align-items: start;
-    grid-template-columns: minmax(0, 1.55fr) minmax(20rem, 1fr);
-  }
-  .workshop[data-split='true'] > :not(.scene, .workbench) {
-    grid-column: 1 / -1;
-  }
-  .workshop[data-split='true'] .scene {
-    position: sticky;
-    top: 0;
-    height: clamp(26rem, 60vh, 37rem);
-  }
 }
 .marks {
   min-width: 0;

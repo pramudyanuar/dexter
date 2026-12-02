@@ -1,4 +1,3 @@
-import { ChevronLeft, ChevronRight, Scan } from 'lucide-react';
 import * as React from 'react';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -7,40 +6,30 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import styles from './tools.module.css';
 
 import type { Role } from '@/features/games/logic/monkeys-config';
-import type { Operate } from '@/features/games/monkeys-workshop/PanelControls';
-import type {
-  Clue,
-  Panel,
-  Signal,
-} from '@/features/games/monkeys-workshop/shared';
 
 import { gestureWeight, handPose } from './gestures';
+import type { Signal } from './shared';
+import type { stationFace } from './station-face';
+import { disposeSurface, worldButton, worldText } from './world-surface';
 
 interface Props {
   role: Role;
   active: number;
-  count: number;
-  panel?: Panel;
-  clue?: Clue;
+  bookOpen: boolean;
   signals: Signal[];
-  replayCount: number;
-  interaction?: { action: string; index?: number; value?: number; seq: number };
-  locked?: boolean;
-  bookOpen?: boolean;
-  toggleBook?: () => void;
-  demo?: boolean;
+  replay?: { signal: Signal; count: number };
+  face: ReturnType<typeof stationFace>;
+  focused?: string;
+  pressed?: string;
   event?: { seq: number; module: number; type: string } | null;
   phase: string;
   talking: boolean;
   reduced: boolean;
   onUnavailable: () => void;
-  focus: (index: number) => void;
-  operate: Operate;
 }
 
 export default function WorkshopScene(props: Props) {
   const host = React.useRef<HTMLDivElement>(null);
-  const pan = React.useRef(0);
   const live = React.useRef(props);
   React.useEffect(() => {
     live.current = props;
@@ -214,23 +203,22 @@ export default function WorkshopScene(props: Props) {
         scene.add(new THREE.Mesh(merged, batch.material));
       }
     }
-    const book = group(scene, 0, 0.34, 0.68);
-    box(book, color.red, 0, -0.02, 0, 1.66, 0.09, 1.13);
-    box(book, color.cream, -0.39, 0.035, 0, 0.76, 0.07, 1.04);
-    const rightPage = box(book, color.cream, 0.39, 0.035, 0, 0.76, 0.07, 1.04);
-    for (let i = 0; i < 5; i++)
-      for (const x of [-0.39, 0.39])
-        box(book, 0xb4a187, x, 0.078, -0.29 + i * 0.12, 0.49, 0.007, 0.015);
-    const cover = group(book, -0.81, 0.11, 0);
-    const coverFace = box(cover, color.red, 0.83, 0, 0, 1.66, 0.09, 1.13);
-    box(cover, color.gold, 0.83, 0.052, -0.04, 0.58, 0.015, 0.27);
-    for (const z of [-0.34, 0, 0.34])
-      box(book, color.dark, -0.8, 0.085, z, 0.08, 0.11, 0.08);
-    const leaf = group(book, 0, 0.089, 0);
-    box(leaf, color.cream, 0.39, 0, 0, 0.76, 0.012, 1.025);
-    leaf.visible = false;
-    book.visible = initial.role === 'mute';
-
+    const desk = group(scene, 0, 0.26, 0.35);
+    box(desk, color.dark, 0, -0.021, 0.14, 4, 0.085, 3.55);
+    const surface = group(desk, 0, 0, 0);
+    const binding = group(desk, 0, 0, 0.21);
+    box(binding, color.red, 0, 0.043, 0, 3.8, 0.11, 1.79);
+    box(binding, 0xd2aa79, 0, 0.084, 0, 3.7, 0.075, 1.71);
+    box(binding, 0x9b6b4c, 0, 0.125, 0, 0.048, 0.018, 1.67);
+    const leaf = group(binding, 0, 0.138, 0);
+    box(leaf, 0xf6e3be, 0.92, 0, 0, 1.81, 0.012, 1.65);
+    const signingHands = [-1, 1].map((side) => {
+      const hand = makeHand(desk, 0x95573e);
+      hand.wrist.scale.set(-side * 2.8, 2.8, 2.8);
+      hand.wrist.visible = false;
+      return hand;
+    });
+    box(desk, color.teal, 0, 0.001, 0.39, 3.72, 0.052, 1.56);
     const stations: Role[] = ['blind', 'deaf', 'mute'];
     const avatars = stations
       .filter((role) => role !== initial.role)
@@ -349,21 +337,21 @@ export default function WorkshopScene(props: Props) {
         weight;
     };
 
-    const panels = group(scene, 0, 0, 0);
-    const surface = group(scene, 0, 0, 0);
-    const hitboxes: THREE.Mesh[] = [];
     const ray = new THREE.Raycaster();
+    const point = new THREE.Vector2();
+    const keys = new Map<string, ReturnType<typeof worldButton>>();
+    let hovered: string | undefined;
+    let held: string | undefined;
+    let pointer: { id: number; x: number; y: number } | undefined;
+    let previousProps: Props | undefined;
     let signature = '';
-    let pressed: THREE.Object3D | null = null;
     let controlAt = -10;
-    let screen: THREE.CanvasTexture | null = null;
     const initialSignal = initial.signals.at(-1);
     let lastSignal = initialSignal?.seq ?? 0;
     const queue: Signal[] = initialSignal ? [initialSignal] : [];
     let playingGesture: Signal | undefined;
-    let lastReplay = initial.replayCount;
+    let lastReplay = initial.replay?.count;
     let lastEvent = initial.event?.seq;
-    let lastInteraction = initial.interaction?.seq;
     let signAt = -10;
     let touchAt = -10;
     let pageAt = -10;
@@ -372,310 +360,72 @@ export default function WorkshopScene(props: Props) {
     let t = 0;
     const targetPos = new THREE.Vector3();
     const pressTarget = new THREE.Vector3();
-    const look = new THREE.Vector3();
-    camera.position.set(0, 3.15, 4.1);
-    pan.current = 0;
-    const setPan = (value: number) => {
-      pan.current = THREE.MathUtils.clamp(value, -1.05, 1.05);
-    };
-    let pointer:
-      | { id: number; x: number; y: number; pan: number; moved: boolean }
-      | undefined;
-    const point = new THREE.Vector2();
-    const onDown = (e: PointerEvent) => {
-      if (e.button !== 0 || !e.isPrimary) return;
-      pointer = {
-        id: e.pointerId,
-        x: e.clientX,
-        y: e.clientY,
-        pan: pan.current,
-        moved: false,
-      };
-      renderer.domElement.setPointerCapture(e.pointerId);
-    };
-    const onMove = (e: PointerEvent) => {
-      if (!pointer || pointer.id !== e.pointerId) return;
-      const dx = e.clientX - pointer.x;
-      if (Math.hypot(dx, e.clientY - pointer.y) > 8) pointer.moved = true;
-      if (pointer.moved) setPan(pointer.pan - dx * 0.012);
-    };
-    const onCancel = () => {
-      pointer = undefined;
-    };
-    const onClick = (e: PointerEvent) => {
-      if (!pointer || pointer.id !== e.pointerId) return;
-      const moved = pointer.moved;
-      pointer = undefined;
-      if (moved) return;
-      const rect = renderer.domElement.getBoundingClientRect();
+    const look = new THREE.Vector3(0, 0.25, 0.42);
+    const canvas = renderer.domElement;
+    const hit = (e: PointerEvent) => {
+      const rect = canvas.getBoundingClientRect();
       point.set(
         ((e.clientX - rect.left) / rect.width) * 2 - 1,
         1 - ((e.clientY - rect.top) / rect.height) * 2,
       );
       ray.setFromCamera(point, camera);
-      const p = live.current;
-      const targets = p.toggleBook
-        ? [...hitboxes, coverFace, ...(p.bookOpen ? [rightPage] : [])]
-        : hitboxes;
-      const hit = ray.intersectObjects(targets)[0]?.object;
-      if (!hit) return;
-      if (hit === coverFace || hit === rightPage) {
-        p.toggleBook?.();
-        return;
+      return ray.intersectObjects(
+        [...keys.values()].map(({ base }) => base),
+        false,
+      )[0]?.object.userData.id as string | undefined;
+    };
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0 || !e.isPrimary) return;
+      const target = hit(e);
+      if (!target || keys.get(target)?.base.userData.disabled) return;
+      pointer = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      held = target;
+      canvas.setPointerCapture(e.pointerId);
+    };
+    const onMove = (e: PointerEvent) => {
+      if (
+        pointer?.id === e.pointerId &&
+        Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y) > 12
+      )
+        held = undefined;
+      if (e.pointerType === 'mouse') {
+        hovered = hit(e);
+        canvas.style.cursor =
+          hovered && !keys.get(hovered)?.base.userData.disabled
+            ? 'pointer'
+            : 'default';
       }
-      const { focus, action, index, value } = hit.userData;
-      if (typeof focus === 'number') p.focus(focus);
-      else if (action && !p.locked) p.operate(action, index, value);
+    };
+    const onLeave = () => {
+      hovered = undefined;
+    };
+    const onCancel = () => {
+      pointer = undefined;
+      held = undefined;
+    };
+    const onUp = (e: PointerEvent) => {
+      if (pointer?.id !== e.pointerId) return;
+      const target = held && held === hit(e) ? held : undefined;
+      onCancel();
+      const button = live.current.face.buttons.find(({ id }) => target === id);
+      if (!button || button.disabled) return;
+      button.press();
     };
     const rebuild = (p: Props) => {
-      for (const parent of [panels, surface]) {
-        parent.children.forEach((object) =>
-          (object as THREE.Mesh).geometry.dispose(),
+      disposeSurface(surface);
+      keys.clear();
+      for (const item of p.face.text) surface.add(worldText(item));
+      for (const button of p.face.buttons) {
+        const key = worldButton(
+          button,
+          button.id === 'book-toggle' && !p.bookOpen,
         );
-        for (const child of parent.children)
-          if ((child as THREE.Mesh).material instanceof THREE.MeshBasicMaterial)
-            (
-              (child as THREE.Mesh).material as THREE.MeshBasicMaterial
-            ).dispose();
-        parent.clear();
+        key.base.userData.id = button.id;
+        surface.add(key.base);
+        key.base.userData.disabled = button.disabled;
+        keys.set(button.id, key);
       }
-      hitboxes.length = 0;
-      pressed = null;
-      screen?.dispose();
-      screen = null;
-      for (let i = 0; i < p.count; i++) {
-        const tab = box(
-          panels,
-          i === p.active
-            ? p.role === 'blind'
-              ? 0xf4f4f4
-              : color.gold
-            : color.cream,
-          (i - (p.count - 1) / 2) * 0.53,
-          0.245,
-          -0.65,
-          0.42,
-          0.12,
-          0.27,
-          false,
-        );
-        tab.userData.focus = i;
-        hitboxes.push(tab);
-      }
-      if (p.role === 'mute') return;
-      box(surface, color.dark, 0, 0.25, 0.42, 3.75, 0.14, 1.64, false);
-      if (p.clue) {
-        const tile = document.createElement('canvas');
-        tile.width = 768;
-        tile.height = 320;
-        const ctx = tile.getContext('2d');
-        if (!ctx) return;
-        ctx.fillStyle = '#17363d';
-        ctx.fillRect(0, 0, 768, 320);
-        ctx.fillStyle = '#f6c95b';
-        ctx.font = 'bold 42px sans-serif';
-        ctx.fillText(p.clue.badge.toUpperCase(), 35, 60);
-        ctx.fillStyle = '#f3e7d1';
-        ctx.font = 'bold 24px sans-serif';
-        const marks = p.clue.replay
-          ? ['Replay on the console']
-          : p.clue.marks.slice(0, 12);
-        marks.forEach((mark, i) =>
-          ctx.fillText(
-            i + 1 + ' · ' + mark,
-            35 + 235 * (i % 3),
-            116 + 46 * Math.floor(i / 3),
-            216,
-          ),
-        );
-        screen = new THREE.CanvasTexture(tile);
-        screen.colorSpace = THREE.SRGBColorSpace;
-        const face = new THREE.Mesh(
-          new THREE.PlaneGeometry(3.6, 1.5),
-          new THREE.MeshBasicMaterial({ map: screen }),
-        );
-        face.rotation.x = -Math.PI / 2;
-        face.position.set(0, 0.334, 0.42);
-        surface.add(face);
-        return;
-      }
-      const panel = p.panel;
-      if (!panel) return;
-      const { control, size, limit, values, selected } = panel;
-      const tint = 0xb7bfc0;
-      const createControl = (
-        x: number,
-        z: number,
-        w: number,
-        d: number,
-        action: string,
-        index?: number,
-        value?: number,
-        active = false,
-      ) => {
-        const mesh = box(
-          surface,
-          active ? 0xf4f4f4 : tint,
-          x,
-          0.397,
-          z,
-          w,
-          0.15,
-          d,
-          false,
-        );
-        mesh.userData = { action, index, value };
-        if (!panel.solved) hitboxes.push(mesh);
-      };
-      const relaySliders = control === 'relay' && values.length >= limit;
-      if (control === 'sliders' || relaySliders) {
-        const detents = relaySliders ? 4 : limit;
-        for (let i = 0; i < (relaySliders ? 2 : size); i++) {
-          const z = -0.14 + i * 0.35;
-          box(
-            surface,
-            0x637377,
-            0,
-            0.342,
-            z,
-            detents * 0.52,
-            0.03,
-            0.09,
-            false,
-          );
-          for (let j = 0; j < detents; j++)
-            createControl(
-              (j - (detents - 1) / 2) * 0.54,
-              z,
-              0.39,
-              0.22,
-              'set',
-              i,
-              j,
-              values[(relaySliders ? limit : 0) + i] === j,
-            );
-        }
-      } else if (
-        control === 'dials' ||
-        control === 'gears' ||
-        control === 'rotor'
-      ) {
-        for (let i = 0; i < size; i++) {
-          const x = (i - (size - 1) / 2) * 0.79;
-          const ring = new THREE.Mesh(
-            new THREE.CylinderGeometry(
-              0.28,
-              0.31,
-              0.15,
-              control === 'gears' ? 12 : 32,
-            ),
-            material(tint),
-          );
-          ring.position.set(x, 0.397, 0.35);
-          ring.userData = {
-            action: 'set',
-            index: i,
-            value: (values[i] + 1) % limit,
-          };
-          surface.add(ring);
-          if (!panel.solved) hitboxes.push(ring);
-          const angle = (2 * Math.PI * values[i]) / limit;
-          const notch = box(
-            surface,
-            color.dark,
-            x + Math.sin(angle) * 0.13,
-            0.48,
-            0.35 - Math.cos(angle) * 0.13,
-            0.042,
-            0.024,
-            0.18,
-            false,
-          );
-          notch.rotation.y = -angle;
-        }
-      } else if (control === 'maze' || control === 'cursor') {
-        for (let i = 0; i < size; i++)
-          box(
-            surface,
-            i === values[0] ? 0xf4f4f4 : 0x667275,
-            ((i % limit) - (limit - 1) / 2) * 0.21,
-            0.346,
-            -0.19 + Math.floor(i / limit) * 0.19,
-            0.18,
-            0.04,
-            0.16,
-            false,
-          );
-        [
-          [0, 0.8],
-          [0.4, 1.02],
-          [0, 1.02],
-          [-0.4, 1.02],
-        ].forEach(([x, z], i) => createControl(x, z, 0.29, 0.19, 'move', i));
-      } else {
-        const grid = control === 'grid' || control === 'swap';
-        const columns = grid
-          ? limit
-          : Math.min(control === 'digits' ? 5 : 6, size);
-        for (let i = 0; i < size; i++) {
-          const row = Math.floor(i / columns);
-          const x = ((i % columns) - (columns - 1) / 2) * 0.49;
-          const z = grid ? -0.14 + row * 0.34 : 0.13 + row * 0.44;
-          const action =
-            control === 'sort' || control === 'swap'
-              ? 'select'
-              : control === 'switches' || control === 'balance'
-                ? 'toggle'
-                : 'tap';
-          const active =
-            selected === i ||
-            (action === 'toggle' && values[i] === 1) ||
-            (control === 'sort' && values[i] >= 0) ||
-            (control === 'path' && values.includes(i));
-          createControl(
-            x,
-            z,
-            0.4,
-            control === 'ribbons' ? 0.7 : grid ? 0.27 : 0.33,
-            action,
-            i,
-            undefined,
-            active,
-          );
-          if (control === 'sort')
-            createControl(
-              x,
-              0.73,
-              0.4,
-              0.34,
-              'place',
-              i,
-              undefined,
-              values.includes(i),
-            );
-        }
-      }
-      if (
-        relaySliders ||
-        [
-          'sliders',
-          'dials',
-          'gears',
-          'rotor',
-          'digits',
-          'cursor',
-          'swap',
-          'switches',
-          'balance',
-          'path',
-          'order',
-          'rhythm',
-          'code',
-        ].includes(control)
-      )
-        createControl(1.52, 1, 0.42, 0.3, 'confirm');
     };
-
     const fallback = (event: Event) => {
       event.preventDefault();
       live.current.onUnavailable();
@@ -684,6 +434,9 @@ export default function WorkshopScene(props: Props) {
       const { clientWidth: w, clientHeight: h } = node;
       if (!w || !h) return;
       camera.aspect = w / h;
+      // Fit the full tabletop at narrow sizes and keep the room visible on wide displays.
+      const verticalSpan = Math.max(3.92, 4.56 / camera.aspect);
+      camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(verticalSpan / 13.3));
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
     };
@@ -691,7 +444,8 @@ export default function WorkshopScene(props: Props) {
     node.append(renderer.domElement);
     renderer.domElement.addEventListener('pointerdown', onDown);
     renderer.domElement.addEventListener('pointermove', onMove);
-    renderer.domElement.addEventListener('pointerup', onClick);
+    canvas.addEventListener('pointerup', onUp);
+    canvas.addEventListener('pointerleave', onLeave);
     renderer.domElement.addEventListener('pointercancel', onCancel);
     renderer.domElement.addEventListener('lostpointercapture', onCancel);
     renderer.domElement.addEventListener('webglcontextlost', fallback);
@@ -710,8 +464,8 @@ export default function WorkshopScene(props: Props) {
         elapsed += frame - lastFrame;
         samples++;
         if (samples === 45) {
-          if (elapsed / samples > 32 && quality > 0.72) {
-            quality = Math.max(0.72, quality - 0.2);
+          if (elapsed / samples > 32 && quality > 1) {
+            quality = Math.max(1, quality - 0.2);
             renderer.setPixelRatio(quality);
             resize();
           }
@@ -722,28 +476,49 @@ export default function WorkshopScene(props: Props) {
       lastFrame = frame;
       const p = live.current;
       t += dt;
-      const nextSignature = JSON.stringify([
-        p.active,
-        p.count,
-        p.panel,
-        p.clue,
-      ]);
-      if (nextSignature !== signature) {
-        rebuild(p);
-        signature = nextSignature;
+      if (p !== previousProps) {
+        const next = JSON.stringify([p.face.text, p.face.buttons]);
+        if (next !== signature) {
+          try {
+            rebuild(p);
+          } catch {
+            p.onUnavailable();
+            return;
+          }
+          signature = next;
+        }
+        previousProps = p;
+      }
+      for (const [id, key] of keys) {
+        key.update(
+          id === hovered || id === p.focused,
+          id === held || id === p.pressed,
+        );
+      }
+      const focusedControl = p.face.buttons.find(
+        ({ id, control }) => control && (id === held || id === p.pressed),
+      );
+      if (focusedControl) {
+        pressTarget.set(
+          focusedControl.x,
+          0,
+          focusedControl.z + desk.position.z,
+        );
+        controlAt = t;
       }
       const latest = p.signals.at(-1);
       if (latest && latest.seq > lastSignal) {
         queue.push(...p.signals.filter((signal) => signal.seq > lastSignal));
         lastSignal = latest.seq;
       }
-      if (latest && lastReplay !== p.replayCount) {
-        queue.push(latest);
-        lastReplay = p.replayCount;
+      if (p.replay && lastReplay !== p.replay.count) {
+        playingGesture = p.replay.signal;
+        signAt = t;
+        lastReplay = p.replay.count;
       }
       const heldSign = playingGesture ? handPose(playingGesture.sign) : null;
       const duration =
-        heldSign?.kind === 'count' && heldSign.count > 10 ? 1.6 : 1;
+        heldSign?.kind === 'count' && heldSign.count > 10 ? 2.6 : 1.55;
       if (t - signAt >= duration) {
         playingGesture = queue.shift();
         if (playingGesture) signAt = t;
@@ -751,47 +526,30 @@ export default function WorkshopScene(props: Props) {
       const age = t - signAt;
       const pose = playingGesture ? handPose(playingGesture.sign) : null;
       const weight = gestureWeight(
-        age / (pose?.kind === 'count' && pose.count > 10 ? 1.6 : 1),
+        age / (pose?.kind === 'count' && pose.count > 10 ? 2.6 : 1.55),
         p.reduced,
       );
-      if (p.interaction && p.interaction.seq !== lastInteraction) {
-        const { seq, action, index, value } = p.interaction;
-        lastInteraction = seq;
-        if (pressed) pressed.position.y = 0.397;
-        pressed =
-          surface.children.find(
-            ({ userData }) =>
-              userData.action === action &&
-              userData.index === index &&
-              (value === undefined || userData.value === value),
-          ) ?? null;
-        if (pressed) {
-          pressTarget.copy(pressed.position);
-          controlAt = t;
-        }
-      }
       if (p.active !== page) {
         pageDirection = Math.sign(p.active - page);
         page = p.active;
         pageAt = p.bookOpen ? t : -10;
       }
       const ease = p.reduced ? 1 : 1 - Math.exp(-dt * 12);
-      cover.rotation.z = THREE.MathUtils.lerp(
-        cover.rotation.z,
-        p.bookOpen ? Math.PI : 0,
-        ease,
-      );
-      const turn = (t - pageAt) / 0.32;
-      leaf.visible = Boolean(p.bookOpen && !p.reduced && turn < 1);
-      if (leaf.visible)
+      binding.visible = p.face.book && p.bookOpen;
+      const turn = (t - pageAt) / 0.35;
+      leaf.visible = binding.visible && !p.reduced && turn >= 0 && turn < 1;
+      if (leaf.visible) {
         leaf.rotation.z = Math.PI * (pageDirection > 0 ? turn : 1 - turn);
-      const gesture = (side: number) => {
+      }
+      const gesture = (side: number, poseAge = age, currentPose = pose) => {
+        const pose = currentPose;
+        const age = poseAge;
         const kind = pose?.kind;
         const twin = kind === 'both' || kind === 'sun' || kind === 'count';
         const raised = Boolean(kind && (twin || side === 1));
         const direction = kind === 'left' ? -1 : kind === 'right' ? 1 : 0;
         const count = pose?.kind === 'count' ? pose.count : 0;
-        const beat = count > 10 ? (age < 0.8 ? 10 : count - 10) : count;
+        const beat = count > 10 ? (age < 1.3 ? 10 : count - 10) : count;
         const shape =
           pose?.kind === 'count'
             ? side === 1
@@ -842,16 +600,37 @@ export default function WorkshopScene(props: Props) {
         p.role === 'blind'
           ? gestureWeight((t - controlAt) * 1.9, p.reduced)
           : 0;
-      const portrait = camera.aspect < 1.18;
-      const center = p.role === 'mute' ? -0.22 : 0.04;
-      targetPos.set(
-        center + pan.current,
-        portrait ? 3.42 : 2.91,
-        portrait ? 4.46 : 3.81,
-      );
-      camera.position.lerp(targetPos, ease);
-      look.set((camera.position.x - center) * 0.56, 0.45, -0.42);
+      const reading = p.face.book && p.bookOpen;
+      const signing = p.face.station === 'gesture';
+      targetPos.set(0, reading ? 6.2 : 5.45, reading ? 3.1 : 4.32);
+      if (!camera.position.y) camera.position.copy(targetPos);
+      else camera.position.lerp(targetPos, ease);
       camera.lookAt(look);
+      const displayed = p.replay?.signal ?? latest;
+      signingHands.forEach((hand, index) => {
+        const side = index ? 1 : -1;
+        const animating = displayed && playingGesture?.seq === displayed.seq;
+        const handAge = animating ? age : 0;
+        const closePose = displayed ? handPose(displayed.sign) : null;
+        const { raised, shape, direction, wrist } = gesture(
+          side,
+          handAge,
+          closePose,
+        );
+        const strength = animating && !p.reduced ? 0.74 + 0.26 * weight : 1;
+        hand.wrist.visible = Boolean(signing && raised);
+        hand.wrist.position.set(
+          side * 0.57 + direction * 0.15,
+          0.29 + 0.32 * strength,
+          1.13 + 0.1 * strength,
+        );
+        hand.wrist.rotation.set(
+          0.33 + (1 - strength) * 0.6,
+          Math.PI + direction * 0.78,
+          wrist * 0.68,
+        );
+        shapeHand(hand, shape, strength);
+      });
       avatars.forEach(({ role, root, head, mouth, eyes, arms }, i) => {
         const expressive =
           playingGesture?.from === role ? weight * (1 - reaction) : 0;
@@ -895,7 +674,8 @@ export default function WorkshopScene(props: Props) {
         const { raised, shape, direction, wrist, pitch } = gesture(side);
         const signing = playingGesture?.from === p.role && raised ? weight : 0;
         const pressing = index === 1 ? reach : 0;
-        hand.wrist.visible = Math.max(pressing, signing) > 0.02;
+        hand.wrist.visible =
+          p.face.station !== 'gesture' && Math.max(pressing, signing) > 0.02;
         if (!hand.wrist.visible) return;
         if (pressing > 0) {
           hand.wrist.position.set(
@@ -915,12 +695,6 @@ export default function WorkshopScene(props: Props) {
           shapeHand(hand, shape, signing);
         }
       });
-      if (pressed) {
-        const progress = Math.min(1, (t - controlAt) / 0.19);
-        pressed.position.y =
-          0.397 - (p.reduced ? 0 : 0.065 * Math.sin(progress * Math.PI));
-        if (progress === 1) pressed = null;
-      }
       renderer.render(scene, camera);
     });
     return () => {
@@ -928,61 +702,17 @@ export default function WorkshopScene(props: Props) {
       observer.disconnect();
       renderer.domElement.removeEventListener('pointerdown', onDown);
       renderer.domElement.removeEventListener('pointermove', onMove);
-      renderer.domElement.removeEventListener('pointerup', onClick);
+      canvas.removeEventListener('pointerup', onUp);
+      canvas.removeEventListener('pointerleave', onLeave);
       renderer.domElement.removeEventListener('pointercancel', onCancel);
       renderer.domElement.removeEventListener('lostpointercapture', onCancel);
       renderer.domElement.removeEventListener('webglcontextlost', fallback);
       renderer.domElement.remove();
-      for (const parent of [panels, surface])
-        parent.children.forEach((o) => (o as THREE.Mesh).geometry.dispose());
-      screen?.dispose();
-      for (const child of surface.children)
-        if ((child as THREE.Mesh).material instanceof THREE.MeshBasicMaterial)
-          ((child as THREE.Mesh).material as THREE.MeshBasicMaterial).dispose();
+      disposeSurface(surface);
       geometries.forEach((g) => g.dispose());
       materials.forEach((mat) => mat.dispose());
       renderer.dispose();
     };
   }, [props.role]);
-  return (
-    <>
-      <div ref={host} aria-hidden='true' className={styles.canvas} />
-      <div
-        className={styles.camera}
-        role='group'
-        aria-label={props.demo ? 'Sudut pandang 3D' : '3D camera'}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') pan.current = 0;
-        }}
-      >
-        <button
-          type='button'
-          aria-label={props.demo ? 'Lihat kiri' : 'Look left'}
-          onClick={() => {
-            pan.current = Math.max(-1.05, pan.current - 0.53);
-          }}
-        >
-          <ChevronLeft size={19} aria-hidden='true' />
-        </button>
-        <button
-          type='button'
-          aria-label={props.demo ? 'Pusatkan pandangan' : 'Center camera'}
-          onClick={() => {
-            pan.current = 0;
-          }}
-        >
-          <Scan size={17} aria-hidden='true' />
-        </button>
-        <button
-          type='button'
-          aria-label={props.demo ? 'Lihat kanan' : 'Look right'}
-          onClick={() => {
-            pan.current = Math.min(1.05, pan.current + 0.53);
-          }}
-        >
-          <ChevronRight size={19} aria-hidden='true' />
-        </button>
-      </div>
-    </>
-  );
+  return <div ref={host} aria-hidden='true' className={styles.canvas} />;
 }

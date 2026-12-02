@@ -36,57 +36,7 @@ const glyphs = {
   wave: Hand,
 };
 
-const groups = [
-  {
-    id: 'quick',
-    label: 'Quick',
-    signs: [
-      'Sun',
-      'Moon',
-      'Point',
-      'Yes',
-      'No',
-      'Repeat',
-      'Leaf',
-      'Star',
-      'Wave',
-    ],
-  },
-  {
-    id: 'direction',
-    label: 'Direction',
-    signs: [
-      'Up',
-      'Down',
-      'Left',
-      'Right',
-      'Forward',
-      'Reverse',
-      'Rotate left',
-      'Rotate right',
-      'Mirror rows',
-      'Mirror columns',
-    ],
-  },
-  {
-    id: 'action',
-    label: 'Action',
-    signs: [
-      'Set',
-      'Tap',
-      'Place',
-      'Confirm',
-      'Clear',
-      'On',
-      'Off',
-      'Add',
-      'Subtract',
-      'Double',
-      'Oldest',
-      'Smallest',
-    ],
-  },
-] as const;
+import { signalGroups } from './signal-groups';
 
 export function WorkshopSignals({
   title,
@@ -107,17 +57,7 @@ export function WorkshopSignals({
   const [category, setCategory] = React.useState('');
   const trigger = React.useRef<HTMLButtonElement>(null);
   const id = React.useId();
-  const sections = [
-    ...groups.map((group) => ({
-      ...group,
-      signs: signs.filter((sign) => group.signs.some((item) => item === sign)),
-    })),
-    {
-      id: 'number',
-      label: 'Number',
-      signs: signs.filter((sign) => /^\d+$/.test(sign)),
-    },
-  ].filter((group) => group.signs.length);
+  const sections = signalGroups(signs);
   const section =
     sections.find((group) => group.id === category) ?? sections[0];
   if (!section) return null;

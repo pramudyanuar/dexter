@@ -11,8 +11,8 @@ import type {
   Signal,
 } from '@/features/games/monkeys-workshop/shared';
 
+import WorkshopStage from './WorkshopStage';
 import { WorkshopBook, WorkshopSignals } from './WorkshopTools';
-import Scene from './WorkshopViewport';
 
 const roles = {
   deaf: {
@@ -101,16 +101,15 @@ export default function WorkshopPreview({
 }) {
   const [role, setRole] = React.useState<Role>('deaf');
   const [active, setActive] = React.useState(0);
-  const [choices, setChoices] = React.useState<number[]>([]);
+  const [entries, setEntries] = React.useState<number[][]>([[], []]);
+  const choices = entries[active];
+  const setChoices = (next: number[]) =>
+    setEntries((previous) =>
+      previous.map((entry, index) => (index === active ? next : entry)),
+    );
   const [feedback, setFeedback] = React.useState('');
   const [bookOpen, setBookOpen] = React.useState(false);
   const [signals, setSignals] = React.useState<Signal[]>([]);
-  const [replayCount, replay] = React.useReducer((n) => n + 1, 0);
-  const [interaction, setInteraction] = React.useState<{
-    action: string;
-    index?: number;
-    seq: number;
-  }>();
   const [unavailable, setUnavailable] = React.useState(false);
   const [motion, setMotion] = React.useState(false);
   React.useEffect(() => {
@@ -124,7 +123,6 @@ export default function WorkshopPreview({
   const focus = (index: number) => {
     if (active === index) return;
     setActive(index);
-    setChoices([]);
     setFeedback('');
   };
   const sample = samples[active];
@@ -136,11 +134,6 @@ export default function WorkshopPreview({
   );
   const choose = (index: number) => {
     if (solved) return;
-    setInteraction((last) => ({
-      action: 'tap',
-      index,
-      seq: (last?.seq ?? 0) + 1,
-    }));
     if (solutions[active][choices.length] !== index) {
       setChoices([]);
       setFeedback(`Posisi ${index + 1} belum tepat. Coba lagi dari awal.`);
@@ -202,19 +195,36 @@ export default function WorkshopPreview({
           }}
         >
           {!unavailable && (
-            <Scene
+            <WorkshopStage
+              key={role}
               demo
               role={role}
               active={active}
-              count={samples.length}
+              labels={
+                role === 'mute'
+                  ? ['Panel 1 · Pita', 'Panel 2 · Tombol']
+                  : ['Panel 1', 'Panel 2']
+              }
+              solved={entries.map(
+                (entry, index) => entry.length === solutions[index].length,
+              )}
               panel={role === 'blind' ? panel : undefined}
               clue={role === 'deaf' ? sample.clue : undefined}
+              rules={role === 'mute' ? rules[active] : undefined}
+              status={role === 'blind' ? feedback : undefined}
               signals={role === 'blind' ? [] : signals}
-              replayCount={replayCount}
+              channels={
+                role === 'mute'
+                  ? [{ label: 'Kirim ke Mata & suara', signs: demoSigns, send }]
+                  : undefined
+              }
               bookOpen={bookOpen}
-              toggleBook={() => setBookOpen(!bookOpen)}
-              interaction={interaction}
-              phase={solved && role === 'blind' ? 'won' : 'playing'}
+              setBookOpen={setBookOpen}
+              resetPanel={() => {
+                setChoices([]);
+                setFeedback('');
+              }}
+              phase='playing'
               talking={false}
               reduced={motion}
               onUnavailable={() => setUnavailable(true)}
@@ -230,88 +240,87 @@ export default function WorkshopPreview({
             </span>
           )}
         </div>
-        <div className={styles.panelBar}>
-          <span>Demo · tanpa room</span>
-          <nav className={styles.panels} aria-label='Pilih panel demo'>
-            {samples.map(({ panel }, index) => (
-              <button
-                type='button'
-                key={panel.id}
-                aria-pressed={index === active}
-                onClick={() => focus(index)}
-              >
-                Panel {index + 1}
-              </button>
-            ))}
-          </nav>
-        </div>
-        {role === 'blind' && (
-          <div className={styles.sampleControls}>
-            <div className={styles.panels} aria-label='Kontrol panel demo'>
-              {Array.from({ length: sample.panel.size }, (_, index) => (
-                <button
-                  key={index}
-                  type='button'
-                  aria-label={`Posisi ${index + 1}`}
-                  aria-pressed={choices.includes(index)}
-                  disabled={solved}
-                  onClick={() => choose(index)}
-                >
-                  {index + 1}
-                </button>
-              ))}
+        {unavailable && (
+          <>
+            <div className={styles.panelBar}>
+              <span>Demo · tanpa room</span>
+              <nav className={styles.panels} aria-label='Pilih panel demo'>
+                {samples.map(({ panel }, index) => (
+                  <button
+                    type='button'
+                    key={panel.id}
+                    aria-pressed={index === active}
+                    onClick={() => focus(index)}
+                  >
+                    Panel {index + 1}
+                  </button>
+                ))}
+              </nav>
             </div>
-            <p role='status'>{feedback || 'Pilih satu posisi.'}</p>
-            {solved && (
-              <button
-                type='button'
-                onClick={() => {
-                  setChoices([]);
-                  setFeedback('');
-                }}
-              >
-                Ulangi panel
-              </button>
+            {role === 'blind' && (
+              <div className={styles.sampleControls}>
+                <div className={styles.panels} aria-label='Kontrol panel demo'>
+                  {Array.from({ length: sample.panel.size }, (_, index) => (
+                    <button
+                      key={index}
+                      type='button'
+                      aria-label={`Posisi ${index + 1}`}
+                      aria-pressed={choices.includes(index)}
+                      disabled={solved}
+                      onClick={() => choose(index)}
+                    >
+                      {index + 1}
+                    </button>
+                  ))}
+                </div>
+                <p role='status'>{feedback || 'Pilih satu posisi.'}</p>
+                {solved && (
+                  <button
+                    type='button'
+                    onClick={() => {
+                      setChoices([]);
+                      setFeedback('');
+                    }}
+                  >
+                    Ulangi panel
+                  </button>
+                )}
+              </div>
             )}
-          </div>
-        )}
-        {role === 'mute' && (
-          <div className={styles.tools}>
-            <WorkshopBook
-              active={active}
-              titles={['Panel 1 · Pita', 'Panel 2 · Tombol']}
-              rules={rules[active]}
-              open={bookOpen}
-              setOpen={setBookOpen}
-              turnTo={focus}
-              demo
-            />
-            <WorkshopSignals
-              title='Pilih gestur'
-              signs={demoSigns}
-              last={signals.at(-1)?.sign}
-              send={send}
-              demo
-            />
-          </div>
-        )}
-        {role === 'deaf' && (
-          <div className={styles.tools}>
-            <p>
-              {sample.clue.badge} · {sample.clue.marks.join(' / ')}
-            </p>
-            {signals.length > 0 && (
-              <p role='status'>
-                Manual · Panel {(signals.at(-1)?.module ?? 0) + 1} ·{' '}
-                <strong>{signals.at(-1)?.sign}</strong>
-              </p>
+            {role === 'mute' && (
+              <div className={styles.tools}>
+                <WorkshopBook
+                  active={active}
+                  titles={['Panel 1 · Pita', 'Panel 2 · Tombol']}
+                  rules={rules[active]}
+                  open={bookOpen}
+                  setOpen={setBookOpen}
+                  turnTo={focus}
+                  demo
+                />
+                <WorkshopSignals
+                  title='Pilih gestur'
+                  signs={demoSigns}
+                  last={signals.at(-1)?.sign}
+                  send={send}
+                  demo
+                />
+              </div>
             )}
-            {signals.length > 0 && !unavailable && (
-              <button type='button' onClick={replay}>
-                Ulangi gestur
-              </button>
+            {role === 'deaf' && (
+              <div className={styles.tools}>
+                <p>
+                  {sample.clue.badge} · {sample.clue.marks.join(' / ')}
+                </p>
+                {signals.length > 0 && (
+                  <p role='status'>
+                    Manual · Panel {(signals.at(-1)?.module ?? 0) + 1} ·{' '}
+                    <strong>{signals.at(-1)?.sign}</strong>
+                  </p>
+                )}
+              </div>
             )}
-          </div>
+          </>
         )}
       </div>
     </section>
