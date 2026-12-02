@@ -2,12 +2,31 @@ import type { Role } from '@/features/games/logic/monkeys-config';
 
 import { type Operate, type PanelAction, panelFace } from './panel-actions';
 import type { Clue, Panel, Signal } from './shared';
-import { signalGroups } from './signal-groups';
+
+export type Surface = 'machine' | 'instrument' | 'book';
+export type ControlShape =
+  | 'key'
+  | 'pad'
+  | 'ribbon'
+  | 'switch'
+  | 'block'
+  | 'token'
+  | 'slot'
+  | 'detent'
+  | 'confirm'
+  | 'clear'
+  | 'selector'
+  | 'cover'
+  | 'edge'
+  | 'latch'
+  | 'glass';
 
 export interface SceneButton {
   id: string;
   label: string;
   name?: string;
+  surface: Surface;
+  shape: ControlShape;
   x: number;
   z: number;
   width: number;
@@ -15,7 +34,7 @@ export interface SceneButton {
   disabled?: boolean;
   selected?: boolean;
   expanded?: boolean;
-  control?: { action: string; index?: number; value?: number };
+  control?: Pick<PanelAction, 'action' | 'index' | 'value'>;
   press: () => void;
 }
 
@@ -30,7 +49,6 @@ export interface SceneText {
   active?: boolean;
 }
 
-export type Station = 'case' | 'signals' | 'gesture';
 export interface Channel {
   label: string;
   signs: readonly string[];
@@ -50,6 +68,7 @@ export interface StationProps {
   setBookOpen: (open: boolean) => void;
   locked?: boolean;
   reduced?: boolean;
+  timer?: string;
   signals: Signal[];
   channels?: Channel[];
   status?: string;
@@ -59,415 +78,353 @@ export interface StationProps {
   operate: Operate;
 }
 
-interface StationState {
-  station: Station;
-  channel: number;
-  category: string;
-  page: number;
-  choice?: string;
-  pulse: number | null;
-  selectedSignal?: Signal;
-  setStation: (station: Station) => void;
-  setChannel: (index: number) => void;
-  setCategory: (category: string) => void;
-  setPage: (page: number) => void;
-  setChoice: (sign?: string) => void;
-  replay: (signal: Signal) => void;
-  replayClue: () => void;
-}
-
-type Button = Omit<SceneButton, 'x' | 'z' | 'width' | 'depth'>;
 export const stationNames: Record<Role, string> = {
   blind: 'Hands',
   deaf: 'Eyes & voice',
   mute: 'Manual',
 };
 
-export function stationFace(p: StationProps, state: StationState) {
+interface Detent {
+  shape: 'slider' | 'wheel' | 'gear' | 'rotor';
+  x: number;
+  z: number;
+  radius: number;
+  count: number;
+  index: number;
+  value: number;
+}
+
+export function stationFace(
+  p: StationProps,
+  state: {
+    pulse: number | null;
+    replayClue: () => void;
+    inspect: (surface: Surface) => void;
+  },
+) {
   const buttons: SceneButton[] = [];
   const text: SceneText[] = [];
-  let panelStatus: string | undefined;
-  const latest = p.signals.at(-1);
-  const station =
-    (state.station === 'gesture' && !latest) ||
-    (state.station === 'signals' && !p.channels?.length)
-      ? 'case'
-      : state.station;
-  const book = Boolean(station === 'case' && p.rules);
-  const phrase = (en: string, id: string) => (p.demo ? id : en);
-  const row = (
-    items: Button[],
-    z: number,
-    depth = 0.38,
-    span = 3.84,
-    x = 0,
-  ) => {
-    const cell = span / items.length;
-    items.forEach((item, index) =>
-      buttons.push({
-        ...item,
-        x: x + (index + 0.5) * cell - span / 2,
-        z,
-        width: cell - 0.055,
-        depth,
-      }),
-    );
+  const detents: Detent[] = [];
+  const surface: Surface =
+    p.role === 'blind' ? 'machine' : p.role === 'deaf' ? 'instrument' : 'book';
+  const add = (button: Omit<SceneButton, 'surface'>): void => {
+    buttons.push({ ...button, surface });
   };
   const label = (
-    value: string,
+    textValue: string,
     z: number,
+    width = 2.15,
+    depth = 0.15,
     style: SceneText['style'] = 'display',
-    depth = 0.26,
-  ) => text.push({ text: value, x: 0, z, width: 3.78, depth, style });
+  ) => text.push({ text: textValue, x: 0, z, width, depth, style });
+  const panel = p.role === 'blind' ? p.panel : undefined;
+  const clue = p.role === 'deaf' ? p.clue : undefined;
+  const rules = p.role === 'mute' ? p.rules : undefined;
+  let panelStatus: string | undefined;
 
-  if (p.labels.length || p.channels?.length || latest) {
-    const tabs: Button[] = [
-      {
-        id: 'station-case',
-        label: p.rules
-          ? phrase('Rulebook', 'Buku aturan')
-          : phrase('Case', 'Panel'),
-        selected: station === 'case',
-        press: () => state.setStation('case'),
-      },
-    ];
-    if (p.channels?.length)
-      tabs.push({
-        id: 'station-signals',
-        label: phrase('Gestures', 'Gestur'),
-        selected: station === 'signals',
-        press: () => state.setStation('signals'),
+  if (surface !== 'book') {
+    const count = p.labels.length;
+    const pitch = Math.min(0.35, 2.36 / count);
+    p.labels.forEach((name, index) =>
+      add({
+        id: 'panel-' + index,
+        name: name + (p.solved?.[index] ? ' · Solved' : ''),
+        label: String(index + 1) + (p.solved?.[index] ? ' ✓' : ''),
+        shape: 'selector',
+        x: pitch * (index - (count - 1) / 2),
+        z: 0.76,
+        width: pitch - 0.024,
+        depth: 0.19,
+        selected: p.active === index,
+        press: () => p.focus(index),
+      }),
+    );
+    if (count)
+      add({
+        id: 'inspect-' + surface,
+        label:
+          surface === 'machine' ? 'Inspect mechanism' : 'Inspect instrument',
+        shape: 'glass',
+        x: 1.11,
+        z: -0.55,
+        width: 0.24,
+        depth: 0.23,
+        press: () => state.inspect(surface),
       });
-    tabs.push({
-      id: 'station-gesture',
-      label: phrase('Replay', 'Ulangi gestur'),
-      name:
-        phrase('Replay last gesture', 'Ulangi gestur terakhir') +
-        (latest ? ' · ' + latest.sign : ''),
-      selected: station === 'gesture',
-      disabled: !latest,
+  }
+
+  if (rules) {
+    add({
+      id: 'book-toggle',
+      label: p.bookOpen ? 'Close rulebook' : 'Open rulebook',
+      shape: p.bookOpen ? 'latch' : 'cover',
+      expanded: p.bookOpen,
+      x: p.bookOpen ? 0 : 0.58,
+      z: p.bookOpen ? 0.78 : 0,
+      width: p.bookOpen ? 0.23 : 1.17,
+      depth: p.bookOpen ? 0.16 : 1.44,
       press: () => {
-        if (latest) state.replay(latest);
+        if (!p.bookOpen) state.inspect('book');
+        p.setBookOpen(!p.bookOpen);
       },
     });
-    row(tabs, -1.35);
-  }
-
-  if (station === 'gesture' && latest) {
-    const selected = state.selectedSignal ?? latest;
-    label(selected.sign, -0.88, 'title', 0.33);
-    label(
-      stationNames[selected.from] +
-        ' → ' +
-        stationNames[selected.to] +
-        ' · ' +
-        phrase('Panel ', 'Panel ') +
-        (selected.module + 1),
-      -0.55,
-    );
-    row(
-      p.signals.slice(-3).map((signal) => ({
-        id: 'history-' + signal.seq,
-        label: signal.sign,
-        name:
-          'Replay ' +
-          signal.sign +
-          ' from ' +
-          stationNames[signal.from] +
-          ', panel ' +
-          (signal.module + 1),
-        selected: signal.seq === selected.seq,
-        press: () => state.replay(signal),
-      })),
-      1.4,
-      0.44,
-    );
-  } else if (station === 'signals') {
-    const channels = p.channels ?? [];
-    const channel = channels[state.channel] ?? channels[0];
-    const sections = signalGroups(channel.signs);
-    const section =
-      sections.find((group) => group.id === state.category) ?? sections[0];
-    const pageCount = Math.ceil(section.signs.length / 8);
-    const page = Math.min(state.page, pageCount - 1);
-    const visible = section.signs.slice(page * 8, page * 8 + 8);
-    if (channels.length > 1)
-      row(
-        channels.map((item, index) => ({
-          id: 'channel-' + index,
-          label: item.label,
-          selected: item === channel,
-          press: () => state.setChannel(index),
-        })),
-        -0.88,
-      );
-    else label(channel.label, -0.88, 'title', 0.31);
-    row(
-      sections.map((group) => ({
-        id: 'category-' + group.id,
-        label: group.label,
-        selected: group.id === section.id,
-        press: () => state.setCategory(group.id),
-      })),
-      -0.43,
-    );
-    for (let offset = 0; offset < visible.length; offset += 4) {
-      row(
-        visible.slice(offset, offset + 4).map((sign) => ({
-          id: 'sign-' + sign,
-          label: sign,
-          selected: state.choice === sign,
-          press: () => state.setChoice(sign),
-        })),
-        0.05 + offset * 0.115,
-        0.4,
-      );
-    }
-    if (pageCount > 1)
-      row(
-        [
-          {
-            id: 'sign-prev',
-            label: '‹ ' + phrase('More', 'Sebelumnya'),
-            name: 'Previous gestures',
-            disabled: page === 0,
-            press: () => state.setPage(page - 1),
-          },
-          {
-            id: 'sign-next',
-            label: phrase('More', 'Berikutnya') + ' ›',
-            name: 'Next gestures',
-            disabled: page === pageCount - 1,
-            press: () => state.setPage(page + 1),
-          },
-        ],
-        0.97,
-        0.36,
-      );
-    row(
-      [
-        {
-          id: 'send',
-          label: state.choice
-            ? phrase('Send ', 'Kirim ') + state.choice
-            : phrase('Send gesture', 'Kirim gestur'),
-          disabled:
-            p.locked || !state.choice || !channel.signs.includes(state.choice),
-          press: () => {
-            if (state.choice) channel.send(state.choice);
-          },
-        },
-      ],
-      1.4,
-      0.44,
-      2.5,
-    );
-  } else if (book && p.rules) {
-    if (!p.bookOpen) {
-      row(
-        [
-          {
-            id: 'book-toggle',
-            label: phrase('Open rulebook', 'Buka buku aturan'),
-            expanded: false,
-            press: () => p.setBookOpen(true),
-          },
-        ],
-        0.39,
-        1.72,
-        2.48,
-      );
-    } else {
-      label(p.labels[p.active], -0.86, 'title', 0.33);
-      p.rules.forEach((rule, index) =>
+    if (p.bookOpen) {
+      rules.forEach((rule, index) => {
+        const side = index === 0 ? -1 : 1;
         text.push({
-          x: index === 0 ? -0.94 : 0.94,
-          z: 0.21,
-          width: 1.82,
-          depth: 1.67,
-          heading: index === 0 ? 'Sun' : 'Moon',
+          x: side * 0.587,
+          z: 0,
+          width: 1.116,
+          depth: 1.45,
+          heading: (index === 0 ? 'Sun' : 'Moon') + ' · ' + p.labels[p.active],
           text: rule,
           style: 'paper',
-        }),
-      );
-      row(
-        [
-          {
-            id: 'book-prev',
-            label: '‹ ' + phrase('Back', 'Kembali'),
-            name: phrase('Previous page', 'Halaman sebelumnya'),
-            disabled: p.active === 0,
-            press: () => p.focus(p.active - 1),
-          },
-          {
-            id: 'book-toggle',
-            label: phrase('Close book', 'Tutup buku'),
-            name: phrase('Close rulebook', 'Tutup buku aturan'),
-            expanded: true,
-            press: () => p.setBookOpen(false),
-          },
-          {
-            id: 'book-next',
-            label: phrase('Next', 'Lanjut') + ' ›',
-            name: phrase('Next page', 'Halaman berikutnya'),
-            disabled: p.active >= p.labels.length - 1,
-            press: () => p.focus(p.active + 1),
-          },
-        ],
-        1.35,
-        0.42,
-      );
-    }
-  } else {
-    const panelTabs = p.labels.map((name, index) => ({
-      id: 'panel-' + index,
-      label: String(index + 1) + (p.solved?.[index] ? ' ✓' : ''),
-      name,
-      selected: p.active === index,
-      press: () => p.focus(index),
-    }));
-    if (panelTabs.length) row(panelTabs, -0.88, 0.37);
-    if (p.panel) {
-      const face = panelFace(p.panel);
-      const action = ({
-        label,
-        name,
-        action,
-        index,
-        value,
-        selected,
-        disabled,
-      }: PanelAction): Button => ({
-        id: ['control', action, index, value].join('-'),
-        label,
-        name,
-        selected,
-        control: { action, index, value },
-        disabled: disabled || p.locked || p.panel?.solved,
-        press: () => p.operate(action, index, value),
+        });
+        add({
+          id: index === 0 ? 'book-prev' : 'book-next',
+          label: index === 0 ? 'Previous page' : 'Next page',
+          shape: 'edge',
+          x: side * 1.075,
+          z: 0.25,
+          width: 0.18,
+          depth: 0.94,
+          disabled:
+            index === 0 ? p.active === 0 : p.active >= p.labels.length - 1,
+          press: () => p.focus(p.active + side),
+        });
       });
-      label(
-        p.labels[p.active] +
-          ' · ' +
-          (p.panel.solved ? phrase('Solved', 'Selesai') : face.title),
-        -0.52,
-        'title',
-      );
-      if (face.grid) {
-        const cell = Math.min(
-          0.25,
-          0.95 / Math.ceil(face.grid.size / face.grid.columns),
-        );
-        for (let i = 0; i < face.grid.size; i++)
-          text.push({
-            text: String(i + 1),
-            x: ((i % face.grid.columns) + 0.5 - face.grid.columns / 2) * cell,
-            z: -0.27 + (Math.floor(i / face.grid.columns) + 0.5) * cell,
-            width: cell - 0.025,
-            depth: cell - 0.025,
-            style: 'indicator',
-            active: i === face.grid.position,
-          });
-      }
-      face.rows.forEach((items, index) => {
-        const interval = Math.min(0.52, 1.49 / face.rows.length);
-        const z = face.grid ? 0.91 : -0.18 + index * interval;
-        const track = face.rowLabels?.[index];
-        if (track)
-          text.push({
-            text: track,
-            x: -1.52,
-            z,
-            width: 0.76,
-            depth: 0.27,
-            style: 'display',
-          });
-        row(
-          items.map(action),
-          z,
-          Math.min(0.43, interval - 0.045),
-          track ? 3.05 : 3.84,
-          track ? 0.4 : 0,
-        );
-      });
-      const commands = p.demo ? [] : face.commands.map(action);
-      if (p.resetPanel && p.panel.solved)
-        commands.push({
-          id: 'reset-panel',
-          label: phrase('Reset panel', 'Ulangi panel'),
-          press: p.resetPanel,
-        });
-      if (p.maintenance)
-        commands.push({
-          id: 'service',
-          label: 'Service case',
-          disabled: p.locked,
-          press: p.maintenance,
-        });
-      if (commands.length) row(commands, 1.38, 0.42);
-      if (!p.demo) panelStatus = face.status;
-    } else if (p.clue) {
-      const { clue } = p;
-      label(clue.badge + ' · ' + p.labels[p.active], -0.51, 'title', 0.28);
-      label(clue.prompt, -0.21, 'display', 0.26);
-      const grid = clue.grid && clue.replay ? clue.grid : undefined;
-      const items = grid
-        ? Array.from({ length: grid ** 2 }, (_, i) => String(i + 1))
-        : clue.marks;
-      const columns = grid ?? (items.length > 4 ? 3 : 2);
-      const cell = 3.78 / columns;
-      const height = Math.min(0.32, 1.12 / Math.ceil(items.length / columns));
-      items.forEach((item, index) =>
-        text.push({
-          text: grid ? item : index + 1 + ' · ' + item,
-          x: cell * ((index % columns) + 0.5 - columns / 2),
-          z: 0.04 + Math.floor(index / columns) * height,
-          width: cell - 0.055,
-          depth: height - 0.025,
-          style: 'indicator',
-          active:
-            state.pulse !== null &&
-            (grid ? item === clue.marks[state.pulse] : index === state.pulse),
-        }),
-      );
-      if (clue.key) label(clue.key.join(' / '), 1.18);
-      if (clue.replay && !p.reduced)
-        row(
-          [
-            {
-              id: 'clue-replay',
-              label: 'Replay marks',
-              press: state.replayClue,
-            },
-          ],
-          1.4,
-          0.4,
-          1.9,
-          -0.95,
-        );
-      if (clue.replay)
-        text.push({
-          text: 'Order · ' + clue.marks.join(' → '),
-          x: 0.97,
-          z: 1.4,
-          width: 1.76,
-          depth: 0.31,
-          style: 'display',
-        });
     }
   }
 
+  if (panel) {
+    const face = panelFace(panel);
+    const action = (
+      entry: PanelAction,
+      shape: ControlShape,
+      x: number,
+      z: number,
+      width: number,
+      depth: number,
+      name?: string,
+    ) =>
+      add({
+        id: ['control', entry.action, entry.index, entry.value].join('-'),
+        label: name ?? entry.label,
+        name: entry.name ?? entry.label,
+        shape,
+        x,
+        z,
+        width,
+        depth,
+        selected: entry.selected,
+        control: {
+          action: entry.action,
+          index: entry.index,
+          value: entry.value,
+        },
+        disabled: entry.disabled || p.locked || panel.solved,
+        press: () => p.operate(entry.action, entry.index, entry.value),
+      });
+    label(
+      panel.solved ? 'Panel ' + (p.active + 1) + ' · Solved' : face.title,
+      -0.59,
+      1.84,
+      0.12,
+      'title',
+    );
+    const kind = panel.control;
+    if (face.rowLabels) {
+      const shape =
+        kind === 'sliders' || kind === 'relay'
+          ? 'slider'
+          : kind === 'gears'
+            ? 'gear'
+            : kind === 'rotor'
+              ? 'rotor'
+              : 'wheel';
+      face.rows.forEach((items, index) => {
+        const slider = shape === 'slider';
+        const x = slider ? 0 : (index - (face.rows.length - 1) / 2) * 0.72;
+        const z = slider ? -0.21 + index * 0.27 : -0.025;
+        const radius = slider ? 0.74 : 0.29;
+        detents.push({
+          shape,
+          x,
+          z,
+          radius,
+          count: items.length,
+          index,
+          value: items.findIndex((item) => item.selected),
+        });
+        items.forEach((item, i) => {
+          const angle = (2 * Math.PI * i) / items.length;
+          action(
+            item,
+            'detent',
+            x +
+              (slider
+                ? radius * ((2 * i) / (items.length - 1) - 1)
+                : Math.sin(angle) * radius),
+            z + (slider ? 0 : -Math.cos(angle) * radius),
+            slider ? 0.26 : 0.166,
+            slider ? 0.18 : 0.166,
+          );
+        });
+      });
+    } else if (face.grid) {
+      const { columns, size, position } = face.grid;
+      const cell = Math.min(0.23, 0.72 / columns);
+      for (let i = 0; i < size; i++) {
+        text.push({
+          text: String(i + 1),
+          x: -0.57 + ((i % columns) + 0.5 - columns / 2) * cell,
+          z: -0.42 + (Math.floor(i / columns) + 0.5) * cell,
+          width: cell - 0.012,
+          depth: cell - 0.012,
+          style: 'indicator',
+          active: i === position,
+        });
+      }
+      face.rows[0].forEach((item, index) =>
+        action(
+          item,
+          'key',
+          0.58 + [0, 0.21, 0, -0.21][index],
+          -0.07 + [-0.22, 0, 0.22, 0][index],
+          0.19,
+          0.19,
+          ['↑', '→', '↓', '←'][index],
+        ),
+      );
+    } else {
+      const shape: ControlShape =
+        kind === 'switches'
+          ? 'switch'
+          : kind === 'balance'
+            ? 'block'
+            : kind === 'sort' || kind === 'order'
+              ? 'token'
+              : kind === 'ribbons'
+                ? 'ribbon'
+                : ['pads', 'rhythm', 'path'].includes(kind)
+                  ? 'pad'
+                  : 'key';
+      const rows = ['switches', 'balance', 'ribbons'].includes(kind)
+        ? [face.rows.flat()]
+        : face.rows;
+      const height =
+        shape === 'ribbon' ? 0.56 : Math.min(0.27, 0.65 / rows.length);
+      rows.forEach((items, row) => {
+        const width = Math.min(0.48, 2.12 / items.length);
+        items.forEach((item, column) => {
+          const form = item.action === 'place' ? 'slot' : shape;
+          action(
+            item,
+            form,
+            width * (column - (items.length - 1) / 2),
+            (row - (rows.length - 1) / 2) * (height + 0.022) - 0.055,
+            width - 0.038,
+            height - 0.018,
+            form === 'token' ||
+              form === 'slot' ||
+              form === 'switch' ||
+              form === 'block'
+              ? String((item.index ?? 0) + 1)
+              : item.label,
+          );
+        });
+      });
+    }
+
+    if (!p.demo)
+      face.commands.forEach((item, i) =>
+        action(
+          item,
+          item.action === 'confirm' ? 'confirm' : 'clear',
+          i === 0 ? 0.81 : 0.31,
+          0.48,
+          0.42,
+          0.21,
+        ),
+      );
+    if (p.maintenance || (p.resetPanel && panel.solved))
+      add({
+        id: p.maintenance ? 'service' : 'reset-panel',
+        label: p.maintenance ? 'Service case' : 'Reset panel',
+        shape: 'clear',
+        x: -0.77,
+        z: 0.48,
+        width: 0.48,
+        depth: 0.21,
+        disabled: p.locked,
+        press: p.maintenance ?? p.resetPanel!,
+      });
+    panelStatus = face.status;
+    if (panelStatus) label(panelStatus, 0.37, 1.33, 0.1);
+  }
+
+  if (clue) {
+    label(clue.badge + ' · ' + p.labels[p.active], -0.52, 1.92, 0.18, 'title');
+    label(clue.prompt, -0.34, 2.04, 0.16);
+    const grid = clue.grid && clue.replay ? clue.grid : undefined;
+    const items = grid
+      ? Array.from({ length: grid ** 2 }, (_, i) => String(i + 1))
+      : clue.marks;
+    const columns = grid ?? (items.length > 10 ? 5 : items.length > 4 ? 3 : 2);
+    const cell = grid ? Math.min(0.24, 0.68 / grid) : 2.05 / columns;
+    const height = Math.min(0.16, 0.55 / Math.ceil(items.length / columns));
+    items.forEach((item, index) =>
+      text.push({
+        text: grid ? item : index + 1 + ' · ' + item,
+        x: cell * ((index % columns) + 0.5 - columns / 2),
+        z: -0.19 + (Math.floor(index / columns) + 0.5) * height,
+        width: cell - 0.022,
+        depth: height - 0.018,
+        style: 'indicator',
+        active:
+          state.pulse !== null &&
+          (grid ? item === clue.marks[state.pulse] : index === state.pulse),
+      }),
+    );
+    if (clue.key) label(clue.key.join(' / '), 0.41, 2.02, 0.11);
+    if (clue.replay) {
+      text.push({
+        text: 'Order · ' + clue.marks.join(' → '),
+        x: 0.25,
+        z: 0.53,
+        width: 1.6,
+        depth: 0.13,
+      });
+      if (!p.reduced)
+        add({
+          id: 'clue-replay',
+          label: 'Replay marks',
+          shape: 'clear',
+          x: -0.83,
+          z: 0.52,
+          width: 0.42,
+          depth: 0.17,
+          press: state.replayClue,
+        });
+    }
+  }
+  const latest = p.signals.at(-1);
   const receipt = latest
     ? stationNames[latest.from] +
       ' · ' +
       latest.sign +
-      ' · ' +
-      phrase('Panel ', 'Panel ') +
+      ' · Panel ' +
       (latest.module + 1)
     : '';
-  const status = [p.status ?? panelStatus, receipt]
-    .filter(Boolean)
-    .join('  |  ');
-  if (status) label(status, 1.73);
-  return { station, book, buttons, text, status };
+  return {
+    buttons,
+    text,
+    surface,
+    solved: p.solved,
+    detents,
+    panel,
+    timer: p.role === 'deaf' ? p.timer : undefined,
+    book: Boolean(rules),
+    status: [p.status ?? panelStatus, receipt].filter(Boolean).join('  |  '),
+  };
 }

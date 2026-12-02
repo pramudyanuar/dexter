@@ -84,9 +84,12 @@
 .settings label {
   display: block;
 }
+.room {
+  width: min(100%, 96rem);
+}
 .scene {
   position: relative;
-  height: clamp(25rem, 55vw, 38rem);
+  height: clamp(31rem, 74svh, 54rem);
   background: radial-gradient(ellipse at center, #435d60, #213942);
   overflow: hidden;
 }

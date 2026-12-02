@@ -1,62 +1,122 @@
-import { type Channel, stationFace, type StationProps } from '../station-face';
+import { panelFace } from '../panel-actions';
+import { generate } from '../puzzles';
+import { FAMILY_IDS } from '../shared';
+import { stationFace, type StationProps } from '../station-face';
 
-const channel: Channel = {
-  label: 'Ask Manual',
-  signs: ['Sun', 'Moon'],
-  send: jest.fn(),
-};
+const state = { pulse: null, replayClue: jest.fn(), inspect: jest.fn() };
 const props: StationProps = {
-  role: 'deaf',
+  role: 'blind',
   active: 0,
   labels: ['Panel 1', 'Panel 2'],
   signals: [],
-  channels: [channel],
   bookOpen: false,
   setBookOpen: jest.fn(),
   focus: jest.fn(),
   operate: jest.fn(),
 };
-const state: Parameters<typeof stationFace>[1] = {
-  station: 'signals',
-  channel: 0,
-  category: '',
-  page: 0,
-  pulse: null,
-  setStation: jest.fn(),
-  setChannel: jest.fn(),
-  setCategory: jest.fn(),
-  setPage: jest.fn(),
-  setChoice: jest.fn(),
-  replay: jest.fn(),
-  replayClue: jest.fn(),
-};
 
-it('keeps radio targets in place when an incoming signal unlocks replay', () => {
-  const before = stationFace(props, state).buttons.slice(0, 3);
-  const after = stationFace(
+it.each(FAMILY_IDS)(
+  'mounts every action for %s on the Hands machine',
+  (family) => {
+    const { panel } = generate(family, 0, 3, () => 0.41);
+    const flat = panelFace(panel);
+    const scene = stationFace({ ...props, panel }, state);
+    const controls = scene.buttons.filter((button) => button.control);
+    expect(
+      controls.map(({ control, disabled, selected }) => ({
+        action: control?.action,
+        index: control?.index,
+        value: control?.value,
+        disabled: Boolean(disabled),
+        selected,
+      })),
+    ).toEqual(
+      [...flat.rows.flat(), ...flat.commands].map(
+        ({ action, index, value, disabled, selected }) => ({
+          action,
+          index,
+          value,
+          disabled: Boolean(disabled),
+          selected,
+        }),
+      ),
+    );
+    expect(
+      controls.every(
+        ({ surface, width, depth }) =>
+          surface === 'machine' && width > 0 && depth > 0,
+      ),
+    ).toBe(true);
+  },
+);
+
+it('moves a relay from raised keys to physical slider detents', () => {
+  const { panel } = generate('M24', 0, 2, () => 0.41);
+  expect(stationFace({ ...props, panel }, state).detents).toHaveLength(0);
+  const face = stationFace(
     {
       ...props,
-      signals: [{ seq: 1, from: 'mute', to: 'deaf', sign: 'Yes', module: 0 }],
+      panel: { ...panel, values: [0, 1, 2, 3, 0] },
     },
     state,
-  ).buttons.slice(0, 3);
-  expect(after.map(({ id, x, z, width }) => ({ id, x, z, width }))).toEqual(
-    before.map(({ id, x, z, width }) => ({ id, x, z, width })),
   );
-  expect(before[2].disabled).toBe(true);
-  expect(after[2].disabled).toBe(false);
+  expect(
+    face.detents.map(({ shape, count, value }) => [shape, count, value]),
+  ).toEqual([
+    ['slider', 4, 3],
+    ['slider', 4, 0],
+  ]);
+  expect(face.buttons.find(({ shape }) => shape === 'confirm')).toBeDefined();
 });
 
-it('selects a permitted gesture before sending it and respects a pending move', () => {
-  const choice = stationFace(props, { ...state, choice: 'Moon' }).buttons;
-  expect(choice.find(({ id }) => id === 'sign-Moon')?.selected).toBe(true);
-  expect(choice.some(({ id }) => id === 'sign-Yes')).toBe(false);
+it('only lights the surface that can receive a role’s data', () => {
+  const { panel, clue, rules } = generate('M18', 0, 3, () => 0.41);
+  const data = { ...props, panel, clue, rules, timer: '1:23', bookOpen: true };
+  const hands = stationFace(data, state);
+  expect(hands.timer).toBeUndefined();
   expect(
-    stationFace(
-      { ...props, locked: true },
-      { ...state, choice: 'Moon' },
-    ).buttons.find(({ id }) => id === 'send')?.disabled,
-  ).toBe(true);
-  choice.find(({ id }) => id === 'send')?.press();
-  expect(channel.send).toHaveBeenCalledWith('Moon');
+    hands.text.some(({ text }) => text === clue.prompt || rules.includes(text)),
+  ).toBe(false);
+  expect(hands.buttons.find(({ shape }) => shape === 'switch')).toBeDefined();
+  const eyes = stationFace({ ...data, role: 'deaf' }, state);
+  expect(eyes.timer).toBe('1:23');
+  expect(eyes.text.some(({ text }) => text === clue.prompt)).toBe(true);
+  expect(eyes.buttons.some(({ control }) => control)).toBe(false);
+  const manual = stationFace({ ...data, role: 'mute' }, state);
+  expect(manual.timer).toBeUndefined();
+  expect(manual.text.map(({ text }) => text)).toEqual(rules);
+});
+
+it('opens the book by its cover and turns pages at their outside edges', () => {
+  const { rules } = generate('M01', 0, 3, () => 0.41);
+  const manual: StationProps = { ...props, role: 'mute', rules };
+  const cover = stationFace(manual, state).buttons.find(
+    ({ shape }) => shape === 'cover',
+  );
+  expect(cover?.expanded).toBe(false);
+  cover?.press();
+  expect(state.inspect).toHaveBeenCalledWith('book');
+  expect(props.setBookOpen).toHaveBeenCalledWith(true);
+  const spread = stationFace({ ...manual, bookOpen: true }, state);
+  const next = spread.buttons.find(({ id }) => id === 'book-next');
+  expect(next).toMatchObject({
+    shape: 'edge',
+    x: expect.any(Number),
+    disabled: false,
+  });
+  expect(next?.x).toBeGreaterThan(1);
+  next?.press();
+  expect(props.focus).toHaveBeenCalledWith(1);
+});
+
+it('keeps pending switch inputs in place and disables operation', () => {
+  const { panel } = generate('M18', 0, 2, () => 0.41);
+  const controls = (locked: boolean) =>
+    stationFace({ ...props, panel, locked }, state)
+      .buttons.filter(({ control }) => control)
+      .map(({ id, x, z, disabled }) => ({ id, x, z, disabled }));
+  const pending = controls(true);
+  expect(pending).toEqual(
+    controls(false).map((item) => ({ ...item, disabled: true })),
+  );
 });

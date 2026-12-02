@@ -261,7 +261,12 @@ export default function WorkshopTable({
         (view.event.type === 'solved' ? 'Solved' : 'Try again')
       : undefined;
   return (
-    <section className={styles.workshop} aria-label='Three Monkeys Workshop'>
+    <section
+      className={
+        hasScene ? styles.workshop + ' ' + styles.room : styles.workshop
+      }
+      aria-label='Three Monkeys Workshop'
+    >
       <header className={styles.hud}>
         <div>
           <p className={styles.station}>
@@ -285,7 +290,7 @@ export default function WorkshopTable({
             {view.strikes}/{view.strikeLimit} strikes
           </p>
         )}
-        {view.remaining !== null && (
+        {view.remaining !== null && (!hasScene || over) && (
           <time className={styles.clock}>{clockText(clock)}</time>
         )}
         <details className={styles.settings}>
@@ -386,8 +391,13 @@ export default function WorkshopTable({
             labels={panelLabels}
             solved={view.layout.map((item) => item.solved)}
             clue={role === 'deaf' && playing ? clue : undefined}
-            panel={playing ? panel : undefined}
+            panel={role === 'blind' && playing ? panel : undefined}
             rules={role === 'mute' && playing ? manual : undefined}
+            timer={
+              role === 'deaf' && view.remaining !== null
+                ? clockText(clock)
+                : undefined
+            }
             locked={disabled}
             signals={view.signals}
             channels={playing ? channels : undefined}

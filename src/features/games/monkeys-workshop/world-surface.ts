@@ -55,20 +55,45 @@ export function worldText(item: SceneText) {
     ctx.lineWidth = 3;
     ctx.strokeRect(8, 8, w - 16, h - 16);
     ctx.fillStyle = '#82442c';
-    ctx.font = 'bold 48px Georgia, serif';
-    ctx.fillText(heading ?? '', 27, 49);
-    ctx.fillRect(27, 86, w - 54, 3);
-    let size = 38;
+    const [badge, ...title] = (heading ?? '').split(' · ');
+    const moon = badge === 'Moon';
+    ctx.beginPath();
+    ctx.arc(w / 2, 44, 17, 0, Math.PI * 2);
+    ctx.fill();
+    if (moon) {
+      ctx.fillStyle = '#f6e3be';
+      ctx.beginPath();
+      ctx.arc(w / 2 + 8, 39, 15, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      for (let i = 0; i < 8; i++) {
+        const angle = (i * Math.PI) / 4;
+        ctx.save();
+        ctx.translate(w / 2, 44);
+        ctx.rotate(angle);
+        ctx.fillRect(21, -1.5, 5, 3);
+        ctx.restore();
+      }
+    }
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#82442c';
+    ctx.font = 'bold 22px Georgia, serif';
+    ctx.fillText(badge ?? '', w / 2, 83);
+    ctx.font = '600 16px system-ui, sans-serif';
+    ctx.fillText(title.join(' · '), w / 2, 110, w - 34);
+    ctx.fillRect(18, 127, w - 36, 2);
+    let size = 24;
+    ctx.textAlign = 'left';
     ctx.font = size + 'px Georgia, serif';
-    let copy = lines(ctx, text, w - 54);
-    while (size > 24 && copy.length * size * 1.27 > h - 109) {
-      size -= 2;
+    let copy = lines(ctx, text, w - 42);
+    while (size > 15 && copy.length * size * 1.26 > h - 158) {
+      size -= 1;
       ctx.font = size + 'px Georgia, serif';
-      copy = lines(ctx, text, w - 54);
+      copy = lines(ctx, text, w - 42);
     }
     ctx.fillStyle = '#36271d';
     copy.forEach((line, index) =>
-      ctx.fillText(line, 27, 111 + size * (index * 1.27 + 0.5), w - 54),
+      ctx.fillText(line, 21, 142 + size * (index * 1.26 + 0.5), w - 42),
     );
   } else {
     if (style === 'indicator') {
@@ -78,85 +103,307 @@ export function worldText(item: SceneText) {
       ctx.fill();
     }
     ctx.fillStyle = active ? ink : style === 'title' ? gold : ivory;
-    ctx.font =
-      '700 ' +
-      Math.min(style === 'title' ? 51 : 39, h * 0.73) +
-      'px system-ui, sans-serif';
+    let size = Math.min(style === 'title' ? 47 : 36, h * 0.67);
+    ctx.font = '700 ' + size + 'px system-ui, sans-serif';
+    let copy = lines(ctx, text, w - 12);
+    while (size > 13 && copy.length * size * 1.09 > h - 4) {
+      size -= 1;
+      ctx.font = '700 ' + size + 'px system-ui, sans-serif';
+      copy = lines(ctx, text, w - 12);
+    }
     ctx.textAlign = 'center';
-    ctx.fillText(text, w / 2, h / 2, w - 12);
-  }
-  const mesh = plane(map, width, depth);
-  mesh.position.set(item.x, style === 'paper' ? 0.127 : 0.037, item.z);
-  return mesh;
-}
-
-export function worldButton(button: SceneButton, bookCover: boolean) {
-  const { width, depth, x, z, label } = button;
-  const { ctx, map, w, h } = texture(width, depth);
-  const thickness = bookCover ? 0.16 : 0.092;
-  const color = bookCover ? 0xaa4d3e : button.control ? 0x7f9897 : 0x3d6b68;
-  const base = new THREE.Mesh(
-    new RoundedBoxGeometry(width, thickness, depth, 2, 0.035),
-    new THREE.MeshStandardMaterial({ color, roughness: 0.76 }),
-  );
-  base.position.set(x, thickness / 2 + 0.033, z);
-  const face = plane(map, width - 0.023, depth - 0.017);
-  face.position.y = thickness / 2 + 0.002;
-  base.add(face);
-  const y = base.position.y;
-  let appearance = -1;
-  const update = (focused: boolean, pressed: boolean) => {
-    const next = Number(focused) + 2 * Number(pressed);
-    if (appearance === next) return;
-    appearance = next;
-    const disabled = button.disabled;
-    const selected = button.selected;
-    ctx.clearRect(0, 0, w, h);
-    ctx.beginPath();
-    ctx.roundRect(2, 2, w - 4, h - 4, 11);
-    ctx.fillStyle = bookCover
-      ? '#a24a3c'
-      : disabled
-        ? '#475b5b'
-        : pressed
-          ? '#f7e4a4'
-          : selected
-            ? gold
-            : button.control
-              ? '#c8d4cc'
-              : '#235653';
-    ctx.fill();
-    ctx.strokeStyle = focused ? ivory : selected ? '#a9782a' : '#779990';
-    ctx.lineWidth = focused ? 9 : 3;
-    ctx.stroke();
-    const size = Math.min(47, h * 0.51, label.length > 6 ? w / 4.4 : w * 0.52);
-    ctx.font = 'bold ' + size + 'px system-ui, sans-serif';
-    const wrapped = lines(ctx, label, w - 20);
-    ctx.fillStyle = disabled
-      ? '#e0ebdf'
-      : selected || pressed || button.control
-        ? ink
-        : ivory;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    wrapped.forEach((line, i) =>
+    copy.forEach((line, index) =>
       ctx.fillText(
         line,
         w / 2,
-        h / 2 + (i - (wrapped.length - 1) / 2) * size * 0.98,
-        w - 20,
+        h / 2 + (index - (copy.length - 1) / 2) * size * 1.09,
+        w - 12,
       ),
     );
-    map.needsUpdate = true;
-    base.position.y = y - (pressed ? 0.035 : 0);
+  }
+  const mesh = plane(map, width, depth);
+  mesh.position.set(item.x, style === 'paper' ? 0.111 : 0.032, item.z);
+  return mesh;
+}
+
+export function worldButton(button: SceneButton, previous?: SceneButton) {
+  const { width, depth, x, z, label, shape } = button;
+  const root = new THREE.Group();
+  root.position.set(x, 0, z);
+  const actuator = new THREE.Group();
+  root.add(actuator);
+  const material = (color: number) =>
+    new THREE.MeshStandardMaterial({ color, roughness: 0.76 });
+  const block = (
+    parent: THREE.Object3D,
+    color: number,
+    w: number,
+    h: number,
+    d: number,
+    y: number,
+  ) => {
+    const mesh = new THREE.Mesh(
+      new RoundedBoxGeometry(w, h, d, 2, Math.min(h * 0.32, 0.035)),
+      material(color),
+    );
+    parent.add(mesh);
+    mesh.position.y = y;
+    return mesh;
   };
-  update(false, false);
-  return { base, update };
+  const cylinder = (
+    parent: THREE.Object3D,
+    color: number,
+    radius: number,
+    height: number,
+    y: number,
+  ) => {
+    const mesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius, radius, height, 20),
+      material(color),
+    );
+    mesh.position.y = y;
+    parent.add(mesh);
+    return mesh;
+  };
+  const print = (
+    parent: THREE.Object3D,
+    word: string,
+    w: number,
+    d: number,
+    y: number,
+    fill = '#ffe4ab',
+    frame?: string,
+  ) => {
+    const { ctx, map, w: tw, h: th } = texture(w, d);
+    if (frame) {
+      ctx.strokeStyle = frame;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(6, 6, tw - 12, th - 12);
+    }
+    ctx.fillStyle = fill;
+    ctx.font =
+      '700 ' + Math.min(th * 0.63, word.length > 3 ? 30 : 46) + 'px system-ui';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(word, tw / 2, th / 2, tw - 5);
+    const mesh = plane(map, w, d);
+    parent.add(mesh);
+    mesh.position.y = y;
+    return mesh;
+  };
+  const hit = (w: number, h: number, d: number, y: number) => {
+    const proxy = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, d),
+      new THREE.MeshBasicMaterial({ visible: false }),
+    );
+    proxy.position.y = y;
+    root.add(proxy);
+    return proxy;
+  };
+
+  let target: THREE.Mesh;
+  const on = Boolean(button.selected);
+  const dark = 0x25363a;
+  const brass = 0xbe8849;
+  const pale = 0xaac3b3;
+  const rust = 0xa33c2c;
+  switch (shape) {
+    case 'cover': {
+      target = block(actuator, 0x813f30, width, 0.095, depth, 0.08);
+      block(actuator, 0xd3ad73, width - 0.055, 0.05, depth - 0.036, 0.026);
+      const title = print(
+        actuator,
+        'FIELD MANUAL',
+        width - 0.09,
+        0.26,
+        0.129,
+        '#f7cb83',
+      );
+      title.position.z = -0.22;
+      print(actuator, 'THREE MONKEYS', width - 0.1, 0.15, 0.129);
+      const seal = cylinder(actuator, brass, 0.11, 0.015, 0.134);
+      seal.position.z = 0.34;
+      const footer = print(actuator, 'WORKSHOP', 0.64, 0.13, 0.13);
+      footer.position.z = 0.56;
+      break;
+    }
+    case 'edge': {
+      const edge = print(
+        root,
+        x < 0 ? '‹' : '›',
+        0.08,
+        0.145,
+        0.119,
+        '#82442c',
+      );
+      edge.position.x = x < 0 ? -0.025 : 0.025;
+      edge.visible = !button.disabled;
+      target = hit(width, 0.03, depth, 0.112);
+      break;
+    }
+    case 'latch':
+      target = block(actuator, brass, width, 0.05, depth, 0.043);
+      print(actuator, 'Close', width, depth - 0.015, 0.07, '#261e19');
+      break;
+    case 'glass': {
+      target = cylinder(root, brass, 0.087, 0.025, 0.031);
+      cylinder(root, 0x1c4249, 0.067, 0.016, 0.048);
+      print(root, '+', 0.125, 0.12, 0.059);
+      const grip = block(root, dark, 0.06, 0.036, 0.11, 0.038);
+      grip.position.set(0.089, 0.038, 0.083);
+      grip.rotation.y = 0.75;
+      break;
+    }
+    case 'detent': {
+      target = hit(width, 0.037, depth, 0.046);
+      print(root, label, 0.12, 0.095, 0.075, on ? '#fff0d5' : '#bbc7ab');
+      break;
+    }
+    case 'switch': {
+      block(root, dark, width, 0.052, depth, 0.026);
+      cylinder(root, on ? 0x8ce3a8 : 0xc4a071, 0.037, 0.017, 0.06).position.z =
+        -depth * 0.34;
+      const lever = block(actuator, brass, 0.065, 0.125, 0.066, 0.083);
+      const knob = block(actuator, on ? pale : rust, 0.12, 0.058, 0.088, 0.156);
+      actuator.rotation.x =
+        previous?.selected === undefined
+          ? on
+            ? -0.62
+            : 0.62
+          : previous.selected
+            ? -0.62
+            : 0.62;
+      target = hit(width, 0.17, depth, 0.09);
+      target.userData.contact = knob;
+      const numeral = print(root, label, 0.083, 0.077, 0.055);
+      numeral.position.z = depth * 0.5 + 0.054;
+      lever.rotation.y = Math.PI / 4;
+      break;
+    }
+    case 'ribbon': {
+      for (const end of [-1, 1]) {
+        const clamp = block(root, dark, width, 0.063, 0.1, 0.031);
+        clamp.position.z = end * depth * 0.42;
+      }
+      const ribbon = new THREE.Group();
+      actuator.add(ribbon);
+      for (let segment = 0; segment < 7; segment++) {
+        const t = segment / 6;
+        const strip = block(
+          ribbon,
+          on ? 0xb6b296 : 0xd3aa72,
+          width * 0.43,
+          0.026,
+          depth / 6,
+          0.08 + Math.sin(Math.PI * t) * 0.038,
+        );
+        strip.position.z = (t - 0.5) * depth * 0.75;
+        strip.rotation.x = Math.cos(t * Math.PI) * 0.26;
+      }
+      print(actuator, label, width * 0.41, 0.12, 0.132, '#283b38');
+      target = hit(width, 0.09, depth, 0.084);
+      break;
+    }
+    case 'selector':
+    case 'slot':
+    case 'token':
+    case 'pad':
+    case 'confirm': {
+      const radius = Math.min(width, depth) * 0.47;
+      const cap =
+        shape === 'slot'
+          ? dark
+          : shape === 'confirm'
+            ? 0xd66e40
+            : shape === 'selector'
+              ? on
+                ? brass
+                : 0x52635d
+              : on
+                ? brass
+                : pale;
+      cylinder(root, dark, radius + 0.014, 0.031, 0.019);
+      target = cylinder(
+        actuator,
+        cap,
+        radius,
+        shape === 'slot' ? 0.011 : 0.052,
+        0.053,
+      );
+      print(
+        actuator,
+        shape === 'confirm' ? '↵' : label,
+        radius * 1.76,
+        radius * 1.56,
+        shape === 'slot' ? 0.061 : 0.082,
+        shape === 'slot' || shape === 'selector' ? '#ffe4ab' : '#1f2b2c',
+      );
+      if (shape === 'confirm') {
+        const stamp = print(root, 'CONFIRM', 0.35, 0.079, 0.021);
+        stamp.position.z = 0.138;
+      }
+      break;
+    }
+    default: {
+      block(root, dark, width + 0.018, 0.031, depth + 0.018, 0.019);
+      const cap = shape === 'clear' ? 0x537166 : on ? brass : pale;
+      target = block(actuator, cap, width, 0.057, depth, 0.053);
+      print(
+        actuator,
+        label,
+        width - 0.03,
+        depth - 0.024,
+        0.085,
+        shape === 'clear' ? '#fff0d5' : '#1f2b2c',
+      );
+    }
+  }
+
+  const outline = new THREE.LineLoop(
+    new THREE.BufferGeometry().setFromPoints(
+      [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ].map(
+        ([a, b]) =>
+          new THREE.Vector3(
+            (a * (width + 0.016)) / 2,
+            0.12,
+            (b * (depth + 0.016)) / 2,
+          ),
+      ),
+    ),
+    new THREE.LineBasicMaterial({ color: 0xffdf80 }),
+  );
+  outline.visible = false;
+  root.add(outline);
+  const update = (focused: boolean, pressed: number, ease: number) => {
+    outline.visible = focused && !button.disabled;
+    if (shape === 'switch') {
+      const angle = on ? -0.62 : 0.62;
+      actuator.rotation.x = THREE.MathUtils.lerp(
+        actuator.rotation.x,
+        angle,
+        ease,
+      );
+    } else if (shape === 'block') {
+      actuator.position.y = THREE.MathUtils.lerp(
+        actuator.position.y,
+        (on ? 0.085 : 0) - pressed * 0.026,
+        ease,
+      );
+    } else if (!['cover', 'edge', 'detent', 'slot', 'glass'].includes(shape)) {
+      actuator.position.y = -pressed * 0.027;
+    }
+  };
+  return { root, target, update };
 }
 
 export function disposeSurface(root: THREE.Object3D) {
   root.traverse((object) => {
-    if (!(object instanceof THREE.Mesh)) return;
+    if (!(object instanceof THREE.Mesh || object instanceof THREE.Line)) return;
     object.geometry.dispose();
     const material = object.material as THREE.MeshBasicMaterial;
     material.map?.dispose();
