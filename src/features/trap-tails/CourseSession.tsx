@@ -14,6 +14,7 @@ import {
   type Course,
   courseAt,
   courses,
+  DEFAULT_BOUNDS,
 } from './content';
 import { copy } from './copy';
 import {
@@ -363,17 +364,19 @@ export default function CourseSession({
     else setNotice('Choose a clear, valid location.');
   }
 
+  const angles: readonly Direction[] =
+    tool === 'start' || tool === 'finish' ? [] : ITEMS[tool].turns;
+  const opposite = ((position.turn + 2) % 4) as Direction;
+  const canFlip = angles.includes(opposite);
+
   function turn(flip: boolean) {
-    if (tool === 'start' || tool === 'finish') return;
-    const angles: readonly Direction[] = ITEMS[tool].turns;
-    const next = ((position.turn + 2) % 4) as Direction;
-    if (!flip || angles.includes(next))
-      setPosition({
-        ...position,
-        turn: flip
-          ? next
-          : angles[(angles.indexOf(position.turn) + 1) % angles.length],
-      });
+    if (flip ? !canFlip : angles.length < 2) return;
+    setPosition({
+      ...position,
+      turn: flip
+        ? opposite
+        : angles[(angles.indexOf(position.turn) + 1) % angles.length],
+    });
   }
 
   return (
@@ -416,10 +419,17 @@ export default function CourseSession({
           <div
             ref={field}
             tabIndex={0}
+            role='group'
             className={`${stage.stage} ${style.sessionField}`}
             aria-label={editing ? 'Place pieces on the arena' : 'Race arena'}
             onKeyDown={(event) => {
-              if (!editing || event.target !== field.current) return;
+              if (
+                !editing ||
+                status !== 'ready' ||
+                event.target !== field.current ||
+                shouldIgnoreGameKey(event.nativeEvent)
+              )
+                return;
               const dx =
                 Number(event.code === 'ArrowRight') -
                 Number(event.code === 'ArrowLeft');
@@ -428,12 +438,14 @@ export default function CourseSession({
                 Number(event.code === 'ArrowDown');
               if (dx || dy) {
                 event.preventDefault();
-                setPosition({
-                  ...position,
-                  x: position.x + dx * 0.5,
-                  y: position.y + dy * 0.5,
-                });
-              } else if (event.code === 'KeyR') turn(false);
+                const { width, height } = course.bounds ?? DEFAULT_BOUNDS;
+                setPosition((current) => ({
+                  ...current,
+                  x: Math.max(0, Math.min(width, current.x + dx * 0.5)),
+                  y: Math.max(0, Math.min(height, current.y + dy * 0.5)),
+                }));
+              } else if (event.repeat) return;
+              else if (event.code === 'KeyR') turn(false);
               else if (event.code === 'KeyF') turn(true);
               else if (event.code === 'Enter') {
                 event.preventDefault();
@@ -679,14 +691,17 @@ export default function CourseSession({
               </button>
               <button
                 type='button'
-                disabled={
-                  tool === 'start' ||
-                  tool === 'finish' ||
-                  ITEMS[tool].turns.length < 2
-                }
+                disabled={angles.length < 2}
                 onClick={() => turn(false)}
               >
                 Rotate
+              </button>
+              <button
+                type='button'
+                disabled={!canFlip}
+                onClick={() => turn(true)}
+              >
+                Flip
               </button>
             </div>
             <div role='status' className={style.editorStatus}>
