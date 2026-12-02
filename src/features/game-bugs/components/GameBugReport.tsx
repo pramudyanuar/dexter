@@ -161,9 +161,9 @@ function ReportTab({
           if (event.key === 'Enter' || event.key === ' ')
             event.stopPropagation();
         }}
-        className='group fixed top-[42%] right-[env(safe-area-inset-right)] z-40 flex h-24 w-11 cursor-pointer touch-manipulation justify-end rounded-l-lg focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset'
+        className='group fixed top-[42%] right-[env(safe-area-inset-right)] z-40 flex h-28 w-11 cursor-pointer touch-manipulation justify-end rounded-l-lg focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset'
       >
-        <span className='flex h-full w-7 rotate-180 items-center justify-center rounded-r-lg border border-l-0 border-line-strong bg-card text-xs font-semibold text-ink shadow-lg transition-colors [writing-mode:vertical-rl] group-hover:border-accent group-hover:bg-surface sm:w-9'>
+        <span className='flex h-full w-8 rotate-180 items-center justify-center rounded-r-lg border-2 border-l-0 border-[#3B281B] bg-[#FF8A61] text-xs font-extrabold text-[#3B281B] shadow-[-3px_3px_0_rgba(59,40,27,0.22)] transition-colors [writing-mode:vertical-rl] group-hover:bg-[#FFD666] sm:w-9'>
           {english ? 'Report a bug' : 'Laporkan bug'}
         </span>
       </button>
@@ -180,7 +180,7 @@ function ReportTab({
           setSent(false);
           setError('');
         }}
-        className='m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-xl border border-line bg-surface p-5 text-ink shadow-xl backdrop:bg-black/60 sm:p-6'
+        className='paper-panel m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto p-5 text-ink backdrop:bg-[#3B281B]/55 sm:p-6'
       >
         <h2 id='game-bug-title' className='text-lg font-semibold'>
           {english ? 'Report a bug' : 'Laporkan bug'}
@@ -270,7 +270,7 @@ function ReportTab({
               ref={closeButton}
               disabled={busy}
               onClick={() => dialog.current?.close()}
-              className='min-h-11 rounded-lg border border-line-strong px-4 font-medium hover:border-mute focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50'
+              className='paper-btn paper-btn-cream px-4 text-sm'
             >
               {sent
                 ? english
@@ -284,7 +284,7 @@ function ReportTab({
               <button
                 type='submit'
                 disabled={busy || needsCapture || !description.trim()}
-                className='min-h-11 rounded-lg bg-ink px-4 font-semibold text-paper hover:opacity-90 focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50'
+                className='paper-btn paper-btn-teal px-4 text-sm'
               >
                 {busy
                   ? english

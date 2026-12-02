@@ -32,6 +32,7 @@ import {
   type Position,
   previewPlacement,
   startPositions,
+  trapVisualTransform,
 } from './items';
 import {
   type Direction,
@@ -488,7 +489,9 @@ export default function CourseSession({
                     )
                   ) : (
                     <span
-                      style={{ transform: `rotate(${-90 * position.turn}deg)` }}
+                      style={{
+                        transform: trapVisualTransform(tool, position.turn).css,
+                      }}
                     >
                       <Sprite name={ITEMS[tool].art} />
                     </span>

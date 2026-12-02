@@ -498,7 +498,7 @@ function Mahjong() {
       {/* the board: jade felt, ivory tiles with a jade edge */}
       <div
         ref={boxRef}
-        className='relative overflow-hidden rounded-[1.75rem] border border-[#d9b45a]/40 bg-[radial-gradient(ellipse_at_center,#1d5a42,#123b2b_70%)] p-4 shadow-[inset_0_0_60px_rgb(0_0_0/0.35)]'
+        className='relative overflow-hidden rounded-[1.75rem] border-3 border-ink bg-[radial-gradient(ellipse_at_center,#2BAA92,#1A6E5E_75%)] p-4 shadow-[0_6px_0_#62472F,inset_0_0_40px_rgb(59_40_27/0.25)]'
       >
         <div
           aria-hidden
@@ -546,7 +546,7 @@ function Mahjong() {
 
           {paused && (
             <div
-              className='absolute inset-0 z-[9000] flex flex-col items-center justify-center gap-3 rounded-2xl bg-[#0f2f23]/95 text-center'
+              className='absolute inset-0 z-[9000] flex flex-col items-center justify-center gap-3 rounded-2xl bg-[#1A6E5E]/95 text-center text-[#FFF8EA]'
               role='dialog'
               aria-label='Paused'
             >

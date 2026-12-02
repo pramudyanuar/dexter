@@ -37,6 +37,7 @@ import {
   protectedZones,
   RAIL_TRAVEL,
   removeTerrain,
+  trapVisualTransform,
 } from './items';
 import {
   type Action,
@@ -1256,10 +1257,10 @@ export default function Party({
                         style={{
                           width: `${art.w * unitX}cqw`,
                           height: `${art.h * unitY}cqh`,
-                          transform:
-                            pick.item === 'conveyor' && value.point.turn === 2
-                              ? 'scaleX(-1)'
-                              : `rotate(${pick.item === 'portal' ? 0 : -90 * value.point.turn}deg)`,
+                          transform: trapVisualTransform(
+                            pick.item,
+                            value.point.turn,
+                          ).css,
                         }}
                       >
                         <Sprite name={art.art} />
@@ -1491,6 +1492,13 @@ export default function Party({
                   ? t.bonus
                   : outcomeCopy[m.outcome]}
               </p>
+              {!m.awards.some((awards) => awards.length > 0) && (
+                <p className={style.scoreHint}>
+                  Tip: Under default rules, points only count when at least one
+                  player finishes and one fails. Set Scoring Rules to Always in
+                  setup to score every round.
+                </p>
+              )}
               {m.scores.map((events, i) => {
                 const max = Math.max(
                   m.rules.target,

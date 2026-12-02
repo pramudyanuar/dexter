@@ -29,18 +29,20 @@ export default function Splash({ id, title }: { id?: string; title: string }) {
   return (
     <div
       aria-hidden
-      className={`fixed inset-0 z-[90] flex flex-col items-center justify-center gap-6 bg-paper transition-opacity duration-300 ${
+      className={`fixed inset-0 z-[90] flex flex-col items-center justify-center gap-5 bg-paper transition-opacity duration-300 ${
         phase === 'fade' ? 'pointer-events-none opacity-0' : 'opacity-100'
       }`}
     >
       {id && (
-        <div className='a-splash-art h-28 w-44 overflow-hidden rounded-2xl border border-line bg-card/60 p-2'>
+        <div className='a-splash-art paper-panel h-32 w-52 overflow-hidden p-2'>
           <GameArt id={id} />
         </div>
       )}
-      <p className='a-slide-up text-xl font-semibold tracking-tight'>{title}</p>
-      <div className='h-1 w-40 overflow-hidden rounded-full bg-line'>
-        <div className='a-splash-bar h-full rounded-full bg-accent' />
+      <p className='a-slide-up paper-tape paper-tape-yellow text-lg font-black tracking-tight'>
+        {title}
+      </p>
+      <div className='h-3 w-48 overflow-hidden rounded-lg border-2 border-line-strong bg-surface p-0.5'>
+        <div className='a-splash-bar h-full rounded-sm bg-accent' />
       </div>
     </div>
   );

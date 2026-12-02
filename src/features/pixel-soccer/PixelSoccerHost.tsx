@@ -319,7 +319,7 @@ export default function PixelSoccerHost() {
   if (!mounted) return null;
 
   return (
-    <div className='mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center gap-4 py-2'>
+    <div className='mx-auto flex w-full max-w-[1440px] flex-1 flex-col justify-center gap-4 py-2'>
       <header className='flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-card/70 px-4 py-3'>
         <div className='flex items-center gap-3'>
           <span className='flex size-10 items-center justify-center rounded-xl border border-line-strong bg-paper text-accent'>
@@ -572,18 +572,17 @@ export default function PixelSoccerHost() {
       )}
 
       {(phase === 'playing' || phase === 'over') && (
-        <div className='relative overflow-hidden rounded-2xl border border-line-strong bg-[#0c131f] shadow-2xl'>
+        <div className='relative overflow-hidden rounded-2xl border-3 border-line-strong bg-surface shadow-[0_6px_0_#62472F]'>
           <canvas
             ref={canvasRef}
-            width={PIXEL_W}
-            height={PIXEL_H}
-            style={{ imageRendering: 'pixelated' }}
-            className='block aspect-video w-full'
+            width={PIXEL_W * 4}
+            height={PIXEL_H * 4}
+            className='block aspect-[12/7] w-full'
           />
 
           {phase === 'over' && (
-            <div className='absolute inset-0 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm'>
-              <div className='w-full max-w-md rounded-2xl border border-line-strong bg-card p-6 text-center shadow-2xl'>
+            <div className='absolute inset-0 flex items-center justify-center bg-[#3B281B]/55 p-4'>
+              <div className='paper-panel w-full max-w-md p-6 text-center'>
                 <Trophy
                   aria-hidden
                   className='mx-auto size-10 text-amber-400'

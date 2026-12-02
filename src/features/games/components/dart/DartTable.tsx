@@ -336,7 +336,7 @@ export default function DartTable({ r, view }: { r: Api; view: DartView }) {
         {/* --------------------------------------------------- the board */}
         <section
           aria-label='Dartboard'
-          className='rounded-[1.75rem] border border-[#5a3a1e] bg-[radial-gradient(ellipse_at_center,#223048,#10151f_75%)] p-3 shadow-[inset_0_0_80px_rgb(0_0_0/0.45)]'
+          className='rounded-[1.75rem] border-3 border-ink bg-[radial-gradient(ellipse_at_center,#2BAA92,#1A6E5E_78%)] p-3 shadow-[0_6px_0_#62472F,inset_0_0_40px_rgb(59_40_27/0.25)]'
         >
           <div
             tabIndex={canAim ? 0 : -1}

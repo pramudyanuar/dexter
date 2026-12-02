@@ -4,7 +4,7 @@ import { createLimiter } from '@/features/rooms/rate-limit';
 import { RoomError } from '@/features/rooms/types';
 import { admissionSchema } from '@/features/trap-tails/net/admission';
 
-const throttle = createLimiter(240, 60_000);
+const throttle = createLimiter(2400, 60_000);
 const maxBody = 32_768;
 const noStore = { 'Cache-Control': 'no-store' };
 

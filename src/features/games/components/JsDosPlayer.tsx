@@ -113,7 +113,7 @@ export default function JsDosPlayer({
         </span>
       </div>
 
-      <div className='relative aspect-[16/10] w-full overflow-hidden rounded-xl border-2 border-[#3b2024] bg-black shadow-2xl'>
+      <div className='relative aspect-[16/10] w-full overflow-hidden rounded-2xl border-4 border-ink bg-[#3B281B] shadow-[0_6px_0_#62472F,0_12px_24px_rgba(59,40,27,0.25)]'>
         {status === 'loading' && (
           <div className='absolute inset-0 z-10 flex items-center justify-center bg-black/85 text-sm text-[var(--mute)]'>
             Memuat {title} (DOSBox WebAssembly)…

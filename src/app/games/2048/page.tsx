@@ -15,6 +15,7 @@ import {
   play2048,
   start2048,
 } from '@/features/games/logic/game2048';
+import { CraftTape } from '@/features/games/papercraft/CraftDecor';
 import SubmitScore from '@/features/leaderboard/components/SubmitScore';
 
 interface Game {
@@ -40,30 +41,35 @@ function fresh(): Game {
 }
 
 const TILE_BG: Record<number, string> = {
-  2: '#eee4da',
-  4: '#ede0c8',
-  8: '#f2b179',
-  16: '#f59563',
-  32: '#f67c5f',
-  64: '#f65e3b',
-  128: '#edcf72',
-  256: '#edcc61',
-  512: '#edc850',
-  1024: '#edc53f',
-  2048: '#edc22e',
+  2: '#FFF8EA',
+  4: '#F8E9C8',
+  8: '#FFD666',
+  16: '#FF8A61',
+  32: '#D94B4B',
+  64: '#B63434',
+  128: '#8CBF5A',
+  256: '#2BAA92',
+  512: '#1A6E5E',
+  1024: '#8B5CCB',
+  2048: '#6D42AB',
 };
 
-/** Classic warm palette; fixed colours keep the numbers readable in both themes. */
+/** Papercraft Style Guide tile tones with high-contrast ink and tactile rim. */
 function tileStyle(value: number): React.CSSProperties {
-  if (!value) return { background: 'var(--card)' };
-  const glow =
-    value >= 128
-      ? `0 0 ${Math.min(24, Math.log2(value) * 2)}px color-mix(in oklab, ${TILE_BG[Math.min(value, 2048)] ?? '#3c3a32'} 70%, transparent)`
-      : undefined;
+  if (!value)
+    return {
+      background: '#EAD5AD',
+      border: '2px dashed #C4A57B',
+    };
+  const lightTile = value <= 16 || value === 128 || value === 256;
   return {
-    background: TILE_BG[value] ?? '#3c3a32',
-    color: value <= 4 ? '#776e65' : '#f9f6f2',
-    boxShadow: glow,
+    background: TILE_BG[value] ?? '#3B281B',
+    color: lightTile ? '#3B281B' : '#FFF8EA',
+    border: '2px solid #3B281B',
+    boxShadow:
+      value >= 128
+        ? '0 3px 0 #62472F, 0 6px 12px rgba(59, 40, 27, 0.22)'
+        : '0 3px 0 #8B6A4A',
   };
 }
 
@@ -129,16 +135,41 @@ function Game2048() {
     );
   };
 
+  const ladder = [2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048];
+
   return (
-    <>
-      <div className='mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-mute'>
-        <span>
-          skor <span className='text-ink'>{score}</span>
-        </span>
-        <span>
-          terbaik <span className='text-ink'>{best}</span>
-        </span>
-        <div className='flex gap-2'>
+    <div className='mx-auto my-auto grid w-full max-w-6xl items-start gap-6 lg:grid-cols-[260px_minmax(0,500px)_260px] lg:justify-center'>
+      {/* Left craft panel: score, actions, status */}
+      <aside className='paper-panel order-1 flex flex-col gap-4 p-4'>
+        <div>
+          <CraftTape tone='yellow' className='text-xs'>
+            Papan Angka
+          </CraftTape>
+          <h1 className='mt-2 text-3xl font-black tracking-tight text-ink'>
+            2048
+          </h1>
+        </div>
+
+        <div className='grid grid-cols-2 gap-2.5'>
+          <div className='rounded-xl border-2 border-line-strong bg-paper px-3 py-2'>
+            <p className='text-[11px] font-bold tracking-wider text-mute uppercase'>
+              skor
+            </p>
+            <p className='mt-0.5 font-mono text-2xl font-black text-accent'>
+              {score}
+            </p>
+          </div>
+          <div className='rounded-xl border-2 border-line-strong bg-paper px-3 py-2'>
+            <p className='text-[11px] font-bold tracking-wider text-mute uppercase'>
+              terbaik
+            </p>
+            <p className='mt-0.5 font-mono text-2xl font-black text-ink'>
+              {best}
+            </p>
+          </div>
+        </div>
+
+        <div className='grid grid-cols-2 gap-2'>
           <button
             type='button'
             disabled={!previous}
@@ -151,75 +182,128 @@ function Game2048() {
             game baru
           </button>
         </div>
-      </div>
 
-      <div
-        role='grid'
-        aria-label='Papan 2048'
-        onTouchStart={(e) => {
-          touchStart.current = {
-            x: e.touches[0].clientX,
-            y: e.touches[0].clientY,
-          };
-        }}
-        onTouchEnd={onTouchEnd}
-        className='relative grid touch-none grid-cols-4 gap-2 rounded-sm border border-line bg-line/50 p-2'
-      >
-        {game.moves.at(-1) === 'undo' && (
-          <span
-            className='pointer-events-none absolute inset-0 z-10 rounded-sm ring-2 ring-accent/65 motion-safe:animate-[g-fade_240ms_var(--ease)_both]'
-            aria-hidden='true'
-          />
-        )}
-        {board.flat().map((value, i) => (
-          <div
-            key={`${i}-${value}`}
-            role='gridcell'
-            style={tileStyle(value)}
-            className={`flex aspect-square items-center justify-center rounded-md font-bold ${
-              value ? 'a-pop' : ''
-            } ${
-              value >= 1000 ? 'text-lg' : value >= 100 ? 'text-xl' : 'text-2xl'
-            }`}
-          >
-            {value || ''}
-          </div>
-        ))}
+        <div className='rounded-xl border-2 border-dashed border-line-strong bg-surface/60 px-3 py-2.5 text-xs font-semibold text-ink'>
+          {reached >= 2048
+            ? `Sampai ${reached}! Lanjutkan kalau masih mau.`
+            : `Ubin tertinggi saat ini: ${reached}`}
+        </div>
+      </aside>
 
-        {over && (
-          <div className='a-fade absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-sm bg-paper/80 backdrop-blur-[2px]'>
-            <p className='text-err'>Tidak ada gerakan lagi. Skor {score}.</p>
-            <button
-              type='button'
-              onClick={restart}
-              className='text-info hover:underline'
+      {/* Center stage: large corrugated cardboard 4x4 board */}
+      <div className='order-2 w-full'>
+        <div
+          role='grid'
+          aria-label='Papan 2048'
+          onTouchStart={(e) => {
+            touchStart.current = {
+              x: e.touches[0].clientX,
+              y: e.touches[0].clientY,
+            };
+          }}
+          onTouchEnd={onTouchEnd}
+          className='paper-kraft relative grid touch-none grid-cols-4 gap-2.5 p-3 sm:gap-3 sm:p-4'
+        >
+          {game.moves.at(-1) === 'undo' && (
+            <span
+              className='pointer-events-none absolute inset-0 z-10 rounded-2xl ring-3 ring-accent/70 motion-safe:animate-[g-fade_240ms_var(--ease)_both]'
+              aria-hidden='true'
+            />
+          )}
+          {board.flat().map((value, i) => (
+            <div
+              key={`${i}-${value}`}
+              role='gridcell'
+              style={tileStyle(value)}
+              className={`flex aspect-square items-center justify-center rounded-xl font-black ${
+                value ? 'a-pop' : ''
+              } ${
+                value >= 1000
+                  ? 'text-xl sm:text-2xl'
+                  : value >= 100
+                    ? 'text-2xl sm:text-3xl'
+                    : 'text-3xl sm:text-4xl'
+              }`}
             >
-              main lagi
-            </button>
+              {value || ''}
+            </div>
+          ))}
+
+          {over && (
+            <div className='a-fade absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-2xl bg-[#3B281B]/45 p-4'>
+              <div className='paper-panel flex flex-col items-center gap-2.5 px-5 py-4 text-center'>
+                <p className='font-bold text-err'>
+                  Tidak ada gerakan lagi. Skor {score}.
+                </p>
+                <button
+                  type='button'
+                  onClick={restart}
+                  className='text-info hover:underline'
+                >
+                  main lagi
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {reached >= 2048 && <Confetti count={24} />}
+        {over && score > 0 && (
+          <div className='mt-4'>
+            <SubmitScore
+              game='2048'
+              score={score}
+              replay={{ seed: game.seed, moves: game.moves }}
+            />
           </div>
         )}
       </div>
 
-      {reached >= 2048 && <Confetti count={24} />}
-      <p className='mt-4 text-center text-xs text-mute'>
-        {reached >= 2048
-          ? `Sampai ${reached}! Lanjutkan kalau masih mau.`
-          : 'Panah atau WASD, atau geser di papan.'}
-      </p>
+      {/* Right craft panel: tile progression ladder & controls */}
+      <aside className='paper-panel order-3 flex flex-col gap-4 p-4'>
+        <div>
+          <CraftTape tone='teal' className='text-xs'>
+            Tangga Ubin
+          </CraftTape>
+          <p className='mt-2 text-xs text-mute'>
+            Gabungkan angka yang sama hingga mencapai 2048.
+          </p>
+        </div>
 
-      {over && score > 0 && (
-        <SubmitScore
-          game='2048'
-          score={score}
-          replay={{ seed: game.seed, moves: game.moves }}
-        />
-      )}
-    </>
+        <div className='grid grid-cols-4 gap-1.5'>
+          {ladder.map((n) => {
+            const unlocked = reached >= n;
+            return (
+              <span
+                key={n}
+                style={unlocked ? tileStyle(n) : undefined}
+                className={`flex h-9 items-center justify-center rounded-lg text-xs font-black ${
+                  unlocked
+                    ? ''
+                    : 'border border-dashed border-line-strong bg-paper text-mute opacity-55'
+                }`}
+              >
+                {n}
+              </span>
+            );
+          })}
+        </div>
+
+        <div className='border-t-2 border-dashed border-line pt-3 text-xs text-mute'>
+          <p className='mb-1.5 font-bold text-ink'>Kontrol</p>
+          <p>Panah atau WASD, atau geser di papan.</p>
+        </div>
+      </aside>
+    </div>
   );
 }
 
 export default function Page2048() {
   const mounted = useMounted();
 
-  return <GameShell name='2048'>{mounted ? <Game2048 /> : null}</GameShell>;
+  return (
+    <GameShell name='2048' xwide fit>
+      {mounted ? <Game2048 /> : null}
+    </GameShell>
+  );
 }

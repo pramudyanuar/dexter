@@ -119,6 +119,43 @@ const HAZARD_LIMIT = 24;
 const MOVING_LIMIT = 8;
 export const itemIds = Object.keys(ITEMS) as ItemId[];
 
+const HORIZONTAL_MIRROR_ITEMS = new Set<string>([
+  'conveyor',
+  'arrow',
+  'puck',
+  'glider',
+  'fan',
+  'piston',
+]);
+const VERTICAL_MIRROR_ITEMS = new Set<string>([
+  'spikes',
+  'spikeBlock',
+  'spring',
+]);
+
+/**
+ * Computes visual rotation and mirror signs for a trap at `turn` so flipped
+ * horizontal launchers/conveyors mirror cleanly instead of drawing upside down,
+ * and ceiling-mounted spikes/springs flip vertically.
+ */
+export function trapVisualTransform(item: string, turn: Direction) {
+  if (item === 'portal') {
+    return { css: 'none', angle: 0, scaleX: 1, scaleY: 1 };
+  }
+  if (turn === 2 && HORIZONTAL_MIRROR_ITEMS.has(item)) {
+    return { css: 'scaleX(-1)', angle: 0, scaleX: -1, scaleY: 1 };
+  }
+  if (turn === 2 && VERTICAL_MIRROR_ITEMS.has(item)) {
+    return { css: 'scaleY(-1)', angle: 0, scaleX: 1, scaleY: -1 };
+  }
+  return {
+    css: `rotate(${-90 * turn}deg)`,
+    angle: (turn * Math.PI) / 2,
+    scaleX: 1,
+    scaleY: 1,
+  };
+}
+
 export const partyBase: Course = {
   ...courses.course,
   surfaces: courses.course.surfaces.filter(

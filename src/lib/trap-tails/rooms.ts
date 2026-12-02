@@ -8,6 +8,7 @@ import {
   type Description,
   idSchema,
   MAX_SEATS,
+  type RelayIn,
   type RoomView,
 } from '@/features/trap-tails/net/admission';
 
@@ -15,6 +16,8 @@ import { getRedisConfig, redisCommand } from './upstash';
 
 const ROOM_TTL = 7200;
 const SIGNAL_TTL = 180;
+const RELAY_TTL = 60;
+const RELAY_CAP = 64;
 const CAS = `
 local current = redis.call('GET', KEYS[1])
 if not current or cjson.decode(current).revision ~= tonumber(ARGV[1]) then return 0 end
@@ -24,6 +27,15 @@ const LIMIT = `
 local value = redis.call('INCR', KEYS[1])
 if value == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
 return value`;
+const PUSH_RELAY = `
+redis.call('RPUSH', KEYS[1], ARGV[1])
+redis.call('LTRIM', KEYS[1], -${RELAY_CAP}, -1)
+redis.call('EXPIRE', KEYS[1], ARGV[2])
+return 1`;
+const DRAIN_RELAY = `
+local items = redis.call('LRANGE', KEYS[1], 0, -1)
+if #items > 0 then redis.call('DEL', KEYS[1]) end
+return items`;
 
 type Member = { name: string; hash: string };
 type Checkpoint = {
@@ -41,10 +53,13 @@ type Room = {
   checkpoint?: Checkpoint;
 };
 type MemoryEntry = { value: string; expires: number };
+type RelayEntry = { items: string[]; expires: number };
 const globalMemory = globalThis as typeof globalThis & {
   trapTailsRooms?: Map<string, MemoryEntry>;
+  trapTailsRelays?: Map<string, RelayEntry>;
 };
 const memory = (globalMemory.trapTailsRooms ??= new Map());
+const relayMemory = (globalMemory.trapTailsRelays ??= new Map());
 
 const hash = (token: string) =>
   createHash('sha256').update(token).digest('hex');
@@ -53,6 +68,26 @@ const prefix = () =>
 const roomKey = (code: string) => `${prefix()}:${code}:room`;
 const signalKey = (code: string, member: Member, kind: 'offer' | 'answer') =>
   `${prefix()}:${code}:${member.hash}:${kind}`;
+const relayActiveKey = (code: string, member: Member) =>
+  `${prefix()}:${code}:${member.hash}:relay-on`;
+const relayInboxKey = (code: string, member: Member) =>
+  `${prefix()}:${code}:${member.hash}:relay-box`;
+
+function pushRelayMemory(key: string, payload: string) {
+  const now = Date.now();
+  const entry = relayMemory.get(key);
+  const items = entry && entry.expires > now ? entry.items : [];
+  items.push(payload);
+  if (items.length > RELAY_CAP) items.splice(0, items.length - RELAY_CAP);
+  relayMemory.set(key, { items, expires: now + RELAY_TTL * 1000 });
+}
+
+function drainRelayMemory(key: string): string[] {
+  const entry = relayMemory.get(key);
+  relayMemory.delete(key);
+  if (!entry || entry.expires <= Date.now()) return [];
+  return entry.items;
+}
 
 function cached(key: string) {
   const entry = memory.get(key);
@@ -173,12 +208,21 @@ export async function runRoom(
         answer: null,
       };
       if (seat === 0 && guests.length) {
-        const signals = await combine(
-          guests.map((g) => signalKey(code, g.member, 'offer')),
-        );
+        const keys = [
+          ...guests.map((g) => signalKey(code, g.member, 'offer')),
+          ...guests.map((g) => relayActiveKey(code, g.member)),
+        ];
+        const signals = await combine(keys);
+        const relays = Array(MAX_SEATS).fill(false) as boolean[];
+        let anyRelay = false;
         guests.forEach((guest, i) => {
           view.offers[guest.seat] = parse<Description>(signals[i]);
+          if (signals[guests.length + i] !== null) {
+            relays[guest.seat] = true;
+            anyRelay = true;
+          }
         });
+        if (anyRelay) view.relays = relays;
       } else if (seat > 0) {
         const [answer] = await combine([
           signalKey(code, room.members[seat]!, 'answer'),
@@ -186,6 +230,60 @@ export async function runRoom(
         view.answer = parse<Description>(answer);
       }
       return wrap(view);
+    }
+    if (op.type === 'relay') {
+      const me = room.members[seat]!;
+      if (seat > 0) {
+        const activeKey = relayActiveKey(code, me);
+        await command(['SET', activeKey, '1', 'EX', RELAY_TTL], () => {
+          writeMemory(activeKey, '1', RELAY_TTL);
+          return 'OK';
+        });
+      }
+      for (const pkt of op.packets) {
+        const targets: Member[] = [];
+        if (seat === 0) {
+          if (pkt.to === null) {
+            for (let i = 1; i < room.members.length; i++) {
+              if (room.members[i]) targets.push(room.members[i]!);
+            }
+          } else if (pkt.to > 0 && room.members[pkt.to]) {
+            targets.push(room.members[pkt.to]!);
+          }
+        } else if (room.members[0]) {
+          targets.push(room.members[0]);
+        }
+        const entry: RelayIn = {
+          from: seat,
+          raw: pkt.raw,
+          reliable: pkt.reliable,
+        };
+        const encoded = JSON.stringify(entry);
+        for (const target of targets) {
+          const boxKey = relayInboxKey(code, target);
+          await command(
+            ['EVAL', PUSH_RELAY, 1, boxKey, encoded, RELAY_TTL],
+            () => {
+              pushRelayMemory(boxKey, encoded);
+              return 1;
+            },
+          );
+        }
+      }
+      const myBox = relayInboxKey(code, me);
+      const rawItems = await command<string[]>(
+        ['EVAL', DRAIN_RELAY, 1, myBox],
+        () => drainRelayMemory(myBox),
+      );
+      const packets: RelayIn[] = [];
+      for (const rawItem of rawItems ?? []) {
+        try {
+          packets.push(JSON.parse(rawItem) as RelayIn);
+        } catch {
+          // Ignore malformed entry.
+        }
+      }
+      return wrap({ packets });
     }
     if (op.type === 'offer' || op.type === 'answer') {
       if (

@@ -123,10 +123,7 @@ export default function OnlineRoom({
       playerName: string,
       fromInvite = false,
     ) => {
-      if (task.current || typeof RTCPeerConnection === 'undefined') {
-        if (!task.current) setError('This browser does not support WebRTC.');
-        return;
-      }
+      if (task.current) return;
       const parsed = codeSchema.safeParse(roomCode);
       if (!parsed.success && action === 'join') {
         setError('Enter a six-character room code.');
@@ -344,7 +341,9 @@ export default function OnlineRoom({
                       <strong>{view.members[i] ?? `Seat ${i + 1}`}</strong>
                       <span className='block text-xs'>
                         {view.connected.includes(i)
-                          ? 'Connected'
+                          ? view.relayed?.includes(i)
+                            ? 'Connected (HTTPS)'
+                            : 'Connected'
                           : view.members[i]
                             ? 'Connecting…'
                             : 'Empty'}
@@ -363,8 +362,10 @@ export default function OnlineRoom({
                     (staleHost
                       ? 'The host reloaded. Create a new room to restart.'
                       : ready
-                        ? 'All players connected.'
-                        : 'Waiting for players and their WebRTC connections…')}
+                        ? view.relayed?.length
+                          ? 'All players connected (HTTPS relay active).'
+                          : 'All players connected.'
+                        : 'Waiting for players to connect (auto-switches to HTTPS relay on strict networks)…')}
                 </p>
                 {host && (
                   <>

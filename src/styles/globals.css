@@ -232,100 +232,381 @@
 
 /* ---------------------------------------------------------------- games */
 /*
- * The games share a quiet, dark theme: a cool near-black that is lifted by a
- * faint overhead glow rather than being flat, slightly raised surfaces with
- * hairline borders, one neutral text scale, a sans font, a single restrained
- * accent, and calm motion. No neon, no gradients-for-their-own-sake. Scoped to
- * `.games-ui`.
+ * Dexter Arcade Whimsical Handcrafted Papercraft theme, scoped to `.games-ui`.
+ * Palette and material recipes come from ART_DIRECTION.md.
  */
 .games-ui {
-  --paper: #0b0c10;
-  --surface: #121419;
-  --card: #171a21;
-  --ink: #e9eaee;
-  --mute: #868b97;
-  --line: #262a33;
-  --line-strong: #353a46;
-  --accent: #56c98a;
-  --hash: #e4b34a;
-  --info: #f3f4f6;
-  --err: #ec8a8a;
+  --paper: #f8e9c8;
+  --surface: #ead5ad;
+  --card: #fff8ea;
+  --ink: #3b281b;
+  --mute: #5e4431;
+  --line: #d2b48c;
+  --line-strong: #8b6a4a;
+  --accent: #1a6e5e;
+  --hash: #8f5e0c;
+  --info: #1a6e5e;
+  --err: #b63434;
+
+  --craft-cream: #f8e9c8;
+  --craft-sheet: #fff8ea;
+  --craft-kraft: #ead5ad;
+  --craft-yellow: #ffd666;
+  --craft-coral: #ff8a61;
+  --craft-red: #d94b4b;
+  --craft-red-deep: #b63434;
+  --craft-teal: #2baa92;
+  --craft-teal-deep: #1a6e5e;
+  --craft-purple: #8b5ccb;
+  --craft-purple-deep: #6d42ab;
+  --craft-green: #8cbf5a;
+  --craft-brown: #8b6a4a;
+  --craft-brown-deep: #62472f;
+  --craft-ink: #3b281b;
+  --craft-on-bright: #3b281b;
+  --craft-on-deep: #fff8ea;
+  --craft-edge: #c9a97c;
+  --craft-panel-highlight: rgb(255 255 255 / 0.8);
+  --craft-btn-border: #3b281b;
+  --craft-btn-cream-hover: #fffdf5;
+  --craft-shadow: rgb(59 40 27 / 0.16);
+  --craft-shadow-deep: rgb(59 40 27 / 0.28);
+
+  --font-craft-display: 'Georgia', 'C059', 'URW Bookman', ui-rounded, serif;
+  --font-craft-body:
+    'Trebuchet MS', ui-rounded, 'Adwaita Sans', 'Inter', system-ui, sans-serif;
+
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.3, 0.5, 1);
-  color-scheme: dark;
-  /* a single soft highlight overhead keeps it from reading as flat black */
-  background:
-    radial-gradient(130% 70% at 50% -12%, #181b24 0%, transparent 58%),
-    var(--paper);
+  color-scheme: light;
+  color: var(--ink);
+  background-color: var(--paper);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.065'/%3E%3C/svg%3E"),
+    radial-gradient(120% 85% at 50% 0%, #fffaf0 0%, #f8e9c8 55%, #e8d0a4 100%);
   background-attachment: fixed;
-  font-family: var(--font-primary);
+  font-family: var(--font-craft-body);
   font-feature-settings: 'tnum';
 }
 
-/* text-style actions become plain buttons: solid for primary, outline otherwise */
+/* Midnight Craft Studio (Dark Mode) — warm espresso paper desk & kraft layers */
+html[data-craft-theme='dark'] .games-ui {
+  --paper: #1f1814;
+  --surface: #2a201a;
+  --card: #31261f;
+  --ink: #f8e9c8;
+  --mute: #d4bfa0;
+  --line: #574335;
+  --line-strong: #9a7957;
+  --accent: #4cd3b8;
+  --hash: #ffd666;
+  --info: #4cd3b8;
+  --err: #ff8a7a;
+
+  --craft-cream: #1f1814;
+  --craft-sheet: #31261f;
+  --craft-kraft: #2a201a;
+  --craft-brown: #9a7957;
+  --craft-brown-deep: #140e0b;
+  --craft-ink: #f8e9c8;
+  --craft-on-bright: #3b281b;
+  --craft-on-deep: #fff8ea;
+  --craft-edge: #140e0b;
+  --craft-panel-highlight: rgb(255 236 205 / 0.08);
+  --craft-btn-border: #140e0b;
+  --craft-btn-cream-hover: #3e3027;
+  --craft-shadow: rgb(10 6 4 / 0.45);
+  --craft-shadow-deep: rgb(10 6 4 / 0.65);
+
+  color-scheme: dark;
+  background-color: #1f1814;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.055'/%3E%3C/svg%3E"),
+    radial-gradient(120% 85% at 50% 0%, #2d231d 0%, #1f1814 55%, #150f0c 100%);
+}
+
+html[data-craft-theme='dark'] .games-ui .craft-desk-scenery {
+  filter: brightness(0.68) saturate(0.85);
+}
+
+html[data-craft-theme='dark'] .games-ui .paper-kraft {
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 7px,
+      rgb(248 233 200 / 0.035) 7px 9px
+    ),
+    linear-gradient(180deg, rgb(255 236 205 / 0.04), rgb(10 6 4 / 0.2));
+  box-shadow:
+    inset 0 2px 6px rgb(10 6 4 / 0.35),
+    0 4px 0 var(--craft-brown-deep);
+}
+
+.games-ui :is(h1, h2, h3, .craft-display) {
+  font-family: var(--font-craft-display);
+}
+
+.games-ui
+  :is(
+    a[href],
+    button,
+    summary,
+    select,
+    label[for],
+    input[type='checkbox'],
+    input[type='radio'],
+    [role='button'],
+    [role='tab'],
+    [role='switch']
+  ):not(:disabled):not([aria-disabled='true']) {
+  cursor: pointer;
+}
+
+.games-ui :is(button, input, select, textarea):disabled,
+.games-ui [aria-disabled='true'] {
+  cursor: not-allowed;
+}
+
+.games-ui :focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Cut-paper sheet panel with layered thickness and warm contact shadow */
+.paper-panel {
+  position: relative;
+  border: 2px solid var(--craft-brown);
+  border-radius: 14px;
+  background-color: var(--craft-sheet);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23p)' opacity='0.045'/%3E%3C/svg%3E");
+  box-shadow:
+    inset 0 1px 0 var(--craft-panel-highlight),
+    0 4px 0 var(--craft-edge),
+    0 8px 18px var(--craft-shadow);
+}
+
+/* Corrugated kraft cardboard tray */
+.paper-kraft {
+  position: relative;
+  border: 2px solid var(--craft-brown);
+  border-radius: 16px;
+  background-color: var(--craft-kraft);
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 7px,
+      rgb(139 106 74 / 0.07) 7px 9px
+    ),
+    linear-gradient(180deg, rgb(255 248 234 / 0.35), rgb(139 106 74 / 0.08));
+  box-shadow:
+    inset 0 2px 6px rgb(59 40 27 / 0.08),
+    0 4px 0 var(--craft-brown-deep);
+}
+
+/* Washi / masking-tape section banner */
+.paper-tape {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.28em 1em;
+  font-family: var(--font-craft-display);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.15;
+  transform: rotate(-1.1deg);
+  clip-path: polygon(
+    2% 0%,
+    98% 2%,
+    100% 34%,
+    98% 66%,
+    99% 100%,
+    1% 98%,
+    0% 64%,
+    2% 32%
+  );
+  box-shadow: 0 2px 5px var(--craft-shadow);
+}
+.paper-tape-yellow {
+  background: var(--craft-yellow);
+  color: var(--craft-on-bright);
+}
+.paper-tape-teal {
+  background: var(--craft-teal);
+  color: var(--craft-on-bright);
+}
+.paper-tape-coral {
+  background: var(--craft-coral);
+  color: var(--craft-on-bright);
+}
+.paper-tape-purple {
+  background: var(--craft-purple-deep);
+  color: var(--craft-on-deep);
+}
+.paper-tape-green {
+  background: var(--craft-green);
+  color: var(--craft-on-bright);
+}
+.paper-tape-brown {
+  background: var(--craft-brown);
+  color: var(--craft-on-deep);
+}
+
+/* Layered cardboard tactile button */
+.paper-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+  min-height: 44px;
+  border: 2px solid var(--craft-btn-border);
+  border-bottom-width: 4px;
+  border-radius: 10px;
+  padding: 0.45rem 1rem;
+  font-weight: 800;
+  line-height: 1.15;
+  text-decoration: none;
+  box-shadow: 0 2px 6px var(--craft-shadow);
+  transition:
+    transform 0.12s var(--ease),
+    box-shadow 0.14s var(--ease),
+    background-color 0.14s var(--ease),
+    border-color 0.14s var(--ease);
+}
+.paper-btn:hover:not(:disabled) {
+  box-shadow: 0 4px 12px var(--craft-shadow-deep);
+}
+.paper-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  border-bottom-width: 2px;
+  box-shadow: 0 1px 2px var(--craft-shadow);
+}
+.paper-btn:disabled {
+  opacity: 0.5;
+}
+.paper-btn-teal {
+  background: var(--craft-teal-deep);
+  color: var(--craft-on-deep);
+}
+.paper-btn-teal:hover:not(:disabled) {
+  background: #145a4d;
+}
+.paper-btn-yellow {
+  background: var(--craft-yellow);
+  color: var(--craft-on-bright);
+}
+.paper-btn-yellow:hover:not(:disabled) {
+  background: #ffdf82;
+}
+.paper-btn-coral {
+  background: var(--craft-coral);
+  color: var(--craft-on-bright);
+}
+.paper-btn-coral:hover:not(:disabled) {
+  background: #ff9c78;
+}
+.paper-btn-cream {
+  background: var(--craft-sheet);
+  color: var(--craft-ink);
+}
+.paper-btn-cream:hover:not(:disabled) {
+  background: var(--craft-btn-cream-hover);
+}
+.paper-btn-red {
+  background: var(--craft-red-deep);
+  color: var(--craft-on-deep);
+}
+.paper-btn-brown {
+  background: var(--craft-brown);
+  color: var(--craft-on-deep);
+}
+
+/* Text-style actions become tactile cardboard buttons across all games */
 .games-ui button:is(.text-info, .text-mute, .text-err):not(:has(svg)) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.35em;
-  border: 1px solid var(--line-strong);
-  border-radius: 0.6rem;
+  min-height: 40px;
+  border: 2px solid var(--craft-brown);
+  border-bottom-width: 4px;
+  border-radius: 10px;
   padding: 0.42em 0.95em;
-  font-weight: 500;
+  font-weight: 700;
   text-decoration: none;
+  box-shadow: 0 2px 5px var(--craft-shadow);
   transition:
-    transform 0.18s var(--ease),
-    background-color 0.18s var(--ease),
-    border-color 0.18s var(--ease),
-    box-shadow 0.18s var(--ease),
-    color 0.18s var(--ease);
+    transform 0.12s var(--ease),
+    background-color 0.14s var(--ease),
+    border-color 0.14s var(--ease),
+    box-shadow 0.14s var(--ease),
+    color 0.14s var(--ease);
 }
 .games-ui button.text-info:not(:has(svg)) {
-  border-color: transparent;
-  background: var(--info);
-  color: #14161b;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+  border-color: var(--craft-btn-border);
+  background: var(--craft-yellow);
+  color: var(--craft-on-bright);
 }
 .games-ui button.text-info:not(:has(svg)):hover:not(:disabled) {
-  background: #ffffff;
+  background: #ffe085;
+  box-shadow: 0 4px 10px var(--craft-shadow-deep);
 }
 .games-ui button:is(.text-mute, .text-err):not(:has(svg)) {
-  background: color-mix(in oklab, var(--surface) 70%, transparent);
+  background: var(--craft-sheet);
+}
+.games-ui button.text-err:not(:has(svg)) {
+  border-color: var(--err);
+  color: var(--err);
 }
 .games-ui button:is(.text-mute, .text-err):not(:has(svg)):hover:not(:disabled) {
-  border-color: var(--mute);
-  background: var(--surface);
+  border-color: var(--craft-ink);
+  background: var(--craft-btn-cream-hover);
+  box-shadow: 0 4px 10px var(--craft-shadow-deep);
   text-decoration: none;
-}
-.games-ui
-  button:is(.text-info, .text-mute, .text-err):not(:has(svg)):hover:not(
-    :disabled
-  ) {
-  transform: translateY(-1px);
 }
 .games-ui
   button:is(.text-info, .text-mute, .text-err):not(:has(svg)):active:not(
     :disabled
   ) {
-  transform: translateY(0) scale(0.98);
+  transform: translateY(2px);
+  border-bottom-width: 2px;
 }
 .games-ui button:is(.text-info, .text-mute, .text-err):not(:has(svg)):disabled {
   cursor: not-allowed;
   opacity: 0.45;
 }
 
-.games-ui input:not([type='checkbox'], [type='radio'], [type='range']) {
-  border-radius: 0.6rem;
-  background: var(--surface);
-  border-color: var(--line-strong);
+:where(.games-ui) input:not([type='checkbox'], [type='radio'], [type='range']),
+:where(.games-ui) textarea {
+  border: 2px solid var(--craft-brown);
+  border-radius: 10px;
+  background: var(--craft-sheet);
+  color: var(--craft-ink);
   padding: 0.5em 0.8em;
+  box-shadow: inset 0 2px 4px rgb(59 40 27 / 0.08);
   transition:
-    border-color 0.18s var(--ease),
-    box-shadow 0.18s var(--ease);
+    border-color 0.16s var(--ease),
+    box-shadow 0.16s var(--ease);
 }
 .games-ui
-  input:not([type='checkbox'], [type='radio'], [type='range']):focus-visible {
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent);
+  :is(
+    input:not([type='checkbox'], [type='radio'], [type='range']),
+    textarea
+  ):focus-visible {
+  border-color: var(--craft-teal-deep);
+  box-shadow: 0 0 0 3px rgb(43 170 146 / 0.25);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .games-ui .a-bob,
+  .games-ui .a-glow,
+  .games-ui .a-spin,
+  .games-ui .a-fog,
+  .games-ui .a-fog-slow,
+  .games-ui .a-bob-soft,
+  .games-ui .a-tick {
+    animation: none !important;
+  }
 }
 
 @keyframes g-pop {
@@ -655,10 +936,12 @@
 }
 .mj-tile {
   --mj-edge:
-    var(--edge) var(--edge) 0 #1f5a40,
-    calc(var(--edge) * 2) calc(var(--edge) * 2) 0 #164a34,
-    calc(var(--edge) * 2 + 3px) calc(var(--edge) * 2 + 6px) 8px #0007;
-  background: linear-gradient(150deg, #fffdf2 0%, #f1e8cf 100%);
+    var(--edge) var(--edge) 0 #2baa92,
+    calc(var(--edge) * 2) calc(var(--edge) * 2) 0 #1a6e5e,
+    calc(var(--edge) * 2 + 3px) calc(var(--edge) * 2 + 6px) 8px
+      rgb(59 40 27 / 0.28);
+  background: linear-gradient(150deg, #fffdf6 0%, #f8e9c8 100%);
+  border: 1.5px solid #8b6a4a;
   box-shadow: var(--mj-edge);
   transition:
     transform 0.12s ease,
@@ -668,14 +951,14 @@
   transform: translateY(-2px);
 }
 .mj-tile.mj-blocked {
-  filter: brightness(0.8) saturate(0.75);
+  filter: brightness(0.86) saturate(0.75);
   cursor: not-allowed;
 }
 .mj-tile.mj-selected {
   transform: translateY(-4px);
-  background: linear-gradient(150deg, #fff7cf 0%, #f3d77f 100%);
+  background: linear-gradient(150deg, #fff8d6 0%, #ffd666 100%);
   box-shadow:
-    0 0 0 3px #d9b45a,
+    0 0 0 3px #3b281b,
     var(--mj-edge);
 }
 .a-mj-out {
@@ -1127,10 +1410,11 @@
   align-items: center;
   justify-content: center;
   gap: 0.5em;
-  min-height: 2.5rem;
-  border: 2px solid color-mix(in oklab, var(--tone) 55%, transparent);
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--tone) 14%, var(--paper));
+  min-height: 2.75rem;
+  border: 2px solid var(--craft-ink);
+  border-bottom-width: 4px;
+  border-radius: 12px;
+  background: var(--craft-sheet);
   padding: 0.4rem 1.15rem;
   color: var(--tone);
   font-size: 0.8125rem;
@@ -1139,44 +1423,58 @@
   line-height: 1.1;
   text-transform: uppercase;
   white-space: nowrap;
+  box-shadow: 0 3px 8px rgb(59 40 27 / 0.2);
   transition:
-    translate 0.18s var(--ease),
-    scale 0.18s var(--ease),
-    background-color 0.18s var(--ease),
-    border-color 0.18s var(--ease);
+    translate 0.16s var(--ease),
+    scale 0.16s var(--ease),
+    background-color 0.16s var(--ease),
+    border-color 0.16s var(--ease);
 }
 .uno-btn:hover:not(:disabled) {
   translate: 0 -1px;
-  border-color: var(--tone);
-  background: color-mix(in oklab, var(--tone) 24%, var(--paper));
+  background: #fffdf5;
 }
 .uno-btn:active:not(:disabled) {
-  scale: 0.96;
+  translate: 0 2px;
+  border-bottom-width: 2px;
 }
 .uno-btn:disabled {
   cursor: not-allowed;
   opacity: 0.45;
 }
 .uno-btn-go {
-  --tone: var(--accent);
+  --tone: var(--craft-sheet);
+  background: var(--craft-teal-deep);
+}
+.uno-btn-go:hover:not(:disabled) {
+  background: #145a4d;
 }
 .uno-btn-bad {
-  --tone: var(--err);
+  --tone: var(--craft-sheet);
+  background: var(--craft-red-deep);
+}
+.uno-btn-bad:hover:not(:disabled) {
+  background: #9a2929;
 }
 .uno-btn-warn {
-  --tone: var(--hash);
+  --tone: var(--craft-ink);
+  background: var(--craft-yellow);
+}
+.uno-btn-warn:hover:not(:disabled) {
+  background: #ffe085;
 }
 .uno-btn-quiet {
   --tone: var(--mute);
+  background: var(--craft-cream);
 }
 .uno-btn kbd {
-  border: 1px solid color-mix(in oklab, var(--tone) 55%, transparent);
-  border-radius: 0.3rem;
+  border: 1.5px solid currentColor;
+  border-radius: 0.35rem;
   padding: 0 0.35rem;
   font-size: 0.7rem;
 }
 
-/* One card. An `em` is a tenth of its width, so every detail scales with it. */
+/* One card crafted from thick matte cardstock with warm contact shadow */
 .uno-card {
   --w: 3.5rem;
   position: relative;
@@ -1185,11 +1483,12 @@
   width: var(--w);
   height: calc(var(--w) * 1.5);
   font-size: calc(var(--w) / 10);
-  border-radius: 1.3em;
-  background: linear-gradient(160deg, #ffffff, #e4e1d9);
+  border-radius: 1.1em;
+  border: 0.14em solid #3b281b;
+  background: #fff8ea;
   box-shadow:
-    0 0.12em 0 rgb(0 0 0 / 0.4),
-    0 0.7em 1.3em -0.5em rgb(0 0 0 / 0.65);
+    0 0.22em 0 #8b6a4a,
+    0 0.6em 1.1em -0.35em rgb(59 40 27 / 0.38);
   user-select: none;
   -webkit-tap-highlight-color: transparent;
   transition:
@@ -1198,38 +1497,39 @@
     box-shadow 0.2s ease,
     filter 0.25s ease;
 }
-/* the dark side of a Flip deck has a black frame instead of a white one */
+/* the dark side of a Flip deck has a deep cocoa/plum cardboard frame */
 .uno-card-dark {
-  background: linear-gradient(160deg, #34343c, #08080a);
+  background: #3b281b;
+  border-color: #ffd666;
 }
 .uno-card-face {
   position: absolute;
-  inset: 0.6em;
+  inset: 0.55em;
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  border-radius: 0.8em;
-  box-shadow: inset 0 0 0 0.08em rgb(0 0 0 / 0.25);
+  border-radius: 0.65em;
+  box-shadow: inset 0 0 0 0.1em rgb(59 40 27 / 0.22);
 }
 .uno-card-oval {
   position: absolute;
-  inset: 7% 9%;
+  inset: 8% 10%;
   border-radius: 50%;
-  transform: rotate(24deg);
+  transform: rotate(22deg);
   box-shadow:
-    inset 0 -0.35em 0.7em rgb(0 0 0 / 0.2),
-    0 0.15em 0.4em rgb(0 0 0 / 0.3);
+    inset 0 -0.25em 0.5em rgb(59 40 27 / 0.16),
+    0 0.14em 0.3em rgb(59 40 27 / 0.24);
 }
 .uno-card-gloss {
   position: absolute;
   inset: 0;
   pointer-events: none;
   background: linear-gradient(
-    118deg,
-    rgb(255 255 255 / 0.3) 0%,
-    rgb(255 255 255 / 0.07) 30%,
-    transparent 46%
+    135deg,
+    rgb(255 248 234 / 0.22) 0%,
+    transparent 45%,
+    rgb(59 40 27 / 0.08) 100%
   );
 }
 .uno-card-sheen {
@@ -1239,20 +1539,20 @@
   opacity: 0;
   background: linear-gradient(
     100deg,
-    transparent 40%,
-    rgb(255 255 255 / 0.6) 50%,
-    transparent 60%
+    transparent 42%,
+    rgb(255 248 234 / 0.45) 50%,
+    transparent 58%
   );
 }
-/* a card you may play: lifted out of the hand and lit */
+/* a card you may play: lifted out of the hand with a sunny craft border */
 .uno-card-live {
   z-index: 10;
   cursor: pointer;
   translate: 0 -14%;
   box-shadow:
-    0 0 0 0.28em var(--accent),
-    0 0 1.8em 0.15em color-mix(in oklab, var(--accent) 55%, transparent),
-    0 1.2em 1.4em -0.5em rgb(0 0 0 / 0.7);
+    0 0 0 0.28em #ffd666,
+    0 0.3em 0 #8b6a4a,
+    0 1em 1.2em -0.4em rgb(59 40 27 / 0.45);
 }
 @media (hover: hover) {
   .uno-card-live:hover {
@@ -1394,13 +1694,11 @@
  * the line that says what is being asked is a small label above them. */
 .uno-prompt > p {
   max-width: 100%;
-  border-radius: 0.9rem;
-  background: color-mix(in oklab, var(--paper) 86%, transparent);
-  padding: 0.2rem 0.75rem;
-  backdrop-filter: blur(8px);
-}
-.uno-btn {
-  box-shadow: 0 6px 16px -6px rgb(0 0 0 / 0.75);
+  border: 2px solid var(--craft-brown);
+  border-radius: 0.75rem;
+  background: var(--craft-sheet);
+  padding: 0.28rem 0.85rem;
+  box-shadow: 0 3px 0 #c9a97c;
 }
 
 /* the turn clock, as a ring around the player whose turn it is */

@@ -190,10 +190,10 @@ export default function TvHost() {
   }, []);
 
   React.useEffect(() => {
-    if (phase !== 'lobby') return;
+    if (!mounted || phase !== 'lobby') return;
     const ctx = previewRef.current?.getContext('2d');
     if (ctx) drawTrackSurface(ctx, track);
-  }, [phase, track]);
+  }, [mounted, phase, track]);
 
   const shuffleTrack = React.useCallback(() => {
     setTrack(createRandomTrack());
@@ -297,7 +297,7 @@ export default function TvHost() {
   if (!mounted) return null;
 
   return (
-    <div className='mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center gap-4 py-2'>
+    <div className='mx-auto flex w-full max-w-[1440px] flex-1 flex-col justify-center gap-4 py-2'>
       {/* Top Bar */}
       <header className='flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-card/70 px-4 py-3'>
         <div className='flex items-center gap-3'>
@@ -446,7 +446,7 @@ export default function TvHost() {
                   ref={previewRef}
                   width={CANVAS_W}
                   height={CANVAS_H}
-                  className='aspect-video w-28 shrink-0 rounded-lg border border-line-strong bg-[#090d14]'
+                  className='aspect-video w-28 shrink-0 rounded-lg border-2 border-line-strong bg-[#8CBF5A]'
                 />
                 <div className='min-w-0 flex-1'>
                   <p className='text-xs font-semibold tracking-wider text-accent uppercase'>
@@ -456,7 +456,7 @@ export default function TvHost() {
                     {track.name}
                   </p>
                   <p className='text-xs text-mute'>
-                    {TOTAL_LAPS} lap · 3 turbo ⚡ · 3 genangan oli
+                    {TOTAL_LAPS} lap · 3 turbo · 3 genangan oli
                   </p>
                 </div>
                 <button
@@ -507,7 +507,7 @@ export default function TvHost() {
       )}
 
       {(phase === 'playing' || phase === 'over') && (
-        <div className='relative overflow-hidden rounded-2xl border border-line-strong bg-[#090d14] shadow-2xl'>
+        <div className='relative overflow-hidden rounded-2xl border-3 border-line-strong bg-[#8CBF5A] shadow-[0_6px_0_#62472F]'>
           <canvas
             ref={canvasRef}
             width={CANVAS_W}
@@ -523,15 +523,15 @@ export default function TvHost() {
                 return (
                   <div
                     key={k.slot}
-                    className='flex items-center gap-2 rounded-lg border border-white/15 bg-black/70 px-3 py-1.5 text-xs text-white backdrop-blur-sm'
+                    className='flex items-center gap-2 rounded-lg border-2 border-ink bg-card px-3 py-1.5 text-xs text-ink shadow-[0_2px_0_#8B6A4A]'
                   >
-                    <span className='font-bold text-amber-300'>#{idx + 1}</span>
+                    <span className='font-black text-accent'>#{idx + 1}</span>
                     <span
-                      className='size-2.5 rounded-full'
+                      className='size-2.5 rounded-full border border-ink'
                       style={{ backgroundColor: theme.color }}
                     />
-                    <span className='font-semibold'>{k.name}</span>
-                    <span className='text-white/70'>
+                    <span className='font-bold'>{k.name}</span>
+                    <span className='font-semibold text-mute'>
                       Lap {Math.min(k.lap, TOTAL_LAPS)}/{TOTAL_LAPS}
                     </span>
                   </div>
@@ -542,8 +542,8 @@ export default function TvHost() {
 
           {/* Finish Overlay */}
           {phase === 'over' && (
-            <div className='absolute inset-0 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm'>
-              <div className='w-full max-w-md rounded-2xl border border-line-strong bg-card p-6 text-center shadow-2xl'>
+            <div className='absolute inset-0 flex items-center justify-center bg-[#3B281B]/55 p-4'>
+              <div className='paper-panel w-full max-w-md p-6 text-center'>
                 <Trophy
                   aria-hidden
                   className='mx-auto size-10 text-amber-400'

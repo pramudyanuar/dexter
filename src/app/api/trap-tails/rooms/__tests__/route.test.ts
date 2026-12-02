@@ -198,3 +198,55 @@ test('signaling expires in three minutes and the room expires in two hours', asy
     clock.mockRestore();
   }
 });
+
+test('HTTPS relay forwards packets between host and guests and advertises active relays on poll', async () => {
+  const host = newToken();
+  const guest = newToken();
+  const {
+    payload: { code },
+  } = await request({ type: 'create', name: 'Host', token: host });
+  const joined = await request({
+    type: 'join',
+    name: 'OfficeLaptop',
+    code,
+    token: guest,
+  });
+  const guestSeat = joined.payload.seat as number;
+
+  const guestSend = await request(
+    {
+      type: 'relay',
+      code,
+      packets: [{ to: 0, raw: '{"type":"hello"}', reliable: true }],
+    },
+    guest,
+  );
+  expect(guestSend.status).toBe(200);
+  expect(guestSend.payload.packets).toEqual([]);
+
+  const hostPoll = await request({ type: 'poll', code }, host);
+  expect(hostPoll.commands).toBe(2);
+  expect(hostPoll.payload.relays?.[guestSeat]).toBe(true);
+
+  const hostRelay = await request(
+    {
+      type: 'relay',
+      code,
+      packets: [{ to: guestSeat, raw: '{"type":"sync"}', reliable: true }],
+    },
+    host,
+  );
+  expect(hostRelay.status).toBe(200);
+  expect(hostRelay.payload.packets).toEqual([
+    { from: guestSeat, raw: '{"type":"hello"}', reliable: true },
+  ]);
+
+  const guestReceive = await request(
+    { type: 'relay', code, packets: [] },
+    guest,
+  );
+  expect(guestReceive.status).toBe(200);
+  expect(guestReceive.payload.packets).toEqual([
+    { from: 0, raw: '{"type":"sync"}', reliable: true },
+  ]);
+});

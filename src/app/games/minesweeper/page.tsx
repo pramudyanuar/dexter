@@ -43,14 +43,14 @@ const BOARD_SHAKE = [
 
 const NUMBER_COLOR = [
   '',
-  'text-sky-300',
-  'text-emerald-300',
-  'text-rose-300',
-  'text-violet-300',
-  'text-amber-300',
-  'text-cyan-200',
-  'text-fuchsia-200',
-  'text-slate-200',
+  'text-[#1A6E5E]',
+  'text-[#4E7B27]',
+  'text-[#B63434]',
+  'text-[#6D42AB]',
+  'text-[#8B6A4A]',
+  'text-[#2BAA92]',
+  'text-[#3B281B]',
+  'text-[#5E4431]',
 ];
 
 const pad = (n: number) =>

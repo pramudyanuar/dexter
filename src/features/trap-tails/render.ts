@@ -15,6 +15,8 @@ import {
   WebGLRenderer,
 } from 'three';
 
+import { drawOrigamiStar, PAPER } from '@/features/games/papercraft/palette';
+
 import { artSheets, seatsArt, spriteFrame, wardrobe } from './art';
 import { ASPECT, frameRunners, WIDE, wideFrame } from './camera';
 import {
@@ -25,7 +27,12 @@ import {
   workshopStations,
 } from './content';
 import { copy } from './copy';
-import { galleryPieces, ITEMS, trapGallery } from './items';
+import {
+  galleryPieces,
+  ITEMS,
+  trapGallery,
+  trapVisualTransform,
+} from './items';
 import {
   at,
   CRUMBLE_DELAY,
@@ -43,6 +50,10 @@ import {
   windup,
 } from './mechanisms';
 import { type Frame, type Player, STEP } from './movement';
+import {
+  buildBackdropTexture,
+  buildPapercraftSprite,
+} from './papercraft-textures';
 import { itemCopy } from './party-copy';
 import { makeRunner } from './rig';
 
@@ -63,27 +74,32 @@ function labelTexture(text: string, background: string, foreground: string) {
   canvas.width = 512;
   canvas.height = 132;
   const ctx = canvas.getContext('2d')!;
+  // Torn masking-tape / craft-paper sign strip with crisp cocoa border
   ctx.beginPath();
-  ctx.moveTo(6, 7);
-  ctx.lineTo(490, 0);
-  ctx.lineTo(512, 52);
-  ctx.lineTo(497, 122);
-  ctx.lineTo(22, 132);
-  ctx.lineTo(0, 88);
+  ctx.moveTo(10, 10);
+  ctx.lineTo(498, 6);
+  ctx.lineTo(506, 58);
+  ctx.lineTo(496, 122);
+  ctx.lineTo(14, 126);
+  ctx.lineTo(6, 70);
   ctx.closePath();
   ctx.fillStyle = background;
   ctx.fill();
-  ctx.clip();
+  ctx.strokeStyle = PAPER.ink;
+  ctx.lineWidth = 6;
+  ctx.stroke();
+  ctx.save();
+  ctx.setLineDash([12, 8]);
   ctx.strokeStyle = foreground;
-  ctx.globalAlpha = 0.32;
-  ctx.lineWidth = 4;
-  ctx.strokeRect(16, 12, 478, 106);
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = 0.35;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(20, 18, 472, 96);
+  ctx.restore();
   ctx.fillStyle = foreground;
-  ctx.font = `bold ${text.length === 1 ? 104 : 67}px Georgia`;
+  ctx.font = `900 ${text.length === 1 ? 96 : 62}px Georgia, serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 256, 68, 448);
+  ctx.fillText(text, 256, 68, 444);
   return new CanvasTexture(canvas);
 }
 
@@ -92,21 +108,20 @@ function flagTexture() {
   canvas.width = 164;
   canvas.height = 88;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#a94b3c';
-  ctx.beginPath();
-  ctx.moveTo(0, 7);
-  ctx.bezierCurveTo(62, -8, 94, 32, 163, 16);
-  ctx.lineTo(138, 54);
-  ctx.lineTo(157, 85);
-  ctx.bezierCurveTo(85, 97, 46, 61, 0, 78);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = '#e7aa71';
+  // Red construction-paper swallowtail flag with folded yellow star (Style Guide PROPS)
+  ctx.fillStyle = PAPER.red;
+  ctx.strokeStyle = PAPER.ink;
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(6, 67);
-  ctx.bezierCurveTo(54, 54, 101, 83, 146, 76);
+  ctx.moveTo(4, 10);
+  ctx.quadraticCurveTo(80, 2, 158, 16);
+  ctx.lineTo(132, 46);
+  ctx.lineTo(156, 78);
+  ctx.quadraticCurveTo(78, 86, 4, 76);
+  ctx.closePath();
+  ctx.fill();
   ctx.stroke();
+  drawOrigamiStar(ctx, 64, 44, 22, PAPER.yellow, -0.1, 5);
   return new CanvasTexture(canvas);
 }
 
@@ -128,23 +143,36 @@ export async function makeRenderer(
     throw new Error('Trap Tails textures could not be loaded');
   }
 
-  const [orchard, cannery, barrel, loft, ...sheets] = images.map(
-    (image) => (image as PromiseFulfilledResult<Texture>).value,
-  );
+  const orchard = buildBackdropTexture('orchard');
+  const cannery = buildBackdropTexture('cannery');
+  const barrel = buildBackdropTexture('barrel');
+  const loft = buildBackdropTexture('loft');
+  const sheets = images
+    .slice(4)
+    .map((image) => (image as PromiseFulfilledResult<Texture>).value);
+  for (const oldBg of images.slice(0, 4)) {
+    if (oldBg.status === 'fulfilled') oldBg.value.dispose();
+  }
   let renderer: WebGLRenderer;
   try {
-    renderer = new WebGLRenderer({ canvas, alpha: false, antialias: false });
+    renderer = new WebGLRenderer({ canvas, alpha: false, antialias: true });
   } catch (error) {
-    for (const texture of [orchard, cannery, barrel, ...sheets])
+    for (const texture of [orchard, cannery, barrel, loft, ...sheets])
       texture.dispose();
     throw error;
   }
   const geometry = new PlaneGeometry(1, 1);
-  const textures = new Set<Texture>([orchard, cannery, barrel, ...sheets]);
+  const textures = new Set<Texture>([
+    orchard,
+    cannery,
+    barrel,
+    loft,
+    ...sheets,
+  ]);
   const sharedMaterials = new Set<MeshBasicMaterial>();
   const stageMaterials = new Set<MeshBasicMaterial>();
   const scene = new Scene();
-  scene.background = new Color('#c88f79');
+  scene.background = new Color(PAPER.cream);
   const camera = new OrthographicCamera(-16, 16, 9, -9, 0.1, 120);
   camera.position.set(WIDE.x, WIDE.y, 45);
   let wide = WIDE;
@@ -162,6 +190,13 @@ export async function makeRenderer(
   function art(name: string) {
     const cached = cutouts.get(name);
     if (cached) return cached;
+    const crafted = buildPapercraftSprite(name);
+    if (crafted) {
+      setupTexture(crafted);
+      textures.add(crafted);
+      cutouts.set(name, crafted);
+      return crafted;
+    }
     const { x, y, w, h, size, index } = spriteFrame(name);
     const texture = sheets[index].clone();
     texture.repeat.set(w / size, h / size);
@@ -257,7 +292,7 @@ export async function makeRenderer(
   const flag = setupTexture(flagTexture());
   textures.add(flag);
   const directionLabel = setupTexture(
-    labelTexture(copy.goalDirection, '#823b36', '#fde6b5'),
+    labelTexture(copy.goalDirection, PAPER.coral, PAPER.ink),
   );
   textures.add(directionLabel);
   const goalDirection = plane(scene, directionLabel, 1, 1, 0, 0, 2);
@@ -267,11 +302,11 @@ export async function makeRenderer(
     x: number,
     y: number,
     w: number,
-    color = '#283c39',
+    color: string = PAPER.yellow,
   ) {
     let texture = signs.get(text);
     if (!texture) {
-      texture = setupTexture(labelTexture(text, color, '#fde6b5'));
+      texture = setupTexture(labelTexture(text, color, PAPER.ink));
       signs.set(text, texture);
       textures.add(texture);
     }
@@ -463,8 +498,16 @@ export async function makeRenderer(
         -1.05,
         s.type === 'ledge' && !course.theme ? '#9ea8a3' : tint,
       );
-      if (s.type !== 'conveyor') board.rotation.z = (turn * Math.PI) / 2;
-      else if (s.belt === -1) board.scale.x *= -1;
+      if (s.type === 'conveyor') {
+        if (s.belt === -1) board.scale.x = -Math.abs(board.scale.x);
+      } else if (s.type === 'spring') {
+        const visual = trapVisualTransform('spring', turn);
+        board.rotation.z = visual.angle;
+        board.scale.x = Math.abs(board.scale.x) * visual.scaleX;
+        board.scale.y = Math.abs(board.scale.y) * visual.scaleY;
+      } else {
+        board.rotation.z = (turn * Math.PI) / 2;
+      }
       return board;
     });
     belts = course.surfaces.map((s) =>
@@ -731,7 +774,13 @@ export async function makeRenderer(
         mesh.visible = !g.disabled;
       });
       if (g.disabled) return;
-      base.rotation.z = g.kind === 'portal' ? 0 : angle;
+      const visual = trapVisualTransform(g.kind, g.turn);
+      base.rotation.z = visual.angle;
+      const [gw, gh] = GADGET_DIMENSIONS[g.kind];
+      if (g.kind !== 'portal' && g.kind !== 'coin') {
+        base.scale.x = gw * visual.scaleX;
+        base.scale.y = gh * visual.scaleY;
+      }
       if (g.kind === 'drop') {
         const origin = course.gadgets![i];
         const [cord] = extra;
@@ -850,12 +899,17 @@ export async function makeRenderer(
             : 'bolt',
       );
       mesh.material.color.set(bolt.kind === 'puck' ? '#7facc5' : '#ffffff');
-      mesh.scale.set(
-        bolt.kind === 'glider' ? 0.62 : bolt.kind === 'puck' ? 0.24 : 0.43,
-        bolt.kind === 'glider' ? 0.23 : bolt.kind === 'puck' ? 0.24 : 0.16,
-        1,
-      );
-      mesh.rotation.z = (bolt.turn * Math.PI) / 2;
+      const bw =
+        bolt.kind === 'glider' ? 0.62 : bolt.kind === 'puck' ? 0.24 : 0.43;
+      const bh =
+        bolt.kind === 'glider' ? 0.23 : bolt.kind === 'puck' ? 0.24 : 0.16;
+      if (bolt.turn === 2) {
+        mesh.scale.set(-bw, bh, 1);
+        mesh.rotation.z = 0;
+      } else {
+        mesh.scale.set(bw, bh, 1);
+        mesh.rotation.z = (bolt.turn * Math.PI) / 2;
+      }
       mesh.position.set(
         MathUtils.lerp(bolt.from.x, bolt.x, alpha),
         MathUtils.lerp(bolt.from.y, bolt.y, alpha),

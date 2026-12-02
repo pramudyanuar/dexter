@@ -34,11 +34,11 @@ export default function PlayersPanel({
   return (
     <aside
       aria-label={t.players}
-      className='fixed top-16 left-4 z-30 flex w-64 flex-col overflow-hidden rounded-xl border border-line bg-card/70'
+      className='paper-panel fixed top-16 left-4 z-30 flex w-64 flex-col overflow-hidden'
     >
-      <h2 className='border-b border-line px-3 py-2 text-sm font-medium'>
+      <h2 className='border-b-2 border-line bg-surface px-3 py-2 text-sm font-bold text-ink'>
         {t.players}
-        <span className='ml-2 text-xs font-normal text-[var(--mute)]'>
+        <span className='ml-2 rounded-md border border-line-strong bg-card px-1.5 py-0.5 text-xs font-bold text-mute'>
           {seats.length}
         </span>
       </h2>
@@ -51,33 +51,33 @@ export default function PlayersPanel({
             <li
               key={seat}
               className={`flex items-center gap-2 px-3 py-2 text-sm transition-colors ${
-                mine ? 'bg-accent/10' : ''
+                mine ? 'bg-[#FFD666]/25 font-bold text-ink' : ''
               } ${out ? 'opacity-45' : ''}`}
             >
               <span
                 aria-hidden
-                className={`size-2 shrink-0 rounded-full ${
-                  mine ? 'a-glow bg-accent' : 'bg-line-strong'
+                className={`size-2.5 shrink-0 rounded-full border border-[#3B281B] ${
+                  mine ? 'bg-[#2BAA92]' : 'bg-surface'
                 }`}
               />
               <span className='min-w-0 flex-1 truncate'>
                 {seatName(lang, seat, you, room.names)}
                 {room.host === seat && (
-                  <span className='ml-1.5 text-[10px] tracking-wide text-[var(--mute)] uppercase'>
+                  <span className='ml-1.5 rounded bg-surface px-1 py-0.5 text-[10px] font-bold tracking-wide text-mute uppercase'>
                     {t.admin}
                   </span>
                 )}
               </span>
               {strikes > 0 && !out && (
                 <span
-                  className='text-[11px] text-hash'
+                  className='text-[11px] font-bold text-err'
                   title={`${strikes}/${room.maxStrikes}`}
                 >
                   {'!'.repeat(strikes)}
                 </span>
               )}
               {out ? (
-                <span className='text-[11px] text-[var(--mute)]'>{t.out}</span>
+                <span className='text-[11px] text-mute'>{t.out}</span>
               ) : (
                 detail?.(seat)
               )}

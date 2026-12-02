@@ -17,6 +17,13 @@ export const seatSchema = z
   .min(0)
   .max(MAX_SEATS - 1);
 export const sdpSchema = z.string().min(1).max(10_000).startsWith('v=0');
+export const relayPacketSchema = z.object({
+  to: seatSchema.nullable(),
+  raw: z.string().min(1).max(24_000),
+  reliable: z.boolean(),
+});
+export type RelayOut = z.output<typeof relayPacketSchema>;
+export type RelayIn = { from: number; raw: string; reliable: boolean };
 export const admissionSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('create'),
@@ -63,6 +70,11 @@ export const admissionSchema = z.discriminatedUnion('type', [
     code: codeSchema,
     seat: seatSchema.min(1),
   }),
+  z.object({
+    type: z.literal('relay'),
+    code: codeSchema,
+    packets: z.array(relayPacketSchema).max(24),
+  }),
 ]);
 export type Admission = z.output<typeof admissionSchema>;
 export type Session = { code: string; token: string; seat: number };
@@ -74,4 +86,5 @@ export type RoomView = {
   members: (string | null)[];
   offers: (Description | null)[];
   answer: Description | null;
+  relays?: boolean[];
 };

@@ -27,13 +27,18 @@ export const metadata: Metadata = {
   manifest: `/favicon/site.webmanifest`,
 };
 
+const CRAFT_THEME_INIT = `(function(){try{var t=localStorage.getItem('dexter.craftTheme');if(t==='dark'||t==='light'){document.documentElement.dataset.craftTheme=t;}}catch(e){}})();`;
+
 export default function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
   return (
-    <html lang='id'>
+    <html lang='id' suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: CRAFT_THEME_INIT }} />
+      </head>
       <body>{children}</body>
     </html>
   );

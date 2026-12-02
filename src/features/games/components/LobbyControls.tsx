@@ -48,11 +48,11 @@ export function Stepper({
           aria-label={`Decrease ${label}`}
           disabled={disabled || value <= min}
           onClick={() => bump(-1)}
-          className='flex size-7 items-center justify-center rounded-md border border-line-strong text-lg leading-none disabled:opacity-30'
+          className='flex size-8 items-center justify-center rounded-lg border-2 border-b-3 border-line-strong bg-card text-lg leading-none font-bold text-ink transition-colors hover:bg-[#FFD666] hover:text-[#3B281B] active:translate-y-0.5 disabled:opacity-35'
         >
           −
         </button>
-        <span className='min-w-12 text-center text-sm font-semibold tabular-nums'>
+        <span className='min-w-12 text-center text-sm font-bold text-ink tabular-nums'>
           {value === 0 && zero ? zero : value}
         </span>
         <button
@@ -60,7 +60,7 @@ export function Stepper({
           aria-label={`Increase ${label}`}
           disabled={disabled || value >= max}
           onClick={() => bump(1)}
-          className='flex size-7 items-center justify-center rounded-md border border-line-strong text-lg leading-none disabled:opacity-30'
+          className='flex size-8 items-center justify-center rounded-lg border-2 border-b-3 border-line-strong bg-card text-lg leading-none font-bold text-ink transition-colors hover:bg-[#FFD666] hover:text-[#3B281B] active:translate-y-0.5 disabled:opacity-35'
         >
           +
         </button>

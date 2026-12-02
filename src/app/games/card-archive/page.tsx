@@ -4,6 +4,7 @@ import * as React from 'react';
 
 import useStoredState from '@/hooks/useStoredState';
 
+import GameArt from '@/features/games/components/GameArt';
 import GameShell from '@/features/games/components/GameShell';
 import PlayingCard from '@/features/games/components/remo/PlayingCard';
 import {
@@ -22,29 +23,33 @@ import {
   upgradeArchive,
 } from '@/features/games/logic/card-archive';
 import { POKER_HANDS } from '@/features/games/logic/poker';
+import { CraftTape } from '@/features/games/papercraft/CraftDecor';
 
-const primary =
-  'rounded-lg bg-[#e9bb71] px-4 py-2.5 text-sm font-semibold text-[#291b0e] hover:bg-[#f6d499] disabled:opacity-40';
-const secondary =
-  'rounded-lg border border-[#ddc3a4]/35 px-4 py-2.5 text-sm hover:border-[#e9bb71] disabled:opacity-40';
+const primary = 'paper-btn paper-btn-yellow text-sm';
+const secondary = 'paper-btn paper-btn-cream text-sm';
 
 function ScoreGuide() {
   return (
-    <details className='rounded-lg border border-line p-3 text-sm'>
-      <summary className='cursor-pointer font-medium'>
+    <details open className='text-sm'>
+      <summary className='cursor-pointer font-extrabold text-ink'>
         Cara main dan poin kartu
       </summary>
-      <p className='mt-2 text-mute'>
+      <p className='mt-2 leading-relaxed text-mute'>
         Pilih 5 kartu untuk membentuk kombinasi poker. Sisihkan hingga 2 kartu
         lain sebagai bukti. Dua bukti yang cocok dengan kontrak memberi poin
         tambahan. Setelah kumpulan disimpan, kamu mendapat kartu baru jika ronde
         masih berjalan.
       </p>
-      <dl className='mt-3 grid gap-1 sm:grid-cols-2 sm:gap-x-6'>
+      <dl className='mt-3 grid gap-1.5 border-t-2 border-dashed border-line pt-3'>
         {POKER_HANDS.map((name, i) => (
-          <div key={name} className='flex justify-between gap-2'>
-            <dt>{name}</dt>
-            <dd className='tabular-nums'>{ARCHIVE_BASE_POINTS[i]}</dd>
+          <div
+            key={name}
+            className='flex items-center justify-between gap-2 rounded-lg bg-paper px-2.5 py-1'
+          >
+            <dt className='font-semibold text-ink'>{name}</dt>
+            <dd className='font-mono font-black text-accent tabular-nums'>
+              {ARCHIVE_BASE_POINTS[i]}
+            </dd>
           </div>
         ))}
       </dl>
@@ -94,9 +99,9 @@ function ArchiveTable({
   return (
     <section
       aria-label='Meja Arsip Kartu'
-      className='rounded-2xl border border-[#725236] bg-[#241e20] p-4 text-[#fff1d8] shadow-lg sm:p-6'
+      className='paper-panel p-4 text-ink sm:p-6'
     >
-      <header className='flex flex-wrap items-center justify-between gap-2 border-b border-[#e9bb71]/20 pb-3'>
+      <header className='flex flex-wrap items-center justify-between gap-2 border-b-2 border-dashed border-line-strong pb-3'>
         <h2 className='font-semibold'>
           Ronde {run.round + 1} / {ARCHIVE_TARGETS.length}
         </h2>
@@ -115,12 +120,12 @@ function ArchiveTable({
         <>
           <div className='mt-4 flex flex-wrap items-start justify-between gap-3'>
             <div>
-              <h3 className='text-sm font-semibold text-[#ffd690]'>
+              <h3 className='text-sm font-black text-[#875C12]'>
                 {contract.name} · +{archiveProofPoints(run)} poin
               </h3>
-              <p className='mt-1 text-sm text-[#e5d3be]'>{contract.rule}</p>
+              <p className='mt-1 text-sm text-mute'>{contract.rule}</p>
             </div>
-            <p className='text-xs text-[#e5d3be]'>
+            <p className='text-xs font-bold text-mute'>
               {run.attempts} pengambilan tersisa · {run.redraws} kali tukar
             </p>
           </div>
@@ -133,7 +138,7 @@ function ArchiveTable({
               type='button'
               aria-pressed={mode === 'scored'}
               onClick={() => setMode('scored')}
-              className={`${secondary} aria-pressed:border-[#e9bb71] aria-pressed:bg-[#e9bb71]/15`}
+              className={`${secondary} aria-pressed:border-[#3B281B] aria-pressed:bg-[#FFD666] aria-pressed:text-[#3B281B]`}
             >
               Kombinasi {scored.length}/5
             </button>
@@ -141,7 +146,7 @@ function ArchiveTable({
               type='button'
               aria-pressed={mode === 'proof'}
               onClick={() => setMode('proof')}
-              className={`${secondary} aria-pressed:border-[#c9affb] aria-pressed:bg-[#c9affb]/15`}
+              className={`${secondary} aria-pressed:border-ink aria-pressed:bg-[#8B5CCB]/25`}
             >
               Bukti {proof.length}/2
             </button>
@@ -164,7 +169,7 @@ function ArchiveTable({
                   />
                   {(inScored || inProof) && (
                     <span
-                      className={`pointer-events-none absolute inset-x-0 bottom-0 text-center text-[10px] font-semibold ${inScored ? 'text-[#ffd690]' : 'text-[#d9c5ff]'}`}
+                      className={`pointer-events-none absolute inset-x-0 bottom-0 text-center text-[10px] font-extrabold ${inScored ? 'text-[#875C12]' : 'text-[#6D42AB]'}`}
                     >
                       {inScored ? 'Kombinasi' : 'Bukti'}
                     </span>
@@ -173,7 +178,7 @@ function ArchiveTable({
               );
             })}
           </div>
-          <p className='mb-3 text-sm' aria-live='polite'>
+          <p className='mb-3 text-sm font-bold text-ink' aria-live='polite'>
             {preview
               ? `${POKER_HANDS[preview.category]} · ${preview.base + preview.bonus} poin${preview.bonus ? ` (+${preview.bonus} dari bukti)` : ''}`
               : run.last
@@ -204,13 +209,13 @@ function ArchiveTable({
               Tukar kartu
             </button>
           </div>
-          <p id='archive-exchange-help' className='mt-2 text-xs text-[#e5d3be]'>
+          <p id='archive-exchange-help' className='mt-2 text-xs text-mute'>
             Untuk menukar, pilih 1–3 kartu di bagian Kombinasi.
           </p>
         </>
       ) : run.phase === 'upgrade' ? (
         <div className='mt-4'>
-          <h3 className='font-semibold'>
+          <h3 className='font-bold text-ink'>
             Target tercapai. Pilih satu upgrade.
           </h3>
           <ul className='mt-3 grid gap-2 sm:grid-cols-3'>
@@ -225,13 +230,13 @@ function ArchiveTable({
                 <li key={id}>
                   <button
                     type='button'
-                    className={`${secondary} h-full w-full text-left`}
+                    className={`${secondary} h-full w-full flex-col items-start text-left`}
                     onClick={() => next(upgradeArchive(run, id))}
                   >
-                    <span className='block font-semibold text-[#ffd690]'>
+                    <span className='block font-black text-[#875C12]'>
                       {item.name}
                     </span>
-                    <span className='mt-1 block text-xs text-[#e5d3be]'>
+                    <span className='mt-1 block text-xs font-normal text-mute'>
                       {item.description}
                     </span>
                   </button>
@@ -266,31 +271,63 @@ export default function CardArchivePage() {
 
   return (
     <GameShell name='card-archive' xwide fit>
-      <div className='mx-auto grid w-full max-w-3xl gap-4 pb-4'>
-        <header>
-          <h1 className='text-2xl font-semibold'>Arsip Kartu</h1>
-          {!run && (
-            <p className='mt-1 text-sm text-mute'>
-              Susun koleksi poker dan sisihkan kartu sebagai bukti. Penuhi lima
-              target dalam satu ekspedisi.
-            </p>
+      <div className='mx-auto my-auto grid w-full max-w-6xl items-start gap-6 pb-6 lg:grid-cols-[1.45fr_0.85fr]'>
+        <div className='space-y-4'>
+          {run ? (
+            <>
+              <header className='flex items-center justify-between gap-3'>
+                <h1 className='text-3xl font-black tracking-tight text-ink'>
+                  Arsip Kartu
+                </h1>
+                <CraftTape tone='teal' className='text-xs'>
+                  Ekspedisi Aktif
+                </CraftTape>
+              </header>
+              <ArchiveTable
+                key={run.seed}
+                run={run}
+                onChange={setRun}
+                onStart={start}
+              />
+            </>
+          ) : (
+            <section className='paper-panel overflow-hidden'>
+              <div className='grid items-center md:grid-cols-[1.1fr_0.9fr]'>
+                <div className='p-6 sm:p-8'>
+                  <CraftTape tone='yellow' className='text-xs'>
+                    Ekspedisi Poker Solo
+                  </CraftTape>
+                  <h1 className='mt-3 text-4xl font-black tracking-tight text-ink'>
+                    Arsip Kartu
+                  </h1>
+                  <p className='mt-2.5 text-sm leading-relaxed text-mute sm:text-base'>
+                    Susun koleksi poker dan sisihkan kartu sebagai bukti. Penuhi
+                    lima target kontrak dalam satu ekspedisi.
+                  </p>
+                  <div className='mt-5'>
+                    <button type='button' className={primary} onClick={start}>
+                      Mulai ekspedisi
+                    </button>
+                  </div>
+                </div>
+                <div className='border-t-2 border-line-strong bg-paper p-4 md:border-t-0 md:border-l-2'>
+                  <div className='aspect-[8/5] overflow-hidden rounded-xl border-2 border-line bg-paper'>
+                    <GameArt id='card-archive' />
+                  </div>
+                </div>
+              </div>
+            </section>
           )}
-        </header>
-        {run ? (
-          <ArchiveTable
-            key={run.seed}
-            run={run}
-            onChange={setRun}
-            onStart={start}
-          />
-        ) : (
-          <div>
-            <button type='button' className={primary} onClick={start}>
-              Mulai ekspedisi
-            </button>
+        </div>
+
+        <aside className='paper-panel p-5'>
+          <CraftTape tone='coral' className='text-xs'>
+            Buku Catatan Poin
+          </CraftTape>
+          <div className='mt-3'>
+            <ScoreGuide />
           </div>
-        )}
-        <ScoreGuide />
+        </aside>
       </div>
     </GameShell>
   );

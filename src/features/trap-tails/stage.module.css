@@ -1,12 +1,12 @@
 .frame {
-  --wood-ink: #fff2d3;
-  --wood-dark: #2e272b;
-  --wood-accent: #f3bd7e;
+  --wood-ink: #3b281b;
+  --wood-dark: #fff8ea;
+  --wood-accent: #ffd666;
   display: grid;
   flex: 1;
   min-height: 0;
   place-items: center;
-  background: #201b23;
+  background: #ead5ad;
 }
 
 .stage {
@@ -15,8 +15,11 @@
   width: min(100%, calc(100dvh * 16 / 9));
   aspect-ratio: 16 / 9;
   overflow: hidden;
+  border: 3px solid #8b6a4a;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgb(59 40 27 / 0.22);
   color: var(--wood-ink);
-  background: #bd887a url('/games/trap-tails/orchard.webp') center / cover;
+  background: #f8e9c8;
 }
 
 .stage > canvas {
@@ -48,25 +51,31 @@
 }
 
 .masthead {
-  color: #33272b;
-  text-shadow: 0 1px #ffd6af60;
+  border: 2px solid #3b281b;
+  border-radius: 12px;
+  padding: 6px 14px;
+  background: #fff8eaf0;
+  color: #3b281b;
+  box-shadow: 0 3px 0 #8b6a4a;
 }
 
 .masthead p {
-  margin: 0 0 3px 2px;
-  font-size: clamp(8px, 0.93vw, 13px);
-  font-weight: 750;
-  letter-spacing: 0.18em;
-  line-height: 1;
+  margin: 0 0 2px;
+  color: #1a6e5e;
+  font-size: clamp(10px, 0.95vw, 13px);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  line-height: 1.1;
   text-transform: uppercase;
 }
 
 .masthead h1 {
   margin: 0;
+  color: #3b281b;
   font:
-    900 clamp(1.45rem, 4.3vw, 4.65rem) / 0.97 Georgia,
+    900 clamp(1.35rem, 3.2vw, 3.4rem) / 1 Georgia,
     serif;
-  letter-spacing: -0.065em;
+  letter-spacing: -0.04em;
 }
 
 .tools,
@@ -85,24 +94,29 @@
   min-width: 44px;
   min-height: 44px;
   place-items: center;
-  border: 1px solid #fff0d34d;
-  border-radius: 4px;
+  border: 2px solid #3b281b;
+  border-bottom-width: 4px;
+  border-radius: 10px;
   background: var(--wood-dark);
   color: var(--wood-ink);
-  box-shadow: 0 2px 0 #34252b55;
+  box-shadow: 0 3px 8px rgb(59 40 27 / 0.18);
+  font-weight: 800;
   cursor: pointer;
-  transition: background 120ms ease;
+  transition:
+    transform 120ms ease,
+    background 120ms ease;
 }
 
 .tools button:first-child {
-  padding-inline: 8px;
+  padding-inline: 10px;
 }
 
 .options select,
 .notice button {
-  padding: 0 9px;
+  padding: 0 10px;
   font:
-    650 12px system-ui,
+    800 12px 'Trebuchet MS',
+    system-ui,
     sans-serif;
 }
 
@@ -110,11 +124,13 @@
 .options button:hover,
 .options select:hover,
 .notice button:hover {
-  background: #564049;
+  background: #ffd666;
+  color: #3b281b;
+  box-shadow: 0 4px 10px rgb(59 40 27 / 0.24);
 }
 
 .stage :is(button, select):focus-visible {
-  outline: 3px solid var(--wood-accent);
+  outline: 3px solid #1a6e5e;
   outline-offset: 2px;
 }
 
@@ -124,31 +140,35 @@
 }
 
 .options button[aria-pressed='true'] {
-  background: var(--wood-ink);
-  color: var(--wood-dark);
+  background: #1a6e5e;
+  color: #fff8ea;
 }
 
 .keys {
   gap: 13px;
-  border: 1px solid #fff0d345;
-  border-radius: 4px;
+  border: 2px solid #8b6a4a;
+  border-bottom-width: 4px;
+  border-radius: 10px;
   padding: 8px 13px;
-  color: var(--wood-ink);
-  background: #2e272bf0;
+  color: #3b281b;
+  background: #fff8eaf2;
   font:
-    600 12px system-ui,
+    700 12px 'Trebuchet MS',
+    system-ui,
     sans-serif;
   white-space: nowrap;
 }
 
 .keys kbd {
-  border: 1px solid #f9dcb966;
-  border-bottom-width: 2px;
-  border-radius: 3px;
-  padding: 1px 4px;
-  color: var(--wood-accent);
+  border: 1.5px solid #3b281b;
+  border-bottom-width: 3px;
+  border-radius: 5px;
+  padding: 1px 5px;
+  background: #ffd666;
+  color: #3b281b;
   font:
-    700 11px system-ui,
+    800 11px 'Trebuchet MS',
+    system-ui,
     sans-serif;
 }
 
@@ -164,11 +184,13 @@
 
 .status > span,
 .notice {
-  border: 1px solid #d2a982;
-  border-radius: 3px;
-  background-color: #32282ef5;
-  box-shadow: 0 5px 20px #28212b55;
-  padding: 12px 20px;
+  border: 2px solid #3b281b;
+  border-bottom-width: 4px;
+  border-radius: 12px;
+  background-color: #fff8ea;
+  color: #3b281b;
+  box-shadow: 0 6px 20px rgb(59 40 27 / 0.24);
+  padding: 14px 22px;
 }
 
 .notice p {

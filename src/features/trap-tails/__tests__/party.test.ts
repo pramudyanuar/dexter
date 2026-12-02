@@ -10,6 +10,7 @@ import {
   partyCourses,
   previewPlacement,
   startPositions,
+  trapVisualTransform,
 } from '../items';
 import {
   CRATE_OPEN_TICK,
@@ -32,6 +33,27 @@ import {
   windup,
 } from '../mechanisms';
 import { type Input, newRun, stepRun, touchesCoin } from '../movement';
+
+test('trapVisualTransform mirrors horizontal launchers and flips ceiling spikes cleanly', () => {
+  expect(trapVisualTransform('arrow', 2)).toEqual({
+    css: 'scaleX(-1)',
+    angle: 0,
+    scaleX: -1,
+    scaleY: 1,
+  });
+  expect(trapVisualTransform('fan', 2).scaleX).toBe(-1);
+  expect(trapVisualTransform('piston', 2).scaleX).toBe(-1);
+  expect(trapVisualTransform('conveyor', 2).css).toBe('scaleX(-1)');
+  expect(trapVisualTransform('spikes', 2)).toEqual({
+    css: 'scaleY(-1)',
+    angle: 0,
+    scaleX: 1,
+    scaleY: -1,
+  });
+  expect(trapVisualTransform('spring', 2).scaleY).toBe(-1);
+  expect(trapVisualTransform('portal', 2).css).toBe('none');
+  expect(trapVisualTransform('plank', 1).angle).toBeCloseTo(Math.PI / 2);
+});
 
 const rules = {
   seats: 2,

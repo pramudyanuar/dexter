@@ -68,7 +68,7 @@ function DominoTile({
       data-tile={`${tile[0]}-${tile[1]}`}
       data-playable={playable ? 'true' : undefined}
       aria-label={`kartu ${tile[0]} dan ${tile[1]}`}
-      className={`${animate ? 'a-pop' : ''} flex shrink-0 overflow-hidden rounded-md border-2 bg-[#f8f4e8] shadow-[0_2px_4px_rgb(0_0_0/0.4)] transition-all duration-200 ${
+      className={`${animate ? 'a-pop' : ''} flex shrink-0 overflow-hidden rounded-lg border-2 border-ink bg-[#FFF8EA] shadow-[0_3px_0_#8B6A4A] transition-all duration-200 ${
         vertical ? 'h-[4.5rem] w-9 flex-col' : 'h-9 w-[4.5rem] flex-row'
       } ${
         playable
@@ -206,7 +206,7 @@ function Domino() {
 
             <div
               data-testid='board'
-              className='mb-3 flex min-h-28 flex-wrap items-center justify-center gap-1 rounded-xl bg-[#1f6b4a] p-3 shadow-inner'
+              className='mb-3 flex min-h-28 flex-wrap items-center justify-center gap-1 rounded-2xl border-3 border-ink bg-[#2BAA92] p-3 shadow-[inset_0_3px_8px_rgba(59,40,27,0.22)]'
             >
               {empty && (
                 <span className='text-sm text-white/70'>

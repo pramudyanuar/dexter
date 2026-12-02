@@ -362,7 +362,7 @@ function Chess() {
                         };
                       }}
                       className={`relative flex aspect-square items-center justify-center ${
-                        light ? 'bg-[#ebecd0]' : 'bg-[#739552]'
+                        light ? 'bg-[#F8E9C8]' : 'bg-[#8CBF5A]'
                       } ${wasLast ? 'brightness-110 saturate-150' : ''} ${
                         isFrom ? 'ring-4 ring-accent ring-inset' : ''
                       } ${draggable ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
@@ -420,7 +420,7 @@ function Chess() {
                           setPromoting(null);
                           setFrom(null);
                         }}
-                        className='rounded-md border border-line bg-[#739552] p-2 transition-transform hover:scale-110'
+                        className='rounded-lg border-2 border-ink bg-[#8CBF5A] p-2 shadow-[0_2px_0_#62472F] transition-transform hover:scale-110'
                       >
                         <Glyph piece={`${mine}${p}`} />
                       </button>

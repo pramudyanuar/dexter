@@ -14,28 +14,32 @@ export default function LeaderboardTable({
   const unit = scoreUnit(game);
   return (
     <table className='w-full text-left text-sm'>
-      <thead className='border-b border-line text-xs text-[var(--mute)]'>
+      <thead className='border-b-2 border-line-strong bg-surface text-xs font-extrabold text-ink'>
         <tr>
-          <th className='w-16 px-4 py-2.5 font-medium'>Rank</th>
-          <th className='px-4 py-2.5 font-medium'>Pemain</th>
-          {showMeta && <th className='px-4 py-2.5 font-medium'>Catatan</th>}
-          <th className='px-4 py-2.5 text-right font-medium capitalize'>
-            {unit}
-          </th>
+          <th className='w-16 px-4 py-2.5'>Rank</th>
+          <th className='px-4 py-2.5'>Pemain</th>
+          {showMeta && <th className='px-4 py-2.5'>Catatan</th>}
+          <th className='px-4 py-2.5 text-right capitalize'>{unit}</th>
         </tr>
       </thead>
       <tbody className='divide-y divide-line'>
         {entries.map((entry, idx) => (
-          <tr key={entry.id} className='hover:bg-card/50'>
+          <tr key={entry.id} className='hover:bg-[#FFD666]/25'>
             <td className='px-4 py-2.5 font-mono text-xs'>
               {idx === 0 ? (
-                <span className='font-semibold text-[#e4b34a]'>#1</span>
+                <span className='inline-block rounded-md border border-[#3B281B] bg-[#FFD666] px-1.5 py-0.5 font-black text-[#3B281B]'>
+                  #1
+                </span>
               ) : idx === 1 ? (
-                <span className='font-semibold text-[#c0c4cc]'>#2</span>
+                <span className='inline-block rounded-md border border-line-strong bg-surface px-1.5 py-0.5 font-bold text-ink'>
+                  #2
+                </span>
               ) : idx === 2 ? (
-                <span className='font-semibold text-[#cd8a5b]'>#3</span>
+                <span className='inline-block rounded-md border border-[#3B281B] bg-[#FF8A61] px-1.5 py-0.5 font-bold text-[#3B281B]'>
+                  #3
+                </span>
               ) : (
-                <span className='text-[var(--mute)]'>#{idx + 1}</span>
+                <span className='font-semibold text-mute'>#{idx + 1}</span>
               )}
             </td>
             <td className='px-4 py-2.5 font-medium text-ink'>

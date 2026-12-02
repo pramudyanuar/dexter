@@ -1,4 +1,13 @@
 import {
+  drawCutPaperRect,
+  drawOrigamiStar,
+  drawPaperCharacterHead,
+  drawPaperWater,
+  overlayPaperGrain,
+  PAPER,
+  PAPER_PLAYER_COLORS,
+} from '@/features/games/papercraft/palette';
+import {
   type ControllerInput,
   EMPTY_INPUT,
   TV_SLOTS,
@@ -432,156 +441,200 @@ export function stepSumo(
 }
 
 export function drawSumoArena(ctx: CanvasRenderingContext2D, state: SumoState) {
-  ctx.imageSmoothingEnabled = false;
-  const sx = state.shakeTimer > 0 ? Math.round((Math.random() - 0.5) * 4) : 0;
-  const sy = state.shakeTimer > 0 ? Math.round((Math.random() - 0.5) * 4) : 0;
+  ctx.imageSmoothingEnabled = true;
 
   ctx.save();
-  ctx.translate(sx, sy);
-
-  // Pixel water backdrop with animated wave highlights
-  ctx.fillStyle = '#0c2340';
-  ctx.fillRect(0, 0, SUMO_W, SUMO_H);
-  ctx.fillStyle = '#153a66';
-  for (let wy = 24; wy < SUMO_H; wy += 16) {
-    const offset = Math.round(Math.sin(state.waterPhase + wy) * 6);
-    for (let wx = 12; wx < SUMO_W; wx += 36) {
-      ctx.fillRect(wx + offset, wy, 14, 2);
-    }
+  const cw = ctx.canvas?.width ?? 0;
+  const ch = ctx.canvas?.height ?? 0;
+  if (cw > 0 && ch > 0 && (cw !== SUMO_W || ch !== SUMO_H)) {
+    ctx.scale(cw / SUMO_W, ch / SUMO_H);
   }
 
-  // Ring shadow in water
-  ctx.fillStyle = '#07172b';
+  // Layered flowing teal & cream paper-strip water
+  drawPaperWater(ctx, 0, 0, SUMO_W, SUMO_H, state.waterPhase);
+
+  // Contact shadow in water beneath cardboard island
+  ctx.fillStyle = 'rgba(26, 94, 82, 0.45)';
   ctx.beginPath();
-  ctx.arc(CX, CY + 4, state.ringRadius + 3, 0, Math.PI * 2);
+  ctx.arc(CX + 2, CY + 8, state.ringRadius + 4, 0, Math.PI * 2);
   ctx.fill();
 
-  // Outer warning rim (flashes when shrinking small)
+  // Corrugated cardboard base thickness
+  ctx.fillStyle = PAPER.brownDeep;
+  ctx.beginPath();
+  ctx.arc(CX, CY + 5, state.ringRadius + 3.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Outer cardboard rim (flashes coral/red when shrinking small)
   const danger = state.ringRadius < 52;
   ctx.fillStyle =
-    danger && Math.floor(state.waterPhase * 2) % 2 === 0
-      ? '#ef4444'
-      : '#d97706';
+    danger && Math.floor(state.waterPhase * 2.5) % 2 === 0
+      ? PAPER.red
+      : PAPER.brown;
   ctx.beginPath();
-  ctx.arc(CX, CY, state.ringRadius + 3, 0, Math.PI * 2);
+  ctx.arc(CX, CY, state.ringRadius + 3.5, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = PAPER.ink;
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
 
-  // Sand / Dohyo clay ring
-  ctx.fillStyle = '#e7c68b';
+  // Warm cream cut-paper Dohyo floor
+  ctx.fillStyle = PAPER.cream;
   ctx.beginPath();
   ctx.arc(CX, CY, state.ringRadius, 0, Math.PI * 2);
   ctx.fill();
 
-  // Inner sumo circle & starting marks
-  ctx.strokeStyle = '#b45309';
-  ctx.lineWidth = 2;
+  // Stitched inner paper boundary ring & kraft center marks
+  ctx.save();
+  ctx.strokeStyle = danger ? PAPER.red : PAPER.coral;
+  ctx.lineWidth = 1.8;
+  ctx.setLineDash([5, 3]);
   ctx.beginPath();
   ctx.arc(CX, CY, Math.max(8, state.ringRadius - 6), 0, Math.PI * 2);
   ctx.stroke();
+  ctx.restore();
 
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillRect(CX - 10, CY - 4, 3, 8);
-  ctx.fillRect(CX + 7, CY - 4, 3, 8);
+  ctx.fillStyle = PAPER.brown;
+  ctx.fillRect(CX - 11, CY - 5, 3, 10);
+  ctx.fillRect(CX + 8, CY - 5, 3, 10);
 
-  // Power orb (golden onigiri/star)
+  // Power-up: spinning folded golden origami star
   if (state.orb.active) {
-    const ox = Math.round(state.orb.x);
-    const oy =
-      Math.round(state.orb.y) + Math.round(Math.sin(state.waterPhase * 2) * 2);
-    ctx.fillStyle = '#fbbf24';
-    ctx.fillRect(ox - 4, oy - 4, 8, 8);
-    ctx.fillStyle = '#fef08a';
-    ctx.fillRect(ox - 2, oy - 2, 4, 4);
+    const ox = state.orb.x;
+    const oy = state.orb.y + Math.sin(state.waterPhase * 2.4) * 2.5;
+    drawOrigamiStar(ctx, ox, oy, 7.5, PAPER.yellow, state.waterPhase * 1.6, 5);
   }
 
-  // Particles
+  // Cut-paper scraps & star particles
   for (const pt of state.particles) {
+    ctx.save();
+    ctx.translate(pt.x, pt.y);
+    ctx.rotate(pt.life * 8);
     ctx.fillStyle = pt.color;
-    ctx.fillRect(Math.round(pt.x), Math.round(pt.y), pt.size, pt.size);
+    ctx.fillRect(-pt.size * 0.7, -pt.size * 0.7, pt.size * 1.4, pt.size * 1.4);
+    ctx.restore();
   }
 
-  // Pixel Sumo Fighters
+  // Big-headed handcrafted papercraft Sumo dolls
   for (const f of state.fighters) {
     if (!f.alive) continue;
-    const fx = Math.round(f.x);
-    const fy = Math.round(f.y);
-    const theme = TV_SLOTS[f.slot] ?? TV_SLOTS[0];
-    const scale = f.giantTimer > 0 ? 1.4 : 1;
-    const step =
-      Math.hypot(f.vx, f.vy) > 10 ? Math.round(Math.sin(f.walkPhase)) : 0;
+    const fx = f.x;
+    const fy = f.y;
+    const slotTheme =
+      PAPER_PLAYER_COLORS[f.slot % PAPER_PLAYER_COLORS.length] ??
+      PAPER_PLAYER_COLORS[0];
+    const scale = f.giantTimer > 0 ? 1.38 : 1;
+    const step = Math.hypot(f.vx, f.vy) > 10 ? Math.sin(f.walkPhase) * 1.6 : 0;
 
     ctx.save();
     ctx.translate(fx, fy);
     ctx.scale(scale, scale);
 
-    // Shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    ctx.fillRect(-7, 6, 14, 3);
+    // Warm paper contact shadow
+    ctx.fillStyle = PAPER.shadow;
+    ctx.beginPath();
+    ctx.ellipse(0, 8, 9, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
 
-    // Legs
-    ctx.fillStyle = '#fde68a';
-    ctx.fillRect(-5, 4 + step, 3, 3);
-    ctx.fillRect(2, 4 - step, 3, 3);
-
-    // Sumo body + colored mawashi belt
-    ctx.fillStyle = '#fbbf24';
-    ctx.fillRect(-6, -4, 12, 8);
-    ctx.fillStyle = theme.color;
-    ctx.fillRect(-6, 1, 12, 4);
-
-    // Head + topknot
-    ctx.fillStyle = '#fde68a';
-    ctx.fillRect(-4, -9, 8, 5);
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(-2, -11, 4, 2);
-
-    // Charge aura
+    // Charge origami burst ring
     if (f.chargeTimer > 0) {
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(-8, -11, 16, 18);
+      drawOrigamiStar(ctx, 0, 0, 15, PAPER.yellow, state.waterPhase * 4, 8);
     }
+
+    // Stubby cardboard legs
+    ctx.fillStyle = PAPER.kraft;
+    ctx.strokeStyle = PAPER.ink;
+    ctx.lineWidth = 1;
+    ctx.fillRect(-5.5, 4 + step, 3.5, 4);
+    ctx.strokeRect(-5.5, 4 + step, 3.5, 4);
+    ctx.fillRect(2, 4 - step, 3.5, 4);
+    ctx.strokeRect(2, 4 - step, 3.5, 4);
+
+    // Chunky folded sumo body + felt mawashi belt
+    drawCutPaperRect(ctx, -7, -3, 14, 9, 3, '#F2CFA0', {
+      stroke: PAPER.ink,
+      lineWidth: 1.1,
+      shadowOffset: 0,
+    });
+    ctx.fillStyle = slotTheme.main;
+    ctx.fillRect(-7, 1.5, 14, 4.5);
+    ctx.strokeStyle = PAPER.ink;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(-7, 1.5, 14, 4.5);
+
+    // Oversized expressive papercraft head
+    drawPaperCharacterHead(ctx, {
+      x: 0,
+      y: -7.5,
+      size: 13.5,
+      skin: PAPER.sheet,
+      hatColor: PAPER.ink,
+      trimColor: slotTheme.main,
+      expression: f.chargeTimer > 0 ? 'fierce' : 'happy',
+      facing: f.dirX >= 0 ? 1 : -1,
+    });
 
     ctx.restore();
 
-    // Player tag
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 6px monospace';
+    // Small craft-paper tag above fighter
+    ctx.fillStyle = PAPER.sheet;
+    ctx.strokeStyle = PAPER.ink;
+    ctx.lineWidth = 0.9;
+    const tagY = fy - 19 * scale;
+    ctx.fillRect(fx - 8, tagY - 5, 16, 8);
+    ctx.strokeRect(fx - 8, tagY - 5, 16, 8);
+    ctx.fillStyle = PAPER.ink;
+    ctx.font = 'bold 6.5px "Trebuchet MS", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(`P${f.slot + 1}`, fx, fy - Math.round(13 * scale));
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`P${f.slot + 1}`, fx, tagY - 0.5);
   }
 
-  ctx.restore();
+  overlayPaperGrain(ctx, 0, 0, SUMO_W, SUMO_H, 0.55);
 
-  // Top Scoreboard Strip
-  ctx.fillStyle = '#090d14';
-  ctx.fillRect(0, 0, SUMO_W, 18);
-  ctx.font = 'bold 8px monospace';
+  // Warm kraft paper top scoreboard strip
+  ctx.fillStyle = PAPER.kraft;
+  ctx.fillRect(0, 0, SUMO_W, 20);
+  ctx.fillStyle = PAPER.brown;
+  ctx.fillRect(0, 18.5, SUMO_W, 1.8);
+  ctx.font = 'bold 8.5px "Trebuchet MS", sans-serif';
   ctx.textBaseline = 'middle';
 
   const spacing = SUMO_W / Math.max(state.fighters.length, 1);
   state.fighters.forEach((f, idx) => {
-    const theme = TV_SLOTS[f.slot] ?? TV_SLOTS[0];
+    const slotTheme =
+      PAPER_PLAYER_COLORS[f.slot % PAPER_PLAYER_COLORS.length] ??
+      PAPER_PLAYER_COLORS[0];
     const tx = Math.round(spacing * (idx + 0.5));
-    ctx.fillStyle = theme.color;
-    ctx.textAlign = 'center';
-    ctx.fillText(`P${f.slot + 1}:${f.score}/${WIN_SCORE}`, tx, 9);
+    ctx.fillStyle = slotTheme.main;
+    ctx.fillRect(tx - 30, 3.5, 8, 12);
+    ctx.strokeStyle = PAPER.ink;
+    ctx.lineWidth = 0.8;
+    ctx.strokeRect(tx - 30, 3.5, 8, 12);
+    ctx.fillStyle = PAPER.ink;
+    ctx.textAlign = 'left';
+    ctx.fillText(`P${f.slot + 1}: ${f.score}/${WIN_SCORE}`, tx - 19, 10);
   });
 
-  // Round over banner
+  // Round over cut-paper tape banner
   if (state.roundOverTimer > 0) {
-    ctx.fillStyle = 'rgba(9, 13, 20, 0.85)';
-    ctx.fillRect(CX - 78, CY - 18, 156, 36);
-    ctx.strokeStyle = '#fbbf24';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(CX - 78, CY - 18, 156, 36);
-    ctx.fillStyle = '#fde047';
-    ctx.font = 'bold 11px monospace';
+    drawCutPaperRect(ctx, CX - 86, CY - 20, 172, 40, 8, PAPER.yellow, {
+      stroke: PAPER.ink,
+      lineWidth: 2,
+      thickness: 3,
+      thicknessColor: PAPER.brownDeep,
+    });
+    ctx.fillStyle = PAPER.ink;
+    ctx.font = '900 10.5px Georgia, serif';
     ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     const label =
       state.roundWinnerSlot !== null
         ? `RONDE ${state.round}: P${state.roundWinnerSlot + 1} MENANG!`
         : `RONDE ${state.round} SERI!`;
     ctx.fillText(label, CX, CY + 1);
   }
+
+  ctx.restore();
+  void TV_SLOTS;
 }

@@ -18,6 +18,7 @@ import {
   WordleLang,
   WordList,
 } from '@/features/games/logic/wordle';
+import { CraftTape } from '@/features/games/papercraft/CraftDecor';
 
 interface Game {
   answer: string;
@@ -35,9 +36,12 @@ const NO_STATS: Stats = { played: 0, won: 0, streak: 0, best: 0 };
 const KEY_ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
 
 const TILE: Record<LetterState, string> = {
-  correct: 'bg-accent border-accent text-paper',
-  present: 'bg-hash border-hash text-paper',
-  absent: 'bg-line border-line text-[var(--mute)]',
+  correct:
+    'bg-[#1A6E5E] border-[#3B281B] text-[#FFF8EA] shadow-[0_3px_0_var(--craft-brown-deep)]',
+  present:
+    'bg-[#FFD666] border-[#3B281B] text-[#3B281B] shadow-[0_3px_0_var(--craft-brown-deep)]',
+  absent:
+    'bg-surface border-line-strong text-mute shadow-[0_2px_0_var(--craft-edge)]',
 };
 
 const LANGS: { id: WordleLang; label: string }[] = [
@@ -165,147 +169,225 @@ function Wordle() {
   };
 
   return (
-    <>
-      <div
-        role='group'
-        aria-label='Bahasa kata'
-        className='mx-auto mb-4 flex w-fit gap-1 rounded-lg border border-line p-1'
-      >
-        {LANGS.map((l) => (
-          <button
-            key={l.id}
-            type='button'
-            aria-pressed={lang === l.id}
-            onClick={() => {
-              setLang(l.id);
-              setCurrent('');
-            }}
-            className={`rounded-md px-3 py-1 text-sm transition-colors ${
-              lang === l.id
-                ? 'bg-ink text-paper'
-                : 'text-[var(--mute)] hover:text-ink'
-            }`}
-          >
-            {l.label}
-          </button>
-        ))}
-      </div>
+    <div className='mx-auto my-auto grid w-full max-w-6xl items-start gap-6 lg:grid-cols-[250px_minmax(0,460px)_270px] lg:justify-center'>
+      {/* Left panel: title, language switcher & live stats */}
+      <aside className='paper-panel order-1 flex flex-col gap-4 p-4'>
+        <div>
+          <CraftTape tone='teal' className='text-xs'>
+            Tebak 5 Huruf
+          </CraftTape>
+          <h1 className='mt-2 text-3xl font-black tracking-tight text-ink'>
+            Wordle
+          </h1>
+        </div>
 
-      <div
-        role='grid'
-        aria-label='Papan tebakan'
-        className='mx-auto grid w-full max-w-[18rem] gap-1.5'
-      >
-        {rows.map((row, i) => (
-          <div
-            key={i === guesses.length ? `typing-${shake}` : i}
-            role='row'
-            className={`grid grid-cols-5 gap-1.5 ${
-              i === guesses.length && shake ? 'a-shake' : ''
-            }`}
-          >
-            {row.map((tile, j) => (
-              <div
-                key={`${j}-${tile.ch}`}
-                role='gridcell'
-                data-state={tile.state ?? (tile.ch ? 'typing' : 'empty')}
-                style={
-                  tile.state && i === guesses.length - 1
-                    ? { animationDelay: `${j * 0.15}s` }
-                    : undefined
-                }
-                className={`flex aspect-square items-center justify-center rounded-md border-2 text-2xl font-bold uppercase transition-colors ${
-                  tile.state
-                    ? `${TILE[tile.state]} ${i === guesses.length - 1 ? 'a-flip' : ''}`
-                    : tile.ch
-                      ? 'a-pop border-ink/60'
-                      : 'border-line'
-                }`}
-              >
-                {tile.ch}
-              </div>
-            ))}
+        <div
+          role='group'
+          aria-label='Bahasa kata'
+          className='grid grid-cols-2 gap-1.5 rounded-xl border-2 border-line-strong bg-surface p-1'
+        >
+          {LANGS.map((l) => (
+            <button
+              key={l.id}
+              type='button'
+              aria-pressed={lang === l.id}
+              onClick={() => {
+                setLang(l.id);
+                setCurrent('');
+              }}
+              className={`min-h-10 rounded-lg px-2 py-1 text-sm font-extrabold transition-all ${
+                lang === l.id
+                  ? 'border border-[#3B281B] bg-[#FFD666] text-[#3B281B] shadow-[0_2px_0_var(--craft-brown-deep)]'
+                  : 'text-mute hover:bg-card hover:text-ink'
+              }`}
+            >
+              {l.label}
+            </button>
+          ))}
+        </div>
+
+        <div className='grid grid-cols-2 gap-2'>
+          <div className='rounded-xl border-2 border-line bg-paper px-2.5 py-2 text-center'>
+            <p className='text-[10px] font-bold text-mute uppercase'>Main</p>
+            <p className='font-mono text-xl font-black text-ink'>
+              {stats.played}
+            </p>
           </div>
-        ))}
+          <div className='rounded-xl border-2 border-line bg-paper px-2.5 py-2 text-center'>
+            <p className='text-[10px] font-bold text-mute uppercase'>Menang</p>
+            <p className='font-mono text-xl font-black text-accent'>
+              {stats.won}
+            </p>
+          </div>
+          <div className='rounded-xl border-2 border-line bg-paper px-2.5 py-2 text-center'>
+            <p className='text-[10px] font-bold text-mute uppercase'>
+              Beruntun
+            </p>
+            <p className='font-mono text-xl font-black text-ink'>
+              {stats.streak}
+            </p>
+          </div>
+          <div className='rounded-xl border-2 border-line bg-paper px-2.5 py-2 text-center'>
+            <p className='text-[10px] font-bold text-mute uppercase'>Terbaik</p>
+            <p className='font-mono text-xl font-black text-ink'>
+              {stats.best}
+            </p>
+          </div>
+        </div>
+      </aside>
+
+      {/* Center stage: cut-paper 6x5 board + tactile QWERTY keyboard */}
+      <div className='order-2 flex w-full flex-col items-center'>
+        <div
+          role='grid'
+          aria-label='Papan tebakan'
+          className='paper-kraft grid w-full max-w-[22rem] gap-2 p-3'
+        >
+          {rows.map((row, i) => (
+            <div
+              key={i === guesses.length ? `typing-${shake}` : i}
+              role='row'
+              className={`grid grid-cols-5 gap-2 ${
+                i === guesses.length && shake ? 'a-shake' : ''
+              }`}
+            >
+              {row.map((tile, j) => (
+                <div
+                  key={`${j}-${tile.ch}`}
+                  role='gridcell'
+                  data-state={tile.state ?? (tile.ch ? 'typing' : 'empty')}
+                  style={
+                    tile.state && i === guesses.length - 1
+                      ? { animationDelay: `${j * 0.15}s` }
+                      : undefined
+                  }
+                  className={`flex aspect-square items-center justify-center rounded-lg border-2 text-2xl font-black uppercase transition-colors ${
+                    tile.state
+                      ? `${TILE[tile.state]} ${i === guesses.length - 1 ? 'a-flip' : ''}`
+                      : tile.ch
+                        ? 'a-pop border-ink bg-card text-ink shadow-[0_2px_0_#8B6A4A]'
+                        : 'border-dashed border-line-strong/70 bg-card/70'
+                  }`}
+                >
+                  {tile.ch}
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+
+        {won && <Confetti />}
+
+        <div className='mt-3 min-h-11 text-center text-sm' aria-live='polite'>
+          {won && (
+            <p className='font-bold text-accent'>
+              Benar! Selesai dalam {guesses.length} tebakan.
+            </p>
+          )}
+          {lost && (
+            <p className='font-bold text-err'>
+              Kalah. Jawabannya{' '}
+              <span className='font-black uppercase'>{answer}</span>.
+            </p>
+          )}
+          {!over && message && <p className='font-bold text-hash'>{message}</p>}
+          {over && (
+            <button
+              type='button'
+              onClick={playAgain}
+              className='mt-1 text-info hover:underline'
+            >
+              main lagi
+            </button>
+          )}
+        </div>
+
+        <div className='mt-2 w-full max-w-[28rem] space-y-1.5'>
+          {KEY_ROWS.map((row, r) => (
+            <div key={row} className='flex justify-center gap-1'>
+              {r === 2 && (
+                <button
+                  type='button'
+                  onClick={submit}
+                  className='rounded-lg border-2 border-b-3 border-[#3B281B] bg-[#FFD666] px-2.5 text-xs font-black text-[#3B281B]'
+                >
+                  ↵
+                </button>
+              )}
+              {row.split('').map((key) => (
+                <button
+                  key={key}
+                  type='button'
+                  onClick={() => type(key)}
+                  className={`h-11 min-w-0 flex-1 rounded-lg border-2 border-b-3 text-sm font-extrabold uppercase transition-transform active:translate-y-0.5 ${
+                    letters[key]
+                      ? TILE[letters[key]]
+                      : 'border-line-strong bg-card text-ink hover:bg-[#FFD666]/45'
+                  }`}
+                >
+                  {key}
+                </button>
+              ))}
+              {r === 2 && (
+                <button
+                  type='button'
+                  aria-label='Hapus'
+                  onClick={() => setCurrent((c) => c.slice(0, -1))}
+                  className='rounded-lg border-2 border-b-3 border-line-strong bg-card px-2.5 text-xs font-black text-ink'
+                >
+                  ⌫
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
       </div>
 
-      {won && <Confetti />}
+      {/* Right panel: color legend, attempt counter & post-game dictionary */}
+      <aside className='paper-panel order-3 flex flex-col gap-4 p-4'>
+        <div>
+          <CraftTape tone='yellow' className='text-xs'>
+            Panduan Warna
+          </CraftTape>
+          <p className='mt-2 text-xs font-bold text-mute'>
+            Percobaan {Math.min(guesses.length, MAX_GUESSES)} / {MAX_GUESSES}
+          </p>
+        </div>
 
-      <div className='mt-4 min-h-12 text-center text-sm' aria-live='polite'>
-        {won && (
-          <p className='text-accent'>
-            Benar! Selesai dalam {guesses.length} tebakan.
-          </p>
-        )}
-        {lost && (
-          <p className='text-err'>
-            Kalah. Jawabannya{' '}
-            <span className='font-bold uppercase'>{answer}</span>.
-          </p>
-        )}
-        {!over && message && <p className='text-hash'>{message}</p>}
+        <ul className='space-y-2.5 text-xs text-ink'>
+          <li className='flex items-center gap-2.5'>
+            <span className='flex size-8 shrink-0 items-center justify-center rounded-lg border-2 border-[#3B281B] bg-[#1A6E5E] font-black text-[#FFF8EA]'>
+              R
+            </span>
+            <span>Huruf benar dan berada di posisi tepat.</span>
+          </li>
+          <li className='flex items-center gap-2.5'>
+            <span className='flex size-8 shrink-0 items-center justify-center rounded-lg border-2 border-[#3B281B] bg-[#FFD666] font-black text-[#3B281B]'>
+              U
+            </span>
+            <span>Huruf ada di kata, tetapi beda posisi.</span>
+          </li>
+          <li className='flex items-center gap-2.5'>
+            <span className='flex size-8 shrink-0 items-center justify-center rounded-lg border-2 border-line-strong bg-surface font-black text-mute'>
+              K
+            </span>
+            <span>Huruf tidak ada di kata rahasia.</span>
+          </li>
+        </ul>
+
         {over && (
-          <button
-            type='button'
-            onClick={playAgain}
-            className='mt-1 text-info hover:underline'
-          >
-            main lagi
-          </button>
-        )}
-      </div>
-
-      {over && <WordDefinition word={answer} lang={lang} />}
-
-      <div className='mt-auto space-y-1.5 pt-4'>
-        {KEY_ROWS.map((row, r) => (
-          <div key={row} className='flex justify-center gap-1'>
-            {r === 2 && (
-              <button
-                type='button'
-                onClick={submit}
-                className='rounded-sm border border-line bg-card px-2 text-xs'
-              >
-                ↵
-              </button>
-            )}
-            {row.split('').map((key) => (
-              <button
-                key={key}
-                type='button'
-                onClick={() => type(key)}
-                className={`h-11 min-w-0 flex-1 rounded-md border text-sm uppercase transition-colors duration-300 active:scale-90 ${
-                  letters[key] ? TILE[letters[key]] : 'border-line bg-card'
-                }`}
-              >
-                {key}
-              </button>
-            ))}
-            {r === 2 && (
-              <button
-                type='button'
-                aria-label='Hapus'
-                onClick={() => setCurrent((c) => c.slice(0, -1))}
-                className='rounded-sm border border-line bg-card px-2 text-xs'
-              >
-                ⌫
-              </button>
-            )}
+          <div className='border-t-2 border-dashed border-line pt-3'>
+            <WordDefinition word={answer} lang={lang} />
           </div>
-        ))}
-      </div>
-
-      <p className='mt-4 text-center text-xs text-mute'>
-        main {stats.played} · menang {stats.won} · beruntun {stats.streak} ·
-        terbaik {stats.best}
-      </p>
-    </>
+        )}
+      </aside>
+    </div>
   );
 }
 
 export default function WordlePage() {
   return (
-    <GameShell name='wordle'>
+    <GameShell name='wordle' xwide fit>
       <Wordle />
     </GameShell>
   );

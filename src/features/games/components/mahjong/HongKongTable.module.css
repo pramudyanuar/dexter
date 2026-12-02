@@ -49,13 +49,13 @@
   gap: 0.8rem;
   padding: clamp(0.65rem, 2vw, 1.5rem);
   color: var(--ivory);
-  border: 0.45rem solid #43372a;
+  border: 0.45rem solid #8b6a4a;
   border-radius: 1.6rem;
   background: radial-gradient(
     ellipse at 50% 25%,
-    #286b58 0%,
-    #184e40 52%,
-    #113b33 100%
+    #2baa92 0%,
+    #1f7d6b 52%,
+    #145c4e 100%
   );
   box-shadow:
     inset 0 0 0 1px #cba15e99,
