@@ -32,7 +32,6 @@ const empty: OnlineView = {
   locked: false,
   pending: true,
   error: '',
-  paused: false,
   lost: false,
   latency: null,
   votes: [],
@@ -218,6 +217,9 @@ export default function OnlineRoom({
     ? `${window.location.origin}/games/trap-tails?room=${session.code}`
     : '';
   const joining = Boolean(code.trim() || invite);
+  const localInvite =
+    session &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
   async function copyInvite() {
     try {
       await navigator.clipboard.writeText(link);
@@ -272,6 +274,12 @@ export default function OnlineRoom({
               value={link}
               onFocus={(e) => e.currentTarget.select()}
             />
+            {host && localInvite && (
+              <p className='text-sm'>
+                This link opens on this device only. Use a shared server link to
+                invite another device.
+              </p>
+            )}
             <div className='my-2 flex flex-wrap gap-2'>
               <button type='button' onClick={() => void copyInvite()}>
                 Copy link
@@ -283,6 +291,14 @@ export default function OnlineRoom({
               >
                 Explore workshop
               </button>
+              {!host &&
+                connection &&
+                !view.connected.includes(0) &&
+                !view.relayed?.includes(0) && (
+                  <button type='button' onClick={() => connection.useRelay()}>
+                    Use HTTPS relay
+                  </button>
+                )}
               {view.error && !staleHost && (
                 <button type='button' onClick={() => connection?.retry()}>
                   Reconnect
@@ -367,7 +383,13 @@ export default function OnlineRoom({
                     ? view.relayed?.length
                       ? 'All players connected (HTTPS relay active).'
                       : 'All players connected.'
-                    : 'Waiting for players to connect (auto-switches to HTTPS relay on strict networks)…')}
+                    : host
+                      ? 'Waiting for players to connect…'
+                      : view.connected.includes(0)
+                        ? 'Connected. Waiting for the match to start.'
+                        : view.relayed?.includes(0)
+                          ? 'Connecting over HTTPS relay…'
+                          : 'Trying WebRTC. HTTPS relay is available for restricted networks.')}
             </p>
             {host && (
               <>

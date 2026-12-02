@@ -57,7 +57,6 @@ import {
 import { itemCopy } from './party-copy';
 import { makeRunner } from './rig';
 
-const ROOT = '/games/trap-tails';
 type DrawOptions = {
   runners?: {
     before: Player;
@@ -130,29 +129,23 @@ export async function makeRenderer(
   signal: AbortSignal,
 ) {
   const loader = new TextureLoader();
-  const images = await Promise.allSettled([
-    ...['orchard', 'cannery', 'barrel', 'loft'].map((name) =>
-      loader.loadAsync(`${ROOT}/${name}.webp`),
-    ),
-    ...artSheets.map((sheet) => loader.loadAsync(sheet.file)),
-  ]);
+  const images = await Promise.allSettled(
+    artSheets.map((sheet) => loader.loadAsync(sheet.file)),
+  );
   if (signal.aborted || images.some((image) => image.status === 'rejected')) {
     for (const image of images)
       if (image.status === 'fulfilled') image.value.dispose();
     if (signal.aborted) return;
-    throw new Error('Trap Tails textures could not be loaded');
+    throw new Error('Trap Tails sprite sheets could not be loaded');
   }
 
   const orchard = buildBackdropTexture('orchard');
   const cannery = buildBackdropTexture('cannery');
   const barrel = buildBackdropTexture('barrel');
   const loft = buildBackdropTexture('loft');
-  const sheets = images
-    .slice(4)
-    .map((image) => (image as PromiseFulfilledResult<Texture>).value);
-  for (const oldBg of images.slice(0, 4)) {
-    if (oldBg.status === 'fulfilled') oldBg.value.dispose();
-  }
+  const sheets = images.map(
+    (image) => (image as PromiseFulfilledResult<Texture>).value,
+  );
   let renderer: WebGLRenderer;
   try {
     renderer = new WebGLRenderer({ canvas, alpha: false, antialias: true });
@@ -180,11 +173,13 @@ export async function makeRenderer(
 
   function setupTexture(texture: Texture) {
     texture.colorSpace = SRGBColorSpace;
-    texture.minFilter = LinearFilter;
-    texture.generateMipmaps = false;
     return texture;
   }
   for (const texture of textures) setupTexture(texture);
+  for (const sheet of sheets) {
+    sheet.minFilter = LinearFilter;
+    sheet.generateMipmaps = false;
+  }
 
   const cutouts = new Map<string, Texture>();
   function art(name: string) {
@@ -199,8 +194,8 @@ export async function makeRenderer(
     }
     const { x, y, w, h, size, index } = spriteFrame(name);
     const texture = sheets[index].clone();
-    texture.repeat.set(w / size, h / size);
-    texture.offset.set(x / size, 1 - (y + h) / size);
+    texture.repeat.set((w - 1) / size, (h - 1) / size);
+    texture.offset.set((x + 0.5) / size, 1 - (y + h - 0.5) / size);
     texture.needsUpdate = true;
     textures.add(texture);
     cutouts.set(name, texture);
@@ -392,7 +387,11 @@ export async function makeRenderer(
     plane(stage, art('iron'), 0.09, 1.68, flagX, flagY - 0.34, -0.9);
     pennant = plane(stage, flag, 1.55, 0.91, flagX + 0.72, flagY + 0.1, -0.65);
     sign(copy.start, start.x + 0.64, start.y + start.h + 0.56, 1.05);
-    sign(copy.finish, course.goal.x + 0.57, towerY + 1.8, 1.6, '#823b36');
+    const finishX = Math.min(
+      (course.bounds ?? DEFAULT_BOUNDS).width - 0.9,
+      course.goal.x + 0.57,
+    );
+    sign(copy.finish, finishX, towerY + 1.8, 1.6, PAPER.coral);
     if (course === trapGallery)
       for (const part of galleryPieces)
         sign(itemCopy[part.item][0], part.x, part.y + 1.42, 3.3);

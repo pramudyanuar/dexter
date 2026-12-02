@@ -42,10 +42,10 @@
 }
 
 .mainLobby {
+  container-type: inline-size;
   display: grid;
   width: 100%;
   align-items: center;
-  min-height: min(92dvh, 670px);
   padding: clamp(16px, 5vw, 72px);
   color: #3b281b;
   background:
@@ -54,6 +54,7 @@
 }
 
 .lobbyFrame {
+  align-items: stretch;
   overflow-y: auto;
 }
 
@@ -427,7 +428,7 @@
 
 @media (max-width: 480px) {
   .roomFrame {
-    padding-inline-end: calc(48px + env(safe-area-inset-right, 0px));
+    padding-inline-end: max(12px, env(safe-area-inset-right, 0px));
   }
 
   .onlineForm .roomFields {
@@ -907,6 +908,10 @@
 .raceSeats small {
   margin: 0 0 0 6px;
 }
+.raceSeats > .connection {
+  border-color: #fff1d0;
+  font-variant-numeric: tabular-nums;
+}
 
 .scores {
   width: min(66%, 780px);
@@ -994,7 +999,15 @@
     padding: 0 5px;
   }
   .hud {
+    flex-wrap: wrap;
     gap: 4px;
+  }
+  .hud > :last-child {
+    margin-inline-start: auto;
+  }
+  .hud .phase {
+    min-height: 32px;
+    padding-inline: 6px;
   }
   .hud h1 {
     font-size: 20px;

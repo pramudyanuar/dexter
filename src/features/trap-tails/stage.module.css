@@ -4,6 +4,7 @@
   --wood-accent: #ffd666;
   display: grid;
   flex: 1;
+  container-type: size;
   min-height: 0;
   place-items: center;
   background: #ead5ad;
@@ -12,7 +13,7 @@
 .stage {
   position: relative;
   isolation: isolate;
-  width: min(100%, calc(100dvh * 16 / 9));
+  width: min(100%, calc(100cqh * 16 / 9));
   aspect-ratio: 16 / 9;
   overflow: hidden;
   border: 3px solid #8b6a4a;

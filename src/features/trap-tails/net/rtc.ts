@@ -13,8 +13,9 @@ import type {
 
 const URL = '/api/trap-tails/rooms';
 const SIGNAL_TIMEOUT = 25_000;
-const RELAY_FALLBACK_MS = 4500;
-const RELAY_INTERVAL_MS = 110;
+const RELAY_FALLBACK_MS = 10_000;
+const RELAY_INTERVAL_MS = 65;
+const RELAY_HANDSHAKE_MS = 12_000;
 const CONTROL = 'trap-tails-control';
 const REALTIME = 'trap-tails-realtime';
 type Peer = {
@@ -74,7 +75,8 @@ export function connectRoom(session: Session, handlers: Handlers) {
   const host = session.seat === 0;
   const peers = new Map<number, Peer>();
   const relayed = new Set<number>();
-  const relayQueue: RelayOut[] = [];
+  const relayReady = new Set<number>();
+  const relayQueue: (RelayOut & { stream: string })[] = [];
   const attempts = new Map<number, string>();
   const removed = new Set<number>();
   const pendingRemoval = new Set<number>();
@@ -93,11 +95,11 @@ export function connectRoom(session: Session, handlers: Handlers) {
   const sendRequest = (op: Admission) =>
     roomCall(op, session.token, abort.signal);
   const isSeatReady = (seat: number) =>
-    Boolean(peers.get(seat)?.ready) || relayed.has(seat);
+    Boolean(peers.get(seat)?.ready) || relayReady.has(seat);
   const emit = () => {
     const readySeats = new Set<number>([session.seat]);
     for (const [seat, p] of peers) if (p.ready) readySeats.add(seat);
-    for (const seat of relayed) readySeats.add(seat);
+    for (const seat of relayReady) readySeats.add(seat);
     handlers.view({
       members,
       locked,
@@ -111,6 +113,7 @@ export function connectRoom(session: Session, handlers: Handlers) {
   function drop(seat: number) {
     const peer = peers.get(seat);
     const hadRelay = relayed.delete(seat);
+    relayReady.delete(seat);
     if (!peer && !hadRelay) return;
     if (peer) {
       peers.delete(seat);
@@ -134,31 +137,39 @@ export function connectRoom(session: Session, handlers: Handlers) {
       peer.pc.close();
     }
     relayed.add(seat);
+    if (peer?.ready) relayReady.add(seat);
     error = '';
-    failedSince = 0;
-    pending = false;
+    failedSince = performance.now();
     emit();
-    handlers.connected(seat);
-    scheduleRelay(15);
+    if (peer?.ready) handlers.connected(seat);
+    scheduleRelay(10);
   }
 
   async function flushRelay() {
     if (closed || relayBusy || relayed.size === 0) return;
     relayBusy = true;
+    const startedAt = performance.now();
     const batch = relayQueue.splice(0, 20);
     try {
       const response = (await sendRequest({
         type: 'relay',
         code: session.code,
-        packets: batch,
+        packets: batch.map(({ to, raw, reliable }) => ({ to, raw, reliable })),
       })) as { packets?: RelayIn[] };
       if (closed) return;
       for (const pkt of response.packets ?? []) {
         if (pkt.from === session.seat || removed.has(pkt.from)) continue;
-        if (!isSeatReady(pkt.from)) activateRelay(pkt.from);
-        if (pkt.raw.length <= 65_536) {
-          handlers.packet(pkt.from, pkt.raw, pkt.reliable);
+        if (pkt.raw.length > 65_536) continue;
+        activateRelay(pkt.from);
+        if (!relayReady.has(pkt.from) || error) {
+          const first = !relayReady.has(pkt.from);
+          relayReady.add(pkt.from);
+          error = '';
+          pending = false;
+          emit();
+          if (first) handlers.connected(pkt.from);
         }
+        handlers.packet(pkt.from, pkt.raw, pkt.reliable);
       }
     } catch (cause) {
       if (closed) return;
@@ -182,7 +193,8 @@ export function connectRoom(session: Session, handlers: Handlers) {
       relayBusy = false;
       if (!closed && relayed.size > 0) {
         const hasReliable = relayQueue.some((p) => p.reliable);
-        scheduleRelay(hasReliable ? 25 : RELAY_INTERVAL_MS);
+        const interval = hasReliable ? 25 : RELAY_INTERVAL_MS;
+        scheduleRelay(Math.max(10, interval - (performance.now() - startedAt)));
       }
     }
   }
@@ -224,8 +236,11 @@ export function connectRoom(session: Session, handlers: Handlers) {
       channel.addEventListener('open', ready);
       channel.addEventListener('close', () => {
         if (!closed && peers.get(seat) === peer) {
-          drop(seat);
-          wake();
+          if (peer.ready) activateRelay(seat);
+          else {
+            drop(seat);
+            wake();
+          }
         }
       });
       channel.addEventListener('message', (event: MessageEvent) => {
@@ -244,15 +259,11 @@ export function connectRoom(session: Session, handlers: Handlers) {
     pc.addEventListener('connectionstatechange', () => {
       if (peers.get(seat) !== peer) return;
       if (pc.connectionState === 'failed') {
-        if (!host) {
-          activateRelay(0);
-          return;
+        if (!host || peer.ready) activateRelay(seat);
+        else {
+          drop(seat);
+          wake();
         }
-        drop(seat);
-        wake();
-      } else if (peer.ready && pc.connectionState === 'disconnected') {
-        drop(seat);
-        wake();
       }
     });
     if (!host) {
@@ -315,7 +326,7 @@ export function connectRoom(session: Session, handlers: Handlers) {
       const now = performance.now();
       if (closed) return;
       for (const [seat, peer] of peers) {
-        if (peer.ready && now - peer.last > 5500) drop(seat);
+        if (peer.ready && now - peer.last > 5500) activateRelay(seat);
         else if (!peer.ready && now - peer.last > 9000 && !peer.applying)
           drop(seat);
       }
@@ -329,11 +340,12 @@ export function connectRoom(session: Session, handlers: Handlers) {
         ? members.filter(Boolean).length > 1 &&
           members.every((name, i) => !name || i === 0 || isSeatReady(i))
         : isSeatReady(0);
-      if (connected && (locked || !host)) return;
+      if (connected && (!host || (locked && peers.size === 0))) return;
       if (!connected && failedSince === 0) failedSince = now;
       if (
         !host &&
         !connected &&
+        !relayed.has(0) &&
         (typeof RTCPeerConnection === 'undefined' ||
           now - failedSince > RELAY_FALLBACK_MS)
       ) {
@@ -343,11 +355,11 @@ export function connectRoom(session: Session, handlers: Handlers) {
       if (
         !connected &&
         (!host || members.filter(Boolean).length > 1) &&
-        now - failedSince > SIGNAL_TIMEOUT
+        now - failedSince > (host ? SIGNAL_TIMEOUT : RELAY_HANDSHAKE_MS)
       ) {
         const next = host
           ? 'A player disconnected.'
-          : 'Could not connect. Try again or use another network.';
+          : 'HTTPS relay did not reach the host. Check the link or reconnect.';
         if (error !== next) {
           error = next;
           emit();
@@ -374,7 +386,7 @@ export function connectRoom(session: Session, handlers: Handlers) {
             attempts.delete(i);
             continue;
           }
-          if (state.relays?.[i] && !peers.get(i)?.ready) {
+          if (state.relays?.[i]) {
             activateRelay(i);
             continue;
           }
@@ -392,7 +404,7 @@ export function connectRoom(session: Session, handlers: Handlers) {
         }
       } else if (!relayed.has(0)) {
         const peer = peers.get(0);
-        if (!peer) await offer();
+        if (!peer) void offer().catch(() => activateRelay(0));
         else if (
           state.answer?.attempt === peer.id &&
           peer.pc.signalingState === 'have-local-offer' &&
@@ -408,7 +420,7 @@ export function connectRoom(session: Session, handlers: Handlers) {
       }
     } catch (cause) {
       if (closed) return;
-      if (!host && !isSeatReady(0)) drop(0);
+      if (!host && !isSeatReady(0) && !relayed.has(0)) drop(0);
       if (
         (cause as { status?: number }).status === 404 ||
         (cause as { status?: number }).status === 403
@@ -456,10 +468,16 @@ export function connectRoom(session: Session, handlers: Handlers) {
     for (const peer of peers.values()) peer.pc.close();
     peers.clear();
     relayed.clear();
+    relayReady.clear();
     relayQueue.length = 0;
   }
   return {
-    send(seat: number | null, packet: string, reliable: boolean) {
+    send(
+      seat: number | null,
+      packet: string,
+      reliable: boolean,
+      stream: string,
+    ) {
       for (const [index, peer] of peers) {
         if (seat !== null && seat !== index) continue;
         const channel = reliable ? peer.control : peer.realtime;
@@ -475,15 +493,15 @@ export function connectRoom(session: Session, handlers: Handlers) {
         for (const target of targets) {
           if (!reliable) {
             const idx = relayQueue.findIndex(
-              (p) => !p.reliable && p.to === target,
+              (p) => !p.reliable && p.to === target && p.stream === stream,
             );
             if (idx >= 0) {
-              relayQueue[idx] = { to: target, raw: packet, reliable: false };
+              relayQueue[idx] = { to: target, raw: packet, reliable, stream };
               continue;
             }
           }
           if (relayQueue.length < 48) {
-            relayQueue.push({ to: target, raw: packet, reliable });
+            relayQueue.push({ to: target, raw: packet, reliable, stream });
           }
         }
         if (targets.length > 0 && reliable && !relayBusy) {
@@ -506,12 +524,15 @@ export function connectRoom(session: Session, handlers: Handlers) {
       drop(seat);
       wake();
     },
+    useRelay() {
+      if (!host) activateRelay(0);
+    },
     retry() {
       if (closed) return;
       failedSince = performance.now();
       idlePolls = 0;
       error = '';
-      if (!host) drop(0);
+      if (!host && !relayed.has(0)) drop(0);
       emit();
       wake();
     },
