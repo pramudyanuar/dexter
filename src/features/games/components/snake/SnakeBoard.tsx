@@ -7,6 +7,11 @@ import styles from '@/features/games/components/snake/snake.module.css';
 import { isInteractive } from '@/features/games/components/snake/controls';
 import { slideSnake } from '@/features/games/components/snake/snake-motion';
 import { DELTA, Dir, GRID, Point } from '@/features/games/logic/snake';
+import {
+  drawCutPaperRect,
+  overlayPaperGrain,
+  PAPER,
+} from '@/features/games/papercraft/palette';
 
 const CELL = 20;
 const SIZE = GRID * CELL;
@@ -79,24 +84,49 @@ export default function SnakeBoard({
       const progress = animation
         ? Math.max(0, Math.min(1, (now - startedAt) / animation.durationMs))
         : 1;
-      ctx.fillStyle = boardColor;
+      ctx.fillStyle = boardColor || PAPER.sheet;
       ctx.fillRect(0, 0, SIZE, SIZE);
-      ctx.fillStyle = gridColor;
-      for (let offset = CELL; offset < SIZE; offset += CELL) {
-        ctx.fillRect(offset, 0, 1, SIZE);
-        ctx.fillRect(0, offset, SIZE, 1);
+      // Warm alternating craft-paper quilt checkerboard
+      ctx.fillStyle = gridColor || PAPER.cream;
+      for (let gx = 0; gx < GRID; gx++) {
+        for (let gy = 0; gy < GRID; gy++) {
+          if ((gx + gy) % 2 === 1) {
+            ctx.fillRect(gx * CELL, gy * CELL, CELL, CELL);
+          }
+        }
       }
+      overlayPaperGrain(ctx, 0, 0, SIZE, SIZE, 0.55);
 
+      // Cut-paper red apple with folded teal leaf & contact shadow
       if (food) {
         const x = (food.x + 0.5) * CELL;
         const y = (food.y + 0.5) * CELL;
-        ctx.fillStyle = foodColor;
+        ctx.fillStyle = PAPER.shadow;
+        ctx.beginPath();
+        ctx.ellipse(x + 1, y + 6, 6.5, 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = foodColor || PAPER.red;
+        ctx.strokeStyle = PAPER.ink;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(x, y + 0.5, 6.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Paper highlight & teal paper leaf
+        ctx.fillStyle = 'rgba(255,248,234,0.45)';
+        ctx.beginPath();
+        ctx.arc(x - 2, y - 1.5, 2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = PAPER.teal;
         ctx.beginPath();
         ctx.moveTo(x, y - 6);
-        ctx.lineTo(x + 6, y);
-        ctx.lineTo(x, y + 6);
-        ctx.lineTo(x - 6, y);
+        ctx.quadraticCurveTo(x + 5, y - 11, x + 7.5, y - 6.5);
+        ctx.quadraticCurveTo(x + 3.5, y - 4, x, y - 6);
         ctx.fill();
+        ctx.stroke();
       }
 
       for (const { snake, dir, opponent, slide, catchUp } of snakes) {
@@ -116,31 +146,59 @@ export default function SnakeBoard({
           : snake;
         const [head] = path;
         if (!head) continue;
-        const headColor = opponent ? opponentColor : playerColor;
-        ctx.fillStyle = opponent ? headColor : bodyColor;
-        for (let i = 1; i < path.length; i++) {
+        const headColor = opponent
+          ? opponentColor || PAPER.purple
+          : playerColor || PAPER.teal;
+        const segColor = opponent ? '#A984DE' : bodyColor || PAPER.green;
+
+        for (let i = path.length - 1; i >= 1; i--) {
           const { x, y } = path[i];
           const previous = path[i - 1];
-          ctx.fillRect(
+          drawCutPaperRect(
+            ctx,
             Math.min(x, previous.x) * CELL + INSET,
             Math.min(y, previous.y) * CELL + INSET,
             Math.abs(x - previous.x) * CELL + SEGMENT,
             Math.abs(y - previous.y) * CELL + SEGMENT,
+            4,
+            i % 2 === 0 ? segColor : '#79AF4B',
+            {
+              stroke: PAPER.ink,
+              lineWidth: 1.2,
+              shadowOffset: 2,
+            },
           );
         }
-        ctx.fillStyle = headColor;
-        ctx.fillRect(
-          head.x * CELL + INSET,
-          head.y * CELL + INSET,
-          SEGMENT,
-          SEGMENT,
+
+        // Oversized cute papercraft snake head
+        drawCutPaperRect(
+          ctx,
+          head.x * CELL + INSET - 1.5,
+          head.y * CELL + INSET - 1.5,
+          SEGMENT + 3,
+          SEGMENT + 3,
+          5,
+          headColor,
+          {
+            stroke: PAPER.ink,
+            lineWidth: 1.5,
+            shadowOffset: 2.5,
+            crease: true,
+          },
         );
-        ctx.fillStyle = eyeColor;
+
         const { x: dx, y: dy } = DELTA[move ? move.dir : dir];
         for (const side of [-1, 1]) {
-          const x = (head.x + 0.5) * CELL + dx * 4 - dy * side * 3;
-          const y = (head.y + 0.5) * CELL + dy * 4 + dx * side * 3;
-          ctx.fillRect(x - 1, y - 1, 2, 2);
+          const ex = (head.x + 0.5) * CELL + dx * 3.8 - dy * side * 3.8;
+          const ey = (head.y + 0.5) * CELL + dy * 3.8 + dx * side * 3.8;
+          ctx.fillStyle = eyeColor || PAPER.sheet;
+          ctx.beginPath();
+          ctx.arc(ex, ey, 2.7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = PAPER.ink;
+          ctx.beginPath();
+          ctx.arc(ex + dx * 0.7, ey + dy * 0.7, 1.4, 0, Math.PI * 2);
+          ctx.fill();
         }
       }
       if (animation && progress < 1)

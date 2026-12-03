@@ -17,8 +17,8 @@ export default function DraftPool({
 }) {
   return (
     <details className={`${style.scoreRules} ${style.draftPool}`}>
-      <summary>Isi peti</summary>
-      <p>Bobot lebih tinggi membuat bagian lebih sering muncul.</p>
+      <summary>Draft pool</summary>
+      <p>Higher weights make a piece appear more often.</p>
       {itemIds.map((item) => (
         <label key={item}>
           <span>{itemCopy[item][0]}</span>
@@ -31,12 +31,12 @@ export default function DraftPool({
               onChange(Object.keys(next).length ? next : undefined);
             }}
           >
-            <option value=''>Otomatis</option>
-            <option value='0'>Nonaktif</option>
+            <option value=''>Default</option>
+            <option value='0'>Off</option>
             {Array.from({ length: MAX_ITEM_WEIGHT }, (_, i) => i + 1).map(
               (weight) => (
                 <option key={weight} value={weight}>
-                  Bobot {weight}
+                  Weight {weight}
                 </option>
               ),
             )}

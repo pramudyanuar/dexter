@@ -212,10 +212,10 @@ export default function WerewolfTable({
   );
 
   const bg = night
-    ? 'bg-[radial-gradient(ellipse_at_50%_0%,#2a2357_0%,#120f26_55%,#07060f_100%)]'
+    ? 'bg-[radial-gradient(ellipse_at_50%_0%,#6D42AB_0%,#462C6B_60%,#2E1C4A_100%)] text-[#FFF8EA]'
     : phase === 'over'
-      ? 'bg-[radial-gradient(ellipse_at_50%_0%,#3b2a4f_0%,#15111f_70%)]'
-      : 'bg-[radial-gradient(ellipse_at_50%_0%,#b8762f_0%,#5a3a22_45%,#1c130f_100%)]';
+      ? 'bg-[radial-gradient(ellipse_at_50%_0%,#8B5CCB_0%,#5B388F_75%)] text-[#FFF8EA]'
+      : 'bg-[radial-gradient(ellipse_at_50%_0%,#FF8A61_0%,#B65C3A_55%,#62472F_100%)] text-[#FFF8EA]';
 
   return (
     <div className='flex w-full flex-1 flex-col'>

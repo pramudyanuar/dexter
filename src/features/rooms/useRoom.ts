@@ -180,11 +180,11 @@ export function useRoom<V>(game: GameId) {
     }
   };
 
-  const create = (isPublic = true) =>
+  const create = (isPublic = true, options?: unknown) =>
     run(async () => {
       const epoch = roomEpoch.current;
       const data = await callRoom('/api/rooms', {
-        body: { game, name, isPublic },
+        body: { game, name, isPublic, options },
       });
       if (epoch !== roomEpoch.current) return;
       roomEpoch.current++;

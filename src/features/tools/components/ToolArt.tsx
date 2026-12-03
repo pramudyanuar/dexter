@@ -1,12 +1,15 @@
 import * as React from 'react';
 
-const CELL = '#1d2028';
-const LINE = '#2b303b';
-const INK = '#e9eaee';
-const GREEN = '#56c98a';
-const GOLD = '#e4b34a';
-const RED = '#e5606a';
-const BLUE = '#5b8def';
+const CELL = '#FFF8EA';
+const KRAFT = '#EAD5AD';
+const LINE = '#8B6A4A';
+const INK = '#3B281B';
+const GREEN = '#8CBF5A';
+const GOLD = '#FFD666';
+const RED = '#D94B4B';
+const BLUE = '#2BAA92';
+const TEAL_DEEP = '#1A6E5E';
+const PURPLE = '#8B5CCB';
 
 const move = (to: string) =>
   `transition-transform duration-500 ease-out [transform-box:fill-box] origin-center ${to}`;
@@ -19,7 +22,11 @@ function Frame({ children }: { children: React.ReactNode }) {
       role='presentation'
       aria-hidden
     >
-      {children}
+      <rect width='160' height='100' fill='#F8E9C8' />
+      {/* Subtle folded paper corner crease matching GameArt */}
+      <polygon points='144,0 160,0 160,16' fill='#DFC496' opacity='0.55' />
+      <polygon points='144,0 144,16 160,16' fill='#FFF8EA' opacity='0.8' />
+      <g>{children}</g>
     </svg>
   );
 }
@@ -34,12 +41,28 @@ function PasteArt() {
         width='68'
         height='58'
         rx='5'
-        fill={CELL}
+        fill={KRAFT}
         stroke={LINE}
         strokeWidth='1.5'
       />
-      <rect x='39' y='35' width='36' height='4' rx='2' fill={LINE} />
-      <rect x='39' y='44' width='48' height='4' rx='2' fill={LINE} />
+      <rect
+        x='39'
+        y='35'
+        width='36'
+        height='4'
+        rx='2'
+        fill={LINE}
+        opacity='0.5'
+      />
+      <rect
+        x='39'
+        y='44'
+        width='48'
+        height='4'
+        rx='2'
+        fill={LINE}
+        opacity='0.5'
+      />
       {/* Front synced memo */}
       <g
         className={move(
@@ -52,18 +75,27 @@ function PasteArt() {
           width='72'
           height='64'
           rx='5'
-          fill='#181b22'
-          stroke={GREEN}
-          strokeWidth='1.5'
+          fill={CELL}
+          stroke={TEAL_DEEP}
+          strokeWidth='1.6'
         />
-        <rect x='68' y='26' width='34' height='10' rx='3' fill={GREEN} />
+        <rect
+          x='68'
+          y='26'
+          width='34'
+          height='10'
+          rx='3'
+          fill={GREEN}
+          stroke={INK}
+          strokeWidth='0.8'
+        />
         <text
           x='85'
           y='33.5'
           textAnchor='middle'
           fontSize='7'
           fontWeight='700'
-          fill='#0f1d16'
+          fill={INK}
         >
           123456
         </text>
@@ -103,7 +135,7 @@ function QrArt() {
   const finder = (x: number, y: number) => (
     <g>
       <rect x={x} y={y} width='18' height='18' rx='2' fill={INK} />
-      <rect x={x + 3} y={y + 3} width='12' height='12' rx='1' fill='#0e1015' />
+      <rect x={x + 3} y={y + 3} width='12' height='12' rx='1' fill={CELL} />
       <rect x={x + 6} y={y + 6} width='6' height='6' rx='1' fill={INK} />
     </g>
   );
@@ -182,7 +214,7 @@ function DevArt() {
       <line x1='22' y1='31' x2='138' y2='31' stroke={LINE} strokeWidth='1' />
       {/* Code lines */}
       <g className={move('group-hover:translate-x-1')}>
-        <text x='32' y='46' fontSize='11' fontWeight='700' fill={GOLD}>
+        <text x='32' y='46' fontSize='11' fontWeight='700' fill={PURPLE}>
           {'{'}
         </text>
         <rect x='42' y='39' width='26' height='5' rx='2' fill={BLUE} />
@@ -199,7 +231,7 @@ function DevArt() {
         />
         <rect x='42' y='63' width='30' height='5' rx='2' fill={BLUE} />
         <rect x='77' y='63' width='28' height='5' rx='2' fill={RED} />
-        <text x='32' y='76' fontSize='11' fontWeight='700' fill={GOLD}>
+        <text x='32' y='76' fontSize='11' fontWeight='700' fill={PURPLE}>
           {'}'}
         </text>
       </g>
@@ -237,9 +269,9 @@ function ImageArt() {
           width='64'
           height='34'
           rx='5'
-          fill='#181b22'
-          stroke={GREEN}
-          strokeWidth='1.5'
+          fill={CELL}
+          stroke={TEAL_DEEP}
+          strokeWidth='1.6'
         />
         <text
           x='104'
@@ -247,7 +279,7 @@ function ImageArt() {
           textAnchor='middle'
           fontSize='9'
           fontWeight='700'
-          fill={GREEN}
+          fill={TEAL_DEEP}
         >
           WEBP
         </text>
@@ -302,8 +334,8 @@ function NotesArt() {
           fill={INK}
           opacity='0.65'
         />
-        <rect x='44' y='68' width='68' height='10' rx='3' fill='#14161c' />
-        <rect x='49' y='71.5' width='34' height='3' rx='1.5' fill={BLUE} />
+        <rect x='44' y='68' width='68' height='10' rx='3' fill={KRAFT} />
+        <rect x='49' y='71.5' width='34' height='3' rx='1.5' fill={TEAL_DEEP} />
       </g>
     </Frame>
   );
@@ -340,13 +372,15 @@ function AiArt() {
           width='92'
           height='34'
           rx='6'
-          fill='#181b22'
+          fill={CELL}
           stroke={BLUE}
-          strokeWidth='1.5'
+          strokeWidth='1.6'
         />
         <polygon
           points='40,56 42,61 47,63 42,65 40,70 38,65 33,63 38,61'
           fill={GOLD}
+          stroke={INK}
+          strokeWidth='0.8'
         />
         <rect
           x='54'
@@ -385,7 +419,7 @@ function SendArt() {
         stroke={LINE}
         strokeWidth='1.5'
       />
-      <rect x='30' y='34' width='28' height='22' rx='3' fill='#14161c' />
+      <rect x='30' y='34' width='28' height='22' rx='3' fill={KRAFT} />
       {/* Right device */}
       <rect
         x='94'
@@ -397,11 +431,20 @@ function SendArt() {
         stroke={LINE}
         strokeWidth='1.5'
       />
-      <rect x='102' y='34' width='28' height='22' rx='3' fill='#14161c' />
+      <rect x='102' y='34' width='28' height='22' rx='3' fill={KRAFT} />
       {/* Flying file */}
       <g className={move('group-hover:translate-x-2')}>
-        <rect x='64' y='38' width='32' height='24' rx='4' fill={BLUE} />
-        <polygon points='76,45 86,50 76,55' fill={INK} />
+        <rect
+          x='64'
+          y='38'
+          width='32'
+          height='24'
+          rx='4'
+          fill={BLUE}
+          stroke={INK}
+          strokeWidth='1.2'
+        />
+        <polygon points='76,45 86,50 76,55' fill={CELL} />
       </g>
     </Frame>
   );
@@ -420,7 +463,7 @@ function WebArt() {
         stroke={LINE}
         strokeWidth='1.5'
       />
-      <rect x='30' y='23' width='100' height='11' rx='3' fill='#14161c' />
+      <rect x='30' y='23' width='100' height='11' rx='3' fill={KRAFT} />
       <circle cx='37' cy='28.5' r='2.5' fill={GREEN} />
       <rect
         x='44'
@@ -497,15 +540,33 @@ function SplitBillArt() {
         strokeDasharray='3 3'
       />
       <g className={move('group-hover:-translate-y-1')}>
-        <rect x='48' y='55' width='28' height='20' rx='4' fill={BLUE} />
-        <rect x='84' y='55' width='28' height='20' rx='4' fill={GREEN} />
+        <rect
+          x='48'
+          y='55'
+          width='28'
+          height='20'
+          rx='4'
+          fill={BLUE}
+          stroke={INK}
+          strokeWidth='1'
+        />
+        <rect
+          x='84'
+          y='55'
+          width='28'
+          height='20'
+          rx='4'
+          fill={GREEN}
+          stroke={INK}
+          strokeWidth='1'
+        />
         <text
           x='62'
           y='68'
           textAnchor='middle'
           fontSize='8'
           fontWeight='700'
-          fill='#0e1015'
+          fill={INK}
         >
           ÷2
         </text>
@@ -515,7 +576,7 @@ function SplitBillArt() {
           textAnchor='middle'
           fontSize='8'
           fontWeight='700'
-          fill='#0e1015'
+          fill={INK}
         >
           50%
         </text>
@@ -690,7 +751,7 @@ function TextArt() {
         strokeWidth='1.5'
       />
       <g className={move('group-hover:translate-x-1')}>
-        <text x='36' y='52' fontSize='22' fontWeight='700' fill={GOLD}>
+        <text x='36' y='52' fontSize='22' fontWeight='700' fill={TEAL_DEEP}>
           Aa
         </text>
         <rect
@@ -748,7 +809,7 @@ function ConvertArt() {
         textAnchor='middle'
         fontSize='12'
         fontWeight='700'
-        fill={BLUE}
+        fill={TEAL_DEEP}
       >
         mi
       </text>
@@ -787,7 +848,7 @@ function RegexArt() {
         stroke={LINE}
         strokeWidth='1.5'
       />
-      <text x='34' y='40' fontSize='11' fontWeight='700' fill={GOLD}>
+      <text x='34' y='40' fontSize='11' fontWeight='700' fill={PURPLE}>
         /[a-z]+/g
       </text>
       <g className={move('group-hover:translate-x-1')}>
@@ -873,9 +934,9 @@ function ColorArt() {
         width='72'
         height='16'
         rx='4'
-        fill='#181b22'
+        fill={CELL}
         stroke={LINE}
-        strokeWidth='1.2'
+        strokeWidth='1.3'
       />
       <text
         x='80'
@@ -911,7 +972,7 @@ function TimerArt() {
           textAnchor='middle'
           fontSize='16'
           fontWeight='700'
-          fill={GREEN}
+          fill={TEAL_DEEP}
         >
           00:42.8
         </text>
@@ -950,9 +1011,9 @@ function PdfArt() {
           width='62'
           height='68'
           rx='5'
-          fill='#181b22'
+          fill={CELL}
           stroke={RED}
-          strokeWidth='1.5'
+          strokeWidth='1.6'
         />
         <rect x='78' y='26' width='32' height='12' rx='3' fill={RED} />
         <text
@@ -961,7 +1022,7 @@ function PdfArt() {
           textAnchor='middle'
           fontSize='7.5'
           fontWeight='700'
-          fill={INK}
+          fill={CELL}
         >
           PDF
         </text>

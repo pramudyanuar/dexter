@@ -37,3 +37,7 @@ Cloud Cannery and Rain Barrel Yard use original ImageGen background plates expor
 Each asset was generated from an original text description with no reference image supplied. Puppet components were keyed, trimmed, and packed for the runtime atlas.
 
 The M4 trap atlas `public/games/trap-tails/trap-cutouts.webp` adds nine transparent regions for the cracked board, coatings, wheel, gravity well, portal, bumper, glider launcher and its projectile. The source is original ImageGen artwork from a written prompt with no reference image. The arm saw reuses the original hub, mechanical rod and saw cutouts. The runtime bounds and animation frames are in `src/features/trap-tails/trap-atlas.json` and `render.ts`.
+
+## Signal Loft
+
+`public/games/trap-tails/loft.webp` is an original 1672 × 941 WebP background plate, 73,948 bytes. Built-in ImageGen generated it from a text-only prompt describing an orthographic rural semaphore workshop at dusk with matte gouache, distant hills, muted indigo and apricot, and no foreground platforms, characters, text, or interface. Signal Loft's platform layout, traps, and finish are authored in the feature code.

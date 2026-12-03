@@ -66,6 +66,7 @@ export default function SumoHost() {
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
   const inputsRef = React.useRef<Record<number, ControllerInput>>({});
   const padsRef = React.useRef<ConnectedPad[]>([]);
+  const playerCountRef = React.useRef(playerCount);
   const phaseRef = React.useRef<RacePhase>('lobby');
   const mutedRef = React.useRef(false);
   const audioRef = React.useRef<AudioContext | null>(null);
@@ -75,10 +76,9 @@ export default function SumoHost() {
   );
 
   React.useEffect(() => {
-    padsRef.current = pads;
     phaseRef.current = phase;
     mutedRef.current = muted;
-  }, [muted, pads, phase]);
+  }, [muted, phase]);
 
   const playBeep = React.useCallback((freq: number, dur = 0.08) => {
     if (mutedRef.current || typeof window === 'undefined') return;
@@ -136,8 +136,10 @@ export default function SumoHost() {
             return;
           }
           const used = new Set(current.map((p) => p.slot));
-          const freeSlot = [0, 1, 2, 3].find((s) => !used.has(s));
-          if (freeSlot === undefined) {
+          const freeSlot = [0, 1, 2, 3].find(
+            (s) => s < playerCountRef.current && !used.has(s),
+          );
+          if (freeSlot === undefined || phaseRef.current === 'playing') {
             tx.send({ type: 'full', clientId: msg.clientId });
             return;
           }
@@ -156,12 +158,22 @@ export default function SumoHost() {
             phase: phaseRef.current,
           });
         } else if (msg.type === 'leave') {
+          const leaving = padsRef.current.find(
+            (p) => p.clientId === msg.clientId,
+          );
+          if (!leaving) return;
+          delete inputsRef.current[leaving.slot];
           const next = padsRef.current.filter(
             (p) => p.clientId !== msg.clientId,
           );
           padsRef.current = next;
           setPads(next);
-        } else if (msg.type === 'input') {
+        } else if (
+          msg.type === 'input' &&
+          padsRef.current.some(
+            (p) => p.slot === msg.slot && p.clientId === msg.clientId,
+          )
+        ) {
           inputsRef.current[msg.slot] = msg.input;
         }
       },
@@ -228,6 +240,7 @@ export default function SumoHost() {
 
     sumoRef.current = createInitialSumo(setups);
     setWinnerSlot(null);
+    phaseRef.current = 'playing';
     setPhase('playing');
     transportRef.current?.send({
       type: 'phase',
@@ -292,7 +305,7 @@ export default function SumoHost() {
   if (!mounted) return null;
 
   return (
-    <div className='mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center gap-4 py-2'>
+    <div className='mx-auto flex w-full max-w-[1440px] flex-1 flex-col justify-center gap-4 py-2'>
       <header className='flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-card/70 px-4 py-3'>
         <div className='flex items-center gap-3'>
           <span className='flex size-10 items-center justify-center rounded-xl border border-line-strong bg-paper text-accent'>
@@ -408,8 +421,14 @@ export default function SumoHost() {
                       key={cnt}
                       type='button'
                       aria-pressed={playerCount === cnt}
-                      onClick={() => setPlayerCount(cnt)}
-                      className={`rounded-md px-3 py-1 text-xs font-bold transition-colors ${
+                      disabled={pads.some((pad) => pad.slot >= cnt)}
+                      onClick={() => {
+                        if (padsRef.current.some((pad) => pad.slot >= cnt))
+                          return;
+                        playerCountRef.current = cnt;
+                        setPlayerCount(cnt);
+                      }}
+                      className={`rounded-md px-3 py-1 text-xs font-bold transition-colors disabled:opacity-50 ${
                         playerCount === cnt
                           ? 'bg-accent text-paper'
                           : 'text-mute hover:text-ink'
@@ -491,18 +510,17 @@ export default function SumoHost() {
       )}
 
       {(phase === 'playing' || phase === 'over') && (
-        <div className='relative overflow-hidden rounded-2xl border border-line-strong bg-[#0c2340] shadow-2xl'>
+        <div className='relative overflow-hidden rounded-2xl border-3 border-line-strong bg-[#2BAA92] shadow-[0_6px_0_#62472F]'>
           <canvas
             ref={canvasRef}
-            width={SUMO_W}
-            height={SUMO_H}
-            style={{ imageRendering: 'pixelated' }}
-            className='block aspect-video w-full'
+            width={SUMO_W * 4}
+            height={SUMO_H * 4}
+            className='block aspect-[12/7] w-full'
           />
 
           {phase === 'over' && (
-            <div className='absolute inset-0 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm'>
-              <div className='w-full max-w-md rounded-2xl border border-line-strong bg-card p-6 text-center shadow-2xl'>
+            <div className='absolute inset-0 flex items-center justify-center bg-[#3B281B]/55 p-4'>
+              <div className='paper-panel w-full max-w-md p-6 text-center'>
                 <Trophy
                   aria-hidden
                   className='mx-auto size-10 text-amber-400'

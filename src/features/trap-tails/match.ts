@@ -3,21 +3,25 @@ import { seededRandom } from '@/features/games/logic/seeded-random';
 import { type ArenaId, type Course, courseAt, DEFAULT_BOUNDS } from './content';
 import {
   assembledCourse,
+  blastRadius,
   BOARD_LIMIT,
+  destructibleSurfaces,
   type ItemId,
   itemIds,
   ITEMS,
   type Part,
   partyCourses,
+  type Position,
   previewPlacement,
+  removeTerrain,
   startPositions,
 } from './items';
-import type { Direction, Point } from './mechanisms';
 import {
   type Corpse,
   CORPSE_LIMIT,
   type Input,
   type Layout,
+  type MovementRules,
   newRun,
   type Player,
   startCrumbles,
@@ -25,6 +29,7 @@ import {
   stepRun,
   touchesCoin,
 } from './movement';
+import { MAX_SEATS, type SeatCount } from './seats';
 
 export type Phase =
   | 'intro'
@@ -50,13 +55,17 @@ export function isClaimed(picks: Match['picks'], token: string) {
   return picks.some((pick) => pick && pick !== 'pending' && pick.id === token);
 }
 export type Rules = {
-  seats: 2 | 3 | 4;
+  seats: SeatCount;
   arena?: ArenaId;
   rounds: number;
   target: number;
   doubleDraft: boolean;
   scoring?: ScoreRules;
   itemWeights?: Partial<Record<ItemId, number>>;
+  buildSeconds?: number;
+  raceSeconds?: number;
+  movement?: MovementRules;
+  roster?: { character: number; outfit: number }[];
 };
 export type Award = { category: Category; points: number; round: number };
 export type RunnerResult = {
@@ -85,6 +94,8 @@ export type Match = {
   serial: number;
   left: number;
   board: Part[];
+  removedTerrain: string[];
+  departed: number[];
   course: Course;
   nextPart: number;
   offers: Token[];
@@ -105,7 +116,7 @@ export type Action =
       type: 'place';
       serial: number;
       seat: number;
-      position: (Point & { turn: Direction }) | null;
+      position: Position | null;
     };
 
 export const SECONDS: Record<Exclude<Phase, 'victory'>, number> = {
@@ -129,13 +140,42 @@ export const SCORE = {
 export const scoreCategories = Object.keys(SCORE) as Category[];
 export const MAX_CATEGORY_POINTS = 300;
 export const MAX_ITEM_WEIGHT = 8;
+export const defaultRoster = Array.from(
+  { length: MAX_SEATS },
+  (_, character) => ({
+    character,
+    outfit: 0,
+  }),
+);
+
+export function chooseRunner(
+  roster: typeof defaultRoster,
+  seat: number,
+  selected: (typeof defaultRoster)[number],
+) {
+  return roster.map((runner, i) => {
+    if (i === seat) return selected;
+    return runner.character === selected.character
+      ? { ...runner, character: roster[seat].character }
+      : runner;
+  });
+}
 
 const seats = (count: number) => Array.from({ length: count }, (_, i) => i);
+const activeSeats = (state: Match) =>
+  seats(state.rules.seats).filter((seat) => !state.departed.includes(seat));
 const timer = (state: Match, phase: Exclude<Phase, 'victory'>): Match => ({
   ...state,
   phase,
   serial: state.serial + 1,
-  left: (phase === 'race' && state.tieAttempt ? 60 : SECONDS[phase]) * 60,
+  left:
+    (phase === 'race'
+      ? state.tieAttempt
+        ? 60
+        : (state.rules.raceSeconds ?? SECONDS.race)
+      : phase === 'build'
+        ? (state.rules.buildSeconds ?? SECONDS.build)
+        : SECONDS[phase]) * 60,
 });
 
 function resetRace(course: Course, count: number, active = seats(count)): Race {
@@ -165,6 +205,8 @@ export function newMatch(rules: Rules, seed: number): Match {
     serial: 0,
     left: SECONDS.intro * 60,
     board: [],
+    removedTerrain: [],
+    departed: [],
     course,
     nextPart: 1,
     offers: [],
@@ -191,7 +233,9 @@ function startDraft(state: Match): Match {
   const candidates = itemIds.filter(
     (id) =>
       state.rules.itemWeights?.[id] !== 0 &&
-      (id !== 'bomb' || state.board.length > 0),
+      (!blastRadius(id) ||
+        state.board.length > 0 ||
+        destructibleSurfaces(state.course).length > 0),
   );
   if (candidates.length === 0) {
     return afterBuild({
@@ -236,7 +280,13 @@ function startDraft(state: Match): Match {
     item,
   }));
   return timer(
-    { ...state, offers, picks: seats(state.rules.seats).map(() => 'pending') },
+    {
+      ...state,
+      offers,
+      picks: seats(state.rules.seats).map((seat) =>
+        state.departed.includes(seat) ? null : 'pending',
+      ),
+    },
     'draft',
   );
 }
@@ -255,7 +305,10 @@ function afterBuild(state: Match): Match {
     return startDraft({ ...state, box: 2 });
   }
   return timer(
-    { ...state, race: resetRace(state.course, state.rules.seats) },
+    {
+      ...state,
+      race: resetRace(state.course, state.rules.seats, activeSeats(state)),
+    },
     'countdown',
   );
 }
@@ -266,7 +319,8 @@ export function dispatchMatch(state: Match, action: Action): Match {
     action.serial !== state.serial ||
     !Number.isInteger(seat) ||
     seat < 0 ||
-    seat >= state.rules.seats
+    seat >= state.rules.seats ||
+    state.departed.includes(seat)
   )
     return state;
   if (action.type === 'claim') {
@@ -290,34 +344,37 @@ export function dispatchMatch(state: Match, action: Action): Match {
   if (pick === 'pending' || !pick) return state;
   let next = state;
   if (action.position) {
+    const original = partyCourses[state.rules.arena ?? 'orchard'];
     const preview = previewPlacement(
       state.board,
       pick.item,
       action.position,
-      partyCourses[state.rules.arena ?? 'orchard'],
+      removeTerrain(original, state.removedTerrain),
       state.course,
+      true,
     );
     if (preview.error) return state;
-    const board =
-      pick.item === 'bomb'
-        ? state.board.filter((part) => !preview.targets.includes(part.id))
-        : [
-            ...state.board,
-            {
-              ...preview.point,
-              id: `part-${state.nextPart}`,
-              item: pick.item,
-              owner: seat,
-              mount: preview.mount,
-            },
-          ];
+    const board = blastRadius(pick.item)
+      ? state.board.filter((part) => !preview.targets.includes(part.id))
+      : [
+          ...state.board,
+          {
+            ...preview.point,
+            id: `part-${state.nextPart}`,
+            item: pick.item,
+            owner: seat,
+            mount: preview.mount,
+          },
+        ];
+    const removedTerrain = [
+      ...state.removedTerrain,
+      ...(preview.baseTargets ?? []),
+    ];
     next = {
       ...state,
       board,
-      course: assembledCourse(
-        board,
-        partyCourses[state.rules.arena ?? 'orchard'],
-      ),
+      removedTerrain,
+      course: assembledCourse(board, removeTerrain(original, removedTerrain)),
       nextPart: state.nextPart + 1,
     };
   }
@@ -331,12 +388,13 @@ export function scoreRound(
   streaks: number[],
   round: number,
   scoring: ScoreRules = {},
+  active = seats(results.length),
 ) {
-  const finishers = seats(results.length)
+  const finishers = active
     .filter((i) => results[i].finish !== null)
     .sort((a, b) => results[a].finish! - results[b].finish! || a - b);
   const outcome: Outcome =
-    finishers.length === results.length
+    finishers.length === active.length
       ? 'all'
       : finishers.length === 0
         ? 'none'
@@ -355,10 +413,11 @@ export function scoreRound(
     if (streaks[i] >= 2) add(i, 'comeback');
   }
   results.forEach((player, i) => {
+    if (!active.includes(i)) return;
     if (
       player.killer !== undefined &&
       player.killer !== i &&
-      awards[player.killer]
+      active.includes(player.killer)
     )
       add(player.killer, 'trap');
     if (
@@ -374,7 +433,11 @@ export function scoreRound(
     awards,
     outcome,
     streaks: results.map((player, i) =>
-      player.finish !== null ? 0 : streaks[i] + Number(finishers.length > 0),
+      !active.includes(i)
+        ? streaks[i]
+        : player.finish !== null
+          ? 0
+          : streaks[i] + Number(finishers.length > 0),
     ),
   };
 }
@@ -424,7 +487,11 @@ function stepRace(
         ? player
         : { ...player, pose: 'dead' as const, age: 0 };
     }
-    if (!state.tieAttempt && state.left === 0 && old.tick >= SECONDS.race * 60)
+    if (
+      !state.tieAttempt &&
+      state.left === 0 &&
+      old.tick >= (state.rules.raceSeconds ?? SECONDS.race) * 60
+    )
       return player;
     if (state.tieAttempt && player.pose === 'dead' && player.age >= 75) {
       return newRun(
@@ -437,6 +504,7 @@ function stepRace(
       { tick: old.tick, layout: old.layout, player },
       inputs[i] ?? neutral,
       layout,
+      state.rules.movement,
     ).player;
     if (next.pose === 'dead') {
       if (
@@ -509,7 +577,10 @@ function stepRace(
   if (
     corpses.some(Boolean) ||
     (state.left > 0 &&
-      !players.every((p) => p.pose === 'finish' || p.pose === 'dead'))
+      !old.active.every(
+        (seat) =>
+          players[seat].pose === 'finish' || players[seat].pose === 'dead',
+      ))
   )
     return next;
   const scored = scoreRound(
@@ -522,6 +593,7 @@ function stepRace(
     state.streaks,
     state.round,
     scoring,
+    activeSeats(state),
   );
   const scores = state.scores.map((events, i) => [
     ...events,
@@ -547,6 +619,53 @@ export function tickParty(
   forfeits?: ReadonlySet<number>,
 ): Match {
   if (state.phase === 'victory') return state;
+  const departed = [...(forfeits ?? [])].filter(
+    (seat) =>
+      seat > 0 && seat < state.rules.seats && !state.departed.includes(seat),
+  );
+  if (departed.length) {
+    state = {
+      ...state,
+      departed: [...state.departed, ...departed],
+      picks: state.picks.map((pick, seat) =>
+        departed.includes(seat) ? null : pick,
+      ),
+      done: state.done.map((done, seat) => done || departed.includes(seat)),
+      race: {
+        ...state.race,
+        active: state.race.active.filter((seat) => !departed.includes(seat)),
+        players: state.race.players.map((player, seat) =>
+          departed.includes(seat)
+            ? { ...player, pose: 'dead', killer: undefined, age: 0 }
+            : player,
+        ),
+        corpses: state.race.corpses.map((corpse, seat) =>
+          departed.includes(seat) ? null : corpse,
+        ),
+      },
+    };
+    const remaining = activeSeats(state);
+    if (remaining.length === 1)
+      return {
+        ...state,
+        phase: 'victory',
+        serial: state.serial + 1,
+        left: 0,
+        winners: remaining,
+      };
+    if (state.tieAttempt && state.race.active.length <= 1)
+      return {
+        ...state,
+        phase: 'victory',
+        serial: state.serial + 1,
+        left: 0,
+        winners: state.race.active.length ? state.race.active : remaining,
+      };
+    if (state.phase === 'draft' && !state.picks.includes('pending'))
+      return startBuild(state);
+    if (state.phase === 'build' && state.done.every(Boolean))
+      return afterBuild(state);
+  }
   const next = { ...state, left: Math.max(0, state.left - 1) };
   if (next.phase === 'race') return stepRace(next, inputs, forfeits);
   if (next.left > 0) return next;
@@ -563,10 +682,11 @@ export function tickParty(
       return timer(next, 'score');
     case 'score': {
       const totals = next.scores.map(scoreTotal);
-      const max = Math.max(...totals);
+      const remaining = activeSeats(next);
+      const max = Math.max(...remaining.map((seat) => totals[seat]));
       if (next.round < next.rules.rounds && max < next.rules.target)
         return startDraft({ ...next, round: next.round + 1, box: 1 });
-      const leaders = seats(next.rules.seats).filter((i) => totals[i] === max);
+      const leaders = remaining.filter((i) => totals[i] === max);
       if (leaders.length === 1)
         return {
           ...next,

@@ -1,4 +1,3 @@
-import Image from 'next/image';
 import * as React from 'react';
 
 /**
@@ -7,19 +6,25 @@ import * as React from 'react';
  * On hover a single piece moves, so the menu feels alive without being busy.
  */
 
-const CELL = '#1d2028';
-const LINE = '#2b303b';
-const INK = '#e9eaee';
-const GREEN = '#56c98a';
-const GOLD = '#e4b34a';
-const RED = '#e5606a';
-const BLUE = '#5b8def';
+const CELL = '#EAD5AD';
+const LINE = '#C4A57B';
+const INK = '#3B281B';
+const GREEN = '#8CBF5A';
+const GOLD = '#FFD666';
+const RED = '#D94B4B';
+const BLUE = '#2BAA92';
 
 /** A piece that drifts on hover. `to` is a Tailwind translate/rotate utility. */
 const move = (to: string) =>
   `transition-transform duration-500 ease-out [transform-box:fill-box] origin-center ${to}`;
 
-function Frame({ children }: { children: React.ReactNode }) {
+function Frame({
+  children,
+  bg = '#F8E9C8',
+}: {
+  children: React.ReactNode;
+  bg?: string;
+}) {
   return (
     <svg
       viewBox='0 0 160 100'
@@ -27,16 +32,20 @@ function Frame({ children }: { children: React.ReactNode }) {
       role='presentation'
       aria-hidden
     >
-      {children}
+      <rect width='160' height='100' fill={bg} />
+      {/* Subtle folded paper corner crease */}
+      <polygon points='144,0 160,0 160,16' fill='#DFC496' opacity='0.55' />
+      <polygon points='144,0 144,16 160,16' fill='#FFF8EA' opacity='0.8' />
+      <g>{children}</g>
     </svg>
   );
 }
 
 function Wordle() {
   const rows = [
-    ['#3a3f4b', '#d4a73a', '#3a3f4b', '#3a3f4b', '#3a3f4b'],
-    ['#4c9f6b', '#3a3f4b', '#d4a73a', '#4c9f6b', '#3a3f4b'],
-    ['#4c9f6b', '#4c9f6b', '#4c9f6b', '#4c9f6b', '#4c9f6b'],
+    ['#D2B48C', '#FFD666', '#D2B48C', '#D2B48C', '#D2B48C'],
+    ['#8CBF5A', '#D2B48C', '#FFD666', '#8CBF5A', '#D2B48C'],
+    ['#2BAA92', '#2BAA92', '#2BAA92', '#2BAA92', '#2BAA92'],
   ];
   const word = 'RUMAH';
   return (
@@ -49,12 +58,23 @@ function Wordle() {
             style={{ transitionDelay: `${c * 45}ms` }}
           >
             <rect
+              x={25 + c * 24}
+              y={16 + r * 24}
+              width='20'
+              height='20'
+              rx='3'
+              fill='#8B6A4A'
+              opacity='0.35'
+            />
+            <rect
               x={24 + c * 24}
               y={14 + r * 24}
               width='20'
               height='20'
               rx='3'
               fill={fill}
+              stroke='#3B281B'
+              strokeWidth='1.2'
             />
             {r === 2 && (
               <text
@@ -62,8 +82,8 @@ function Wordle() {
                 y={28.5 + r * 24}
                 textAnchor='middle'
                 fontSize='11'
-                fontWeight='700'
-                fill='#10201a'
+                fontWeight='800'
+                fill='#FFF8EA'
               >
                 {word[c]}
               </text>
@@ -361,7 +381,11 @@ function Minesweeper() {
     [9, 2, 0, 0, 0, 0, 0],
     [9, 1, 1, 0, 0, 0, 0],
   ];
-  const tone: Record<number, string> = { 1: '#7aa2ff', 2: GREEN, 3: RED };
+  const tone: Record<number, string> = {
+    1: '#1A6E5E',
+    2: '#5C8A34',
+    3: '#B63434',
+  };
   return (
     <Frame>
       {grid.flatMap((row, r) =>
@@ -380,7 +404,9 @@ function Minesweeper() {
                 width='15'
                 height='15'
                 rx='2.5'
-                fill={open ? '#14161b' : '#2a2e39'}
+                fill={open ? '#FFF8EA' : '#C9A97C'}
+                stroke='#8B6A4A'
+                strokeWidth='1'
               />
               {v > 0 && v < 9 && (
                 <text
@@ -388,7 +414,7 @@ function Minesweeper() {
                   y={y + 11}
                   textAnchor='middle'
                   fontSize='10'
-                  fontWeight='700'
+                  fontWeight='800'
                   fill={tone[v]}
                 >
                   {v}
@@ -397,9 +423,9 @@ function Minesweeper() {
               {v === -1 && (
                 <path
                   d={`M${x + 5} ${y + 12}V${y + 3}l7 3-7 3`}
-                  fill={GOLD}
-                  stroke={GOLD}
-                  strokeWidth='1.4'
+                  fill={RED}
+                  stroke={INK}
+                  strokeWidth='1.1'
                   strokeLinejoin='round'
                 />
               )}
@@ -489,7 +515,7 @@ function Tetris() {
 }
 
 function Connect4() {
-  // 7 columns x 5 rows, 1 = green, 2 = gold
+  // 7 columns x 5 rows, 1 = teal, 2 = coral
   const g = [
     [0, 0, 0, 0, 0, 0, 0],
     [0, 0, 0, 0, 0, 0, 0],
@@ -499,7 +525,16 @@ function Connect4() {
   ];
   return (
     <Frame>
-      <rect x='16' y='8' width='128' height='88' rx='7' fill='#27345a' />
+      <rect
+        x='16'
+        y='8'
+        width='128'
+        height='88'
+        rx='7'
+        fill='#8B6A4A'
+        stroke='#3B281B'
+        strokeWidth='1.8'
+      />
       {g.flatMap((row, r) =>
         row.map((v, c) => (
           <circle
@@ -507,7 +542,9 @@ function Connect4() {
             cx={31 + c * 16.5}
             cy={22 + r * 16}
             r='6.2'
-            fill={v === 1 ? GREEN : v === 2 ? GOLD : '#0e1118'}
+            fill={v === 1 ? '#2BAA92' : v === 2 ? '#FFD666' : '#F8E9C8'}
+            stroke='#3B281B'
+            strokeWidth='1'
           />
         )),
       )}
@@ -515,7 +552,9 @@ function Connect4() {
         cx={31 + 3 * 16.5}
         cy='-2'
         r='6.2'
-        fill={GREEN}
+        fill='#2BAA92'
+        stroke='#3B281B'
+        strokeWidth='1'
         className={`${move('group-hover:translate-y-[40px]')} opacity-0 group-hover:opacity-100`}
       />
     </Frame>
@@ -1451,17 +1490,119 @@ const Poker = () => <CardFan poker />;
 
 function CardArchive() {
   return (
-    <div
-      aria-hidden
-      role='presentation'
-      className='relative flex size-full items-center justify-center overflow-hidden bg-[#292129]'
-    >
-      <span className='absolute size-16 -translate-x-5 rotate-[-17deg] rounded-md border border-[#8e759c] bg-[#46384c]' />
-      <span className='absolute size-16 translate-x-5 rotate-[17deg] rounded-md border border-[#a0713d] bg-[#674526]' />
-      <span className='relative grid size-16 place-items-center rounded-md border border-[#ebbe82] bg-[#e5b46d] font-serif text-4xl text-[#4d2f1b] transition-transform group-hover:-translate-y-1'>
-        ♦
-      </span>
-    </div>
+    <Frame bg='#F8E9C8'>
+      {/* Left purple folded expedition card */}
+      <g transform='translate(54 53) rotate(-17)'>
+        <rect
+          x='-16'
+          y='-22'
+          width='34'
+          height='46'
+          rx='5'
+          fill='#8B6A4A'
+          opacity='0.28'
+          transform='translate(2 3)'
+        />
+        <rect
+          x='-17'
+          y='-23'
+          width='34'
+          height='46'
+          rx='5'
+          fill='#8B5CCB'
+          stroke={INK}
+          strokeWidth='1.6'
+        />
+        <rect
+          x='-13'
+          y='-19'
+          width='26'
+          height='38'
+          rx='3'
+          fill='none'
+          stroke='#FFF8EA'
+          strokeWidth='1.1'
+          strokeDasharray='2.5 2'
+        />
+      </g>
+
+      {/* Right teal folded expedition card */}
+      <g transform='translate(106 53) rotate(17)'>
+        <rect
+          x='-16'
+          y='-22'
+          width='34'
+          height='46'
+          rx='5'
+          fill='#8B6A4A'
+          opacity='0.28'
+          transform='translate(2 3)'
+        />
+        <rect
+          x='-17'
+          y='-23'
+          width='34'
+          height='46'
+          rx='5'
+          fill='#2BAA92'
+          stroke={INK}
+          strokeWidth='1.6'
+        />
+        <rect
+          x='-13'
+          y='-19'
+          width='26'
+          height='38'
+          rx='3'
+          fill='none'
+          stroke='#FFF8EA'
+          strokeWidth='1.1'
+          strokeDasharray='2.5 2'
+        />
+      </g>
+
+      {/* Center golden kraft card */}
+      <g className={move('group-hover:-translate-y-1.5')}>
+        <rect
+          x='63'
+          y='26'
+          width='38'
+          height='52'
+          rx='6'
+          fill='#8B6A4A'
+          opacity='0.34'
+        />
+        <rect
+          x='61'
+          y='24'
+          width='38'
+          height='52'
+          rx='6'
+          fill='#FFD666'
+          stroke={INK}
+          strokeWidth='1.8'
+        />
+        <rect
+          x='65'
+          y='28'
+          width='30'
+          height='44'
+          rx='4'
+          fill='#FFF8EA'
+          stroke='#D2B48C'
+          strokeWidth='1.1'
+        />
+        <polygon
+          points='80,38 89,50 80,62 71,50'
+          fill='#D94B4B'
+          stroke={INK}
+          strokeWidth='1.3'
+          strokeLinejoin='round'
+        />
+        <circle cx='70' cy='33' r='1.6' fill='#D94B4B' />
+        <circle cx='90' cy='67' r='1.6' fill='#D94B4B' />
+      </g>
+    </Frame>
   );
 }
 
@@ -1720,27 +1861,124 @@ function Wolf3d() {
 
 function Gelud() {
   return (
-    <Frame>
-      <rect width='160' height='68' fill='#151624' />
-      <rect y='68' width='160' height='32' fill='#242535' />
-      {/* Health bars */}
-      <rect x='14' y='10' width='52' height='5' rx='2' fill={BLUE} />
-      <rect x='94' y='10' width='52' height='5' rx='2' fill={RED} />
-      {/* P1 (Blue) */}
+    <Frame bg='#CFECE8'>
+      {/* Paper hills & corrugated dojo floor */}
+      <path d='M0 68 Q40 48 80 62 T160 58 L160 68 L0 68 Z' fill='#8CBF5A' />
+      <rect y='68' width='160' height='32' fill='#8B6A4A' />
+      <rect y='68' width='160' height='4' fill='#FFD666' />
+      {/* Paper HP bars */}
+      <rect
+        x='14'
+        y='10'
+        width='52'
+        height='6'
+        rx='2'
+        fill='#2BAA92'
+        stroke='#3B281B'
+        strokeWidth='1.2'
+      />
+      <rect
+        x='94'
+        y='10'
+        width='52'
+        height='6'
+        rx='2'
+        fill='#D94B4B'
+        stroke='#3B281B'
+        strokeWidth='1.2'
+      />
+      {/* P1 Papercraft Fighter */}
       <g className={move('group-hover:translate-x-2')}>
-        <rect x='40' y='44' width='14' height='24' rx='2' fill={BLUE} />
-        <circle cx='47' cy='36' r='7' fill='#f1c7a4' />
-        <rect x='40' y='31' width='14' height='3' fill={GOLD} />
-        <rect x='52' y='48' width='16' height='5' rx='2' fill='#f1c7a4' />
+        <rect
+          x='40'
+          y='46'
+          width='14'
+          height='22'
+          rx='2'
+          fill='#2BAA92'
+          stroke='#3B281B'
+          strokeWidth='1.3'
+        />
+        <rect
+          x='36'
+          y='26'
+          width='22'
+          height='19'
+          rx='3'
+          fill='#F8E9C8'
+          stroke='#3B281B'
+          strokeWidth='1.3'
+        />
+        <rect
+          x='35'
+          y='26'
+          width='24'
+          height='5'
+          fill='#FFD666'
+          stroke='#3B281B'
+          strokeWidth='1'
+        />
+        <circle cx='50' cy='36' r='2' fill='#3B281B' />
+        <rect
+          x='52'
+          y='49'
+          width='16'
+          height='6'
+          rx='2'
+          fill='#FF8A61'
+          stroke='#3B281B'
+          strokeWidth='1.2'
+        />
       </g>
-      {/* Impact spark */}
-      <circle cx='80' cy='50' r='5' fill={GOLD} opacity='0.85' />
-      {/* P2 (Red) */}
+      {/* Folded origami star impact */}
+      <polygon
+        points='80,41 82.5,47 89,47.5 84,51.5 85.5,58 80,54.5 74.5,58 76,51.5 71,47.5 77.5,47'
+        fill='#FFD666'
+        stroke='#3B281B'
+        strokeWidth='1.1'
+      />
+      {/* P2 Papercraft Fighter */}
       <g className={move('group-hover:-translate-x-2')}>
-        <rect x='106' y='44' width='14' height='24' rx='2' fill={RED} />
-        <circle cx='113' cy='36' r='7' fill='#f1c7a4' />
-        <rect x='106' y='31' width='14' height='3' fill={INK} />
-        <rect x='92' y='48' width='16' height='5' rx='2' fill='#f1c7a4' />
+        <rect
+          x='106'
+          y='46'
+          width='14'
+          height='22'
+          rx='2'
+          fill='#D94B4B'
+          stroke='#3B281B'
+          strokeWidth='1.3'
+        />
+        <rect
+          x='102'
+          y='26'
+          width='22'
+          height='19'
+          rx='3'
+          fill='#F8E9C8'
+          stroke='#3B281B'
+          strokeWidth='1.3'
+        />
+        <rect
+          x='101'
+          y='26'
+          width='24'
+          height='5'
+          fill='#8B5CCB'
+          stroke='#3B281B'
+          strokeWidth='1'
+        />
+        <circle cx='110' cy='36' r='2' fill='#3B281B' />
+        <rect
+          x='92'
+          y='49'
+          width='16'
+          height='6'
+          rx='2'
+          fill='#FF8A61'
+          stroke='#3B281B'
+          strokeWidth='1.2'
+        />
       </g>
     </Frame>
   );
@@ -1748,71 +1986,75 @@ function Gelud() {
 
 function TvArena() {
   return (
-    <Frame>
-      {/* TV frame */}
+    <Frame bg='#F8E9C8'>
+      {/* Cardboard TV diorama box */}
       <rect
         x='18'
-        y='10'
+        y='8'
         width='124'
-        height='62'
-        rx='6'
-        fill={CELL}
-        stroke={LINE}
+        height='64'
+        rx='7'
+        fill='#8CBF5A'
+        stroke='#3B281B'
         strokeWidth='2'
       />
-      {/* Oval track inside TV */}
+      {/* Cardboard track ribbon */}
       <ellipse
         cx='80'
-        cy='41'
+        cy='40'
         rx='44'
         ry='20'
         fill='none'
-        stroke='#334155'
-        strokeWidth='8'
+        stroke='#8B6A4A'
+        strokeWidth='11'
       />
       <ellipse
         cx='80'
-        cy='41'
+        cy='40'
         rx='44'
         ry='20'
         fill='none'
-        stroke={BLUE}
-        strokeWidth='1'
-        opacity='0.6'
+        stroke='#F8E9C8'
+        strokeWidth='1.4'
+        strokeDasharray='5 4'
       />
-      {/* Racing karts */}
+      {/* Origami racing karts */}
       <rect
         x='56'
-        y='18'
-        width='12'
-        height='7'
+        y='17'
+        width='13'
+        height='8'
         rx='2'
-        fill={RED}
+        fill='#D94B4B'
+        stroke='#3B281B'
+        strokeWidth='1.2'
         className={move('group-hover:translate-x-2')}
       />
       <rect
         x='84'
-        y='55'
-        width='12'
-        height='7'
+        y='54'
+        width='13'
+        height='8'
         rx='2'
-        fill={GREEN}
+        fill='#2BAA92'
+        stroke='#3B281B'
+        strokeWidth='1.2'
         className={move('group-hover:-translate-x-2')}
       />
-      {/* Two phone controllers below TV */}
+      {/* Two cardboard handheld pads */}
       <g className={move('group-hover:-translate-y-1')}>
         <rect
           x='36'
           y='76'
           width='34'
           height='18'
-          rx='3'
-          fill='#111827'
-          stroke={RED}
-          strokeWidth='1.2'
+          rx='4'
+          fill='#FFF8EA'
+          stroke='#3B281B'
+          strokeWidth='1.5'
         />
-        <circle cx='45' cy='85' r='3' fill={INK} opacity='0.7' />
-        <circle cx='61' cy='85' r='2.5' fill={GREEN} />
+        <circle cx='45' cy='85' r='3.2' fill='#8B6A4A' />
+        <circle cx='61' cy='85' r='2.8' fill='#D94B4B' />
       </g>
       <g className={move('group-hover:-translate-y-1')}>
         <rect
@@ -1820,13 +2062,13 @@ function TvArena() {
           y='76'
           width='34'
           height='18'
-          rx='3'
-          fill='#111827'
-          stroke={BLUE}
-          strokeWidth='1.2'
+          rx='4'
+          fill='#FFF8EA'
+          stroke='#3B281B'
+          strokeWidth='1.5'
         />
-        <circle cx='99' cy='85' r='3' fill={INK} opacity='0.7' />
-        <circle cx='115' cy='85' r='2.5' fill={GOLD} />
+        <circle cx='99' cy='85' r='3.2' fill='#8B6A4A' />
+        <circle cx='115' cy='85' r='2.8' fill='#FFD666' />
       </g>
     </Frame>
   );
@@ -1834,39 +2076,39 @@ function TvArena() {
 
 function BolaPixel() {
   return (
-    <Frame>
-      {/* Striped pixel grass */}
-      <rect x='16' y='12' width='32' height='76' fill='#1b5e34' />
-      <rect x='48' y='12' width='32' height='76' fill='#206b3c' />
-      <rect x='80' y='12' width='32' height='76' fill='#1b5e34' />
-      <rect x='112' y='12' width='32' height='76' fill='#206b3c' />
-      {/* Pitch lines */}
+    <Frame bg='#EAD5AD'>
+      {/* Cut-paper grass stripes */}
+      <rect x='16' y='12' width='32' height='76' fill='#8CBF5A' />
+      <rect x='48' y='12' width='32' height='76' fill='#7BB04C' />
+      <rect x='80' y='12' width='32' height='76' fill='#8CBF5A' />
+      <rect x='112' y='12' width='32' height='76' fill='#7BB04C' />
+      {/* Cream chalk pitch lines */}
       <rect
         x='16'
         y='12'
         width='128'
         height='76'
         fill='none'
-        stroke='#d1fae5'
-        strokeWidth='2'
+        stroke='#FFF8EA'
+        strokeWidth='2.2'
       />
-      <line x1='80' y1='12' x2='80' y2='88' stroke='#d1fae5' strokeWidth='2' />
+      <line x1='80' y1='12' x2='80' y2='88' stroke='#FFF8EA' strokeWidth='2' />
       <circle
         cx='80'
         cy='50'
         r='14'
         fill='none'
-        stroke='#d1fae5'
+        stroke='#FFF8EA'
         strokeWidth='2'
       />
-      {/* Goals */}
+      {/* Cardboard goals */}
       <rect
         x='8'
         y='34'
         width='8'
         height='32'
-        fill='#1e293b'
-        stroke={RED}
+        fill='#FFF8EA'
+        stroke='#D94B4B'
         strokeWidth='2'
       />
       <rect
@@ -1874,28 +2116,65 @@ function BolaPixel() {
         y='34'
         width='8'
         height='32'
-        fill='#1e293b'
-        stroke={BLUE}
+        fill='#FFF8EA'
+        stroke='#2BAA92'
         strokeWidth='2'
       />
-      {/* Pixel players */}
+      {/* Papercraft big-head players */}
       <g className={move('group-hover:translate-x-2')}>
-        <rect x='46' y='44' width='10' height='10' fill={RED} />
-        <rect x='47' y='38' width='8' height='6' fill='#fde68a' />
+        <rect
+          x='45'
+          y='46'
+          width='12'
+          height='10'
+          rx='2'
+          fill='#D94B4B'
+          stroke='#3B281B'
+          strokeWidth='1.2'
+        />
+        <rect
+          x='43'
+          y='34'
+          width='16'
+          height='13'
+          rx='2.5'
+          fill='#F8E9C8'
+          stroke='#3B281B'
+          strokeWidth='1.2'
+        />
+        <circle cx='54' cy='41' r='1.5' fill='#3B281B' />
       </g>
       <g className={move('group-hover:-translate-x-2')}>
-        <rect x='104' y='44' width='10' height='10' fill={BLUE} />
-        <rect x='105' y='38' width='8' height='6' fill='#fde68a' />
+        <rect
+          x='103'
+          y='46'
+          width='12'
+          height='10'
+          rx='2'
+          fill='#2BAA92'
+          stroke='#3B281B'
+          strokeWidth='1.2'
+        />
+        <rect
+          x='101'
+          y='34'
+          width='16'
+          height='13'
+          rx='2.5'
+          fill='#F8E9C8'
+          stroke='#3B281B'
+          strokeWidth='1.2'
+        />
+        <circle cx='106' cy='41' r='1.5' fill='#3B281B' />
       </g>
-      {/* Pixel ball */}
-      <rect
-        x='76'
-        y='46'
-        width='8'
-        height='8'
-        fill='#ffffff'
-        stroke='#0f172a'
-        strokeWidth='1.5'
+      {/* Paper ball */}
+      <circle
+        cx='80'
+        cy='50'
+        r='5'
+        fill='#FFF8EA'
+        stroke='#3B281B'
+        strokeWidth='1.6'
         className={move('group-hover:-translate-y-1')}
       />
     </Frame>
@@ -1904,47 +2183,262 @@ function BolaPixel() {
 
 function SumoArenaArt() {
   return (
-    <Frame>
-      {/* Water */}
-      <rect x='0' y='0' width='160' height='100' fill='#0c2340' />
-      {/* Dohyo ring */}
-      <circle cx='80' cy='50' r='36' fill='#d97706' />
-      <circle cx='80' cy='50' r='32' fill='#e7c68b' />
+    <Frame bg='#2BAA92'>
+      {/* Layered paper wave strips */}
+      <path d='M0 24 Q40 16 80 24 T160 24 L160 100 L0 100 Z' fill='#239481' />
+      <path d='M0 74 Q40 66 80 74 T160 74 L160 100 L0 100 Z' fill='#1D7E6D' />
+      {/* Corrugated cardboard dohyo ring */}
+      <circle cx='80' cy='53' r='37' fill='#62472F' />
       <circle
         cx='80'
         cy='50'
-        r='28'
-        fill='none'
-        stroke='#b45309'
+        r='36'
+        fill='#8B6A4A'
+        stroke='#3B281B'
         strokeWidth='1.5'
       />
-      {/* Two sumo fighters */}
+      <circle cx='80' cy='50' r='31' fill='#F8E9C8' />
+      <circle
+        cx='80'
+        cy='50'
+        r='27'
+        fill='none'
+        stroke='#D94B4B'
+        strokeWidth='1.8'
+        strokeDasharray='4 3'
+      />
+      {/* Two big-head papercraft sumo dolls */}
       <g className={move('group-hover:translate-x-3')}>
-        <rect x='54' y='42' width='16' height='14' rx='2' fill='#fbbf24' />
-        <rect x='54' y='50' width='16' height='6' fill={RED} />
-        <rect x='57' y='35' width='10' height='7' fill='#fde68a' />
+        <rect
+          x='52'
+          y='44'
+          width='17'
+          height='14'
+          rx='3'
+          fill='#FF8A61'
+          stroke='#3B281B'
+          strokeWidth='1.3'
+        />
+        <rect
+          x='52'
+          y='51'
+          width='17'
+          height='6'
+          fill='#D94B4B'
+          stroke='#3B281B'
+          strokeWidth='1'
+        />
+        <rect
+          x='53'
+          y='31'
+          width='15'
+          height='13'
+          rx='2.5'
+          fill='#F8E9C8'
+          stroke='#3B281B'
+          strokeWidth='1.3'
+        />
+        <circle cx='63' cy='38' r='1.5' fill='#3B281B' />
       </g>
       <g className={move('group-hover:-translate-x-3')}>
-        <rect x='90' y='42' width='16' height='14' rx='2' fill='#fbbf24' />
-        <rect x='90' y='50' width='16' height='6' fill={BLUE} />
-        <rect x='93' y='35' width='10' height='7' fill='#fde68a' />
+        <rect
+          x='91'
+          y='44'
+          width='17'
+          height='14'
+          rx='3'
+          fill='#FFD666'
+          stroke='#3B281B'
+          strokeWidth='1.3'
+        />
+        <rect
+          x='91'
+          y='51'
+          width='17'
+          height='6'
+          fill='#8B5CCB'
+          stroke='#3B281B'
+          strokeWidth='1'
+        />
+        <rect
+          x='92'
+          y='31'
+          width='15'
+          height='13'
+          rx='2.5'
+          fill='#F8E9C8'
+          stroke='#3B281B'
+          strokeWidth='1.3'
+        />
+        <circle cx='97' cy='38' r='1.5' fill='#3B281B' />
+      </g>
+    </Frame>
+  );
+}
+
+function TrapTailsArt() {
+  return (
+    <Frame bg='#CFECE8'>
+      {/* Suspended paper clouds */}
+      <path
+        d='M16 24 Q24 14 34 20 Q42 14 48 24 Z'
+        fill='#FFF8EA'
+        stroke='#8B6A4A'
+        strokeWidth='0.9'
+      />
+      <path
+        d='M104 20 Q112 10 124 16 Q134 12 140 22 Z'
+        fill='#FFF8EA'
+        stroke='#8B6A4A'
+        strokeWidth='0.9'
+      />
+      {/* Layered paper hills */}
+      <path d='M0 78 Q38 48 82 70 T160 64 L160 100 L0 100 Z' fill='#8CBF5A' />
+      {/* Cardboard windmill on hill */}
+      <polygon
+        points='110,74 116,42 128,42 134,74'
+        fill='#EAD5AD'
+        stroke='#3B281B'
+        strokeWidth='1.3'
+      />
+      <polygon
+        points='113,42 122,30 131,42'
+        fill='#D94B4B'
+        stroke='#3B281B'
+        strokeWidth='1.3'
+      />
+      <g
+        className={move('group-hover:rotate-45')}
+        style={{ transformOrigin: '122px 44px' }}
+      >
+        <polygon
+          points='122,44 122,26 128,32'
+          fill='#FFD666'
+          stroke='#3B281B'
+          strokeWidth='1'
+        />
+        <polygon
+          points='122,44 140,44 134,50'
+          fill='#FF8A61'
+          stroke='#3B281B'
+          strokeWidth='1'
+        />
+        <polygon
+          points='122,44 122,62 116,56'
+          fill='#2BAA92'
+          stroke='#3B281B'
+          strokeWidth='1'
+        />
+        <polygon
+          points='122,44 104,44 110,38'
+          fill='#D94B4B'
+          stroke='#3B281B'
+          strokeWidth='1'
+        />
+      </g>
+      {/* Cardboard platforms with overlapping grass */}
+      <rect
+        x='14'
+        y='74'
+        width='48'
+        height='14'
+        fill='#8B6A4A'
+        stroke='#3B281B'
+        strokeWidth='1.3'
+      />
+      <polygon
+        points='12,74 22,68 32,74 42,68 52,74 64,69 64,77 12,77'
+        fill='#8CBF5A'
+      />
+      <rect
+        x='84'
+        y='68'
+        width='62'
+        height='14'
+        fill='#8B6A4A'
+        stroke='#3B281B'
+        strokeWidth='1.3'
+      />
+      <polygon
+        points='82,68 94,62 106,68 118,62 130,68 148,63 148,71 82,71'
+        fill='#8CBF5A'
+      />
+      {/* Bunting string */}
+      <path
+        d='M8 14 Q80 28 152 12'
+        fill='none'
+        stroke='#8B6A4A'
+        strokeWidth='1.2'
+      />
+      <polygon points='34,19 42,20 37,28' fill='#D94B4B' />
+      <polygon points='56,22 64,22 60,30' fill='#FFD666' />
+      <polygon points='78,22 86,21 82,29' fill='#2BAA92' />
+      {/* Jumping big-head papercraft adventurer */}
+      <g
+        className={move('group-hover:translate-x-2 group-hover:-translate-y-2')}
+      >
+        {/* Flowing red ribbon scarf */}
+        <path
+          d='M52 54 Q40 52 34 60 L44 62 Z'
+          fill='#D94B4B'
+          stroke='#3B281B'
+          strokeWidth='1'
+        />
+        {/* Purple felt tunic */}
+        <rect
+          x='52'
+          y='52'
+          width='16'
+          height='13'
+          rx='2'
+          fill='#8B5CCB'
+          stroke='#3B281B'
+          strokeWidth='1.2'
+        />
+        {/* Oversized square head + red cap + goggles */}
+        <rect
+          x='49'
+          y='34'
+          width='22'
+          height='19'
+          rx='3'
+          fill='#F8E9C8'
+          stroke='#3B281B'
+          strokeWidth='1.3'
+        />
+        <polygon
+          points='46,37 60,26 74,37'
+          fill='#D94B4B'
+          stroke='#3B281B'
+          strokeWidth='1.3'
+        />
+        <circle
+          cx='56'
+          cy='32'
+          r='3.2'
+          fill='#FFF8EA'
+          stroke='#8B6A4A'
+          strokeWidth='1.3'
+        />
+        <circle
+          cx='65'
+          cy='32'
+          r='3.2'
+          fill='#FFF8EA'
+          stroke='#8B6A4A'
+          strokeWidth='1.3'
+        />
+        <circle cx='56' cy='43' r='2.1' fill='#3B281B' />
+        <circle cx='65' cy='43' r='2.1' fill='#3B281B' />
+        <rect x='51' y='46' width='3.5' height='2' fill='#FF8A61' />
+        <rect x='66' y='46' width='3.5' height='2' fill='#FF8A61' />
       </g>
     </Frame>
   );
 }
 
 const ART: Record<string, () => React.JSX.Element> = {
-  'trap-tails': () => (
-    <Image
-      src='/games/trap-tails/thumbnail.webp'
-      alt=''
-      role='presentation'
-      width={640}
-      height={360}
-      unoptimized
-      className='size-full object-cover'
-    />
-  ),
+  'trap-tails': TrapTailsArt,
   sumo: SumoArenaArt,
   bola: BolaPixel,
   tv: TvArena,

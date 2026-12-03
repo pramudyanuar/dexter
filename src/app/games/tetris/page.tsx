@@ -20,6 +20,8 @@ import {
   TetrisAction,
   TetrisState,
 } from '@/features/games/logic/tetris';
+import { CraftTape } from '@/features/games/papercraft/CraftDecor';
+import { overlayPaperGrain, PAPER } from '@/features/games/papercraft/palette';
 import SubmitScore from '@/features/leaderboard/components/SubmitScore';
 
 const CELL = 24;
@@ -27,15 +29,15 @@ const W = COLS * CELL;
 const H = ROWS * CELL;
 const PREVIEW = 4 * 18;
 
-// index = colorIndex(type) - 1, in PIECE_TYPES order: I O T S Z J L
+// Handcrafted Papercraft Style Guide palette in PIECE_TYPES order: I O T S Z J L
 const COLORS = [
-  'hsl(190 70% 50%)',
-  'hsl(48 90% 55%)',
-  'hsl(280 60% 62%)',
-  'hsl(130 60% 45%)',
-  'hsl(0 70% 58%)',
-  'hsl(220 70% 62%)',
-  'hsl(28 85% 55%)',
+  PAPER.teal,
+  PAPER.yellow,
+  PAPER.purple,
+  PAPER.green,
+  PAPER.red,
+  PAPER.brown,
+  PAPER.coral,
 ];
 
 type Status = 'ready' | 'running' | 'paused' | 'over';
@@ -57,7 +59,7 @@ function PadButton({ label, onPress }: { label: string; onPress: () => void }) {
       type='button'
       aria-label={label}
       onClick={onPress}
-      className='h-12 flex-1 rounded-md border border-line bg-card text-lg transition-transform active:scale-90 active:bg-accent/20'
+      className='paper-btn paper-btn-cream h-12 flex-1 px-2 text-lg'
     >
       {label}
     </button>
@@ -74,7 +76,7 @@ function Tetris() {
   const [stats, setStats] = React.useState({ score: 0, lines: 0, level: 1 });
   const [best, setBest] = useStoredState<number>('tetris-best', 0);
 
-  /** Beveled block: light top-left edge, dark bottom-right, bright core. */
+  /** Folded origami papercraft tile with diagonal crease and cocoa ink seam. */
   const drawBlock = (
     ctx: CanvasRenderingContext2D,
     x: number,
@@ -83,25 +85,45 @@ function Tetris() {
     color: string,
     alpha = 1,
   ) => {
-    const px = x * size + 1;
-    const py = y * size + 1;
-    const w = size - 2;
+    const px = x * size + 1.5;
+    const py = y * size + 1.5;
+    const w = size - 3;
+    ctx.save();
     ctx.globalAlpha = alpha;
+    // Contact shadow
+    ctx.fillStyle = PAPER.shadowSoft;
+    ctx.fillRect(px + 1.5, py + 2, w, w);
+
+    // Base cut-paper square
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.roundRect(px, py, w, w, 3);
     ctx.fill();
-    const grad = ctx.createLinearGradient(px, py, px + w, py + w);
-    grad.addColorStop(0, 'rgb(255 255 255 / 0.45)');
-    grad.addColorStop(0.5, 'rgb(255 255 255 / 0)');
-    grad.addColorStop(1, 'rgb(0 0 0 / 0.3)');
-    ctx.fillStyle = grad;
+
+    // Origami diagonal light/shadow fold crease
+    ctx.fillStyle = 'rgba(255, 248, 234, 0.28)';
+    ctx.beginPath();
+    ctx.moveTo(px + 1, py + 1);
+    ctx.lineTo(px + w - 1, py + 1);
+    ctx.lineTo(px + 1, py + w - 1);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(59, 40, 27, 0.14)';
+    ctx.beginPath();
+    ctx.moveTo(px + w - 1, py + 1);
+    ctx.lineTo(px + w - 1, py + w - 1);
+    ctx.lineTo(px + 1, py + w - 1);
+    ctx.closePath();
+    ctx.fill();
+
+    // Crisp hand-cut outline
+    ctx.strokeStyle = PAPER.ink;
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.roundRect(px, py, w, w, 3);
-    ctx.fill();
-    ctx.fillStyle = 'rgb(255 255 255 / 0.25)';
-    ctx.fillRect(px + 3, py + 3, w - 6, 2);
-    ctx.globalAlpha = 1;
+    ctx.stroke();
+    ctx.restore();
   };
 
   const draw = React.useCallback(() => {
@@ -109,11 +131,9 @@ function Tetris() {
     const ctx = canvasRef.current?.getContext('2d');
     if (!state || !ctx) return;
 
-    const css = getComputedStyle(document.documentElement);
-    ctx.fillStyle = css.getPropertyValue('--card').trim();
+    ctx.fillStyle = PAPER.sheet;
     ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = css.getPropertyValue('--line').trim();
-    ctx.globalAlpha = 0.35;
+    ctx.strokeStyle = PAPER.kraft;
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (let x = 1; x < COLS; x++) {
@@ -125,7 +145,7 @@ function Tetris() {
       ctx.lineTo(W, y * CELL + 0.5);
     }
     ctx.stroke();
-    ctx.globalAlpha = 1;
+    overlayPaperGrain(ctx, 0, 0, W, H, 0.45);
 
     state.board.forEach((row, y) =>
       row.forEach((cell, x) => {
@@ -148,7 +168,7 @@ function Tetris() {
 
     const preview = previewRef.current?.getContext('2d');
     if (preview) {
-      preview.fillStyle = css.getPropertyValue('--card').trim();
+      preview.fillStyle = PAPER.sheet;
       preview.fillRect(0, 0, PREVIEW, PREVIEW);
       const next = spawn(state.queue[0] as PieceType);
       const offset = (4 - next.matrix.length) / 2;
@@ -274,99 +294,181 @@ function Tetris() {
   });
 
   return (
-    <>
-      <div className='mx-auto flex w-full max-w-[22rem] gap-4'>
-        <div className='relative min-w-0 flex-1'>
+    <div className='mx-auto my-auto grid w-full max-w-5xl items-start gap-6 lg:grid-cols-[240px_minmax(0,340px)_240px] lg:justify-center'>
+      {/* Left panel: score, level, lines, best & quick actions */}
+      <aside className='paper-panel order-2 flex flex-col gap-3.5 p-4 lg:order-1'>
+        <div>
+          <CraftTape tone='coral' className='text-xs'>
+            Balok Origami
+          </CraftTape>
+          <h1 className='mt-2 text-3xl font-black tracking-tight text-ink'>
+            Tetris
+          </h1>
+        </div>
+
+        <div className='grid grid-cols-2 gap-2.5'>
+          <div className='rounded-xl border-2 border-line-strong bg-paper px-3 py-2'>
+            <p className='text-[11px] font-bold tracking-wider text-mute uppercase'>
+              skor
+            </p>
+            <p
+              key={stats.score}
+              className='a-pop mt-0.5 font-mono text-xl font-black text-accent'
+            >
+              {stats.score}
+            </p>
+          </div>
+          <div className='rounded-xl border-2 border-line-strong bg-paper px-3 py-2'>
+            <p className='text-[11px] font-bold tracking-wider text-mute uppercase'>
+              terbaik
+            </p>
+            <p className='mt-0.5 font-mono text-xl font-black text-ink'>
+              {best}
+            </p>
+          </div>
+          <div className='rounded-xl border-2 border-line-strong bg-paper px-3 py-2'>
+            <p className='text-[11px] font-bold tracking-wider text-mute uppercase'>
+              baris
+            </p>
+            <p className='mt-0.5 font-mono text-xl font-black text-ink'>
+              {stats.lines}
+            </p>
+          </div>
+          <div className='rounded-xl border-2 border-line-strong bg-paper px-3 py-2'>
+            <p className='text-[11px] font-bold tracking-wider text-mute uppercase'>
+              level
+            </p>
+            <p className='mt-0.5 font-mono text-xl font-black text-ink'>
+              {stats.level}
+            </p>
+          </div>
+        </div>
+
+        <div className='grid grid-cols-2 gap-2'>
+          <button
+            type='button'
+            onClick={togglePause}
+            disabled={status === 'ready' || status === 'over'}
+            className='paper-btn paper-btn-cream px-3 text-xs'
+          >
+            {status === 'paused' ? 'Lanjut' : 'Jeda'}
+          </button>
+          <button
+            type='button'
+            onClick={restart}
+            className='paper-btn paper-btn-yellow px-3 text-xs'
+          >
+            Mulai ulang
+          </button>
+        </div>
+      </aside>
+
+      {/* Center stage: large corrugated cardboard Tetris board */}
+      <div className='order-1 mx-auto w-full max-w-[340px] lg:order-2'>
+        <div className='relative'>
           <canvas
             ref={canvasRef}
             width={W}
             height={H}
             aria-label='Papan Tetris'
-            className='aspect-[1/2] w-full rounded-sm border border-line'
+            className='aspect-[1/2] w-full rounded-xl border-3 border-line-strong shadow-[0_6px_0_#62472F,0_12px_22px_rgba(59,40,27,0.2)]'
           />
           {status !== 'running' && (
-            <div className='a-fade absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-sm bg-paper/70 px-4 text-center backdrop-blur-[2px]'>
-              {status === 'over' ? (
-                <>
-                  <p className='a-pop text-err'>
-                    Game over. Skor {stats.score}.
-                  </p>
-                  {stats.score > 0 && replay && (
-                    <SubmitScore
-                      game='tetris'
-                      score={stats.score}
-                      replay={replay}
-                    />
-                  )}
-                  <button
-                    type='button'
-                    onClick={restart}
-                    className='text-info hover:underline'
-                  >
-                    main lagi
-                  </button>
-                </>
-              ) : (
-                <p className='a-bob text-mute'>
-                  {status === 'paused'
-                    ? 'Jeda. Tekan P atau gerakkan bidak untuk lanjut.'
-                    : 'Tekan panah atau spasi untuk mulai.'}
-                </p>
-              )}
+            <div className='a-fade absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-xl bg-[#3B281B]/25 px-4 text-center'>
+              <div className='paper-panel flex flex-col items-center gap-2.5 px-5 py-4'>
+                {status === 'over' ? (
+                  <>
+                    <p className='a-pop font-bold text-err'>
+                      Game over. Skor {stats.score}.
+                    </p>
+                    {stats.score > 0 && replay && (
+                      <SubmitScore
+                        game='tetris'
+                        score={stats.score}
+                        replay={replay}
+                      />
+                    )}
+                    <button
+                      type='button'
+                      onClick={restart}
+                      className='text-info hover:underline'
+                    >
+                      main lagi
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p className='text-sm font-bold text-ink'>
+                      {status === 'paused'
+                        ? 'Jeda. Tekan P atau gerakkan bidak untuk lanjut.'
+                        : 'Tekan panah atau spasi untuk mulai.'}
+                    </p>
+                    <button
+                      type='button'
+                      onClick={() => act('soft')}
+                      className='paper-btn paper-btn-teal text-xs'
+                    >
+                      {status === 'paused' ? 'Lanjut main' : 'Mulai main'}
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
           )}
         </div>
 
-        <div className='w-[4.5rem] shrink-0 space-y-3 text-xs'>
-          <div>
-            <p className='text-mute'>berikut</p>
+        <div className='mt-3 flex w-full gap-1.5 lg:hidden'>
+          <PadButton label='◀' onPress={() => act('left')} />
+          <PadButton label='⟳' onPress={() => act('rotate')} />
+          <PadButton label='▶' onPress={() => act('right')} />
+          <PadButton label='▼' onPress={() => act('soft')} />
+          <PadButton label='⤓' onPress={() => act('hard')} />
+        </div>
+      </div>
+
+      {/* Right panel: next piece & controls */}
+      <aside className='paper-panel order-3 flex flex-col gap-4 p-4'>
+        <div>
+          <CraftTape tone='yellow' className='text-xs'>
+            Bidak Berikutnya
+          </CraftTape>
+          <div className='mt-3 flex justify-center rounded-xl border-2 border-line-strong bg-paper p-3'>
             <canvas
               ref={previewRef}
               width={PREVIEW}
               height={PREVIEW}
               aria-label='Bidak berikutnya'
-              className='mt-1 w-full rounded-sm border border-line'
+              className='size-28 rounded-lg border-2 border-line'
             />
           </div>
-          <div>
-            <p className='text-mute'>skor</p>
-            <p key={stats.score} className='a-pop text-ink'>
-              {stats.score}
-            </p>
-          </div>
-          <div>
-            <p className='text-mute'>baris</p>
-            <p className='text-ink'>{stats.lines}</p>
-          </div>
-          <div>
-            <p className='text-mute'>level</p>
-            <p className='text-ink'>{stats.level}</p>
-          </div>
-          <div>
-            <p className='text-mute'>terbaik</p>
-            <p className='text-ink'>{best}</p>
-          </div>
         </div>
-      </div>
 
-      <div className='mx-auto mt-4 flex w-full max-w-[22rem] gap-1.5 md:hidden'>
-        <PadButton label='◀' onPress={() => act('left')} />
-        <PadButton label='⟳' onPress={() => act('rotate')} />
-        <PadButton label='▶' onPress={() => act('right')} />
-        <PadButton label='▼' onPress={() => act('soft')} />
-        <PadButton label='⤓' onPress={() => act('hard')} />
-      </div>
-
-      <p className='mt-auto pt-4 text-center text-xs text-mute'>
-        ← → geser · ↑ putar · ↓ turun · spasi jatuhkan · P jeda
-      </p>
-    </>
+        <div className='space-y-1.5 border-t-2 border-dashed border-line pt-3 text-xs text-mute'>
+          <p className='font-bold text-ink'>Kontrol Keyboard</p>
+          <p>
+            <strong className='text-ink'>← →</strong> Geser balok
+          </p>
+          <p>
+            <strong className='text-ink'>↑</strong> Putar balok
+          </p>
+          <p>
+            <strong className='text-ink'>↓</strong> Turun cepat
+          </p>
+          <p>
+            <strong className='text-ink'>Spasi</strong> Jatuhkan langsung
+          </p>
+          <p>
+            <strong className='text-ink'>P</strong> Jeda permainan
+          </p>
+        </div>
+      </aside>
+    </div>
   );
 }
 
 export default function TetrisPage() {
   return (
-    <GameShell name='tetris' wide>
+    <GameShell name='tetris' xwide fit>
       <Tetris />
     </GameShell>
   );

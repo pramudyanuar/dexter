@@ -1,4 +1,12 @@
 import {
+  drawBunting,
+  drawCutPaperRect,
+  drawOrigamiStar,
+  drawPaperCharacterHead,
+  overlayPaperGrain,
+  PAPER,
+} from '@/features/games/papercraft/palette';
+import {
   type ControllerInput,
   EMPTY_INPUT,
 } from '@/features/tv-controller/protocol';
@@ -28,14 +36,14 @@ export interface JerseyOption {
 }
 
 export const JERSEY_PALETTE: readonly JerseyOption[] = [
-  { id: 'red', label: 'Merah', shirt: '#ef4444', trim: '#fca5a5' },
-  { id: 'blue', label: 'Biru', shirt: '#3b82f6', trim: '#93c5fd' },
-  { id: 'green', label: 'Hijau', shirt: '#22c55e', trim: '#86efac' },
-  { id: 'yellow', label: 'Kuning', shirt: '#eab308', trim: '#fef08a' },
-  { id: 'purple', label: 'Ungu', shirt: '#a855f7', trim: '#d8b4fe' },
-  { id: 'orange', label: 'Oranye', shirt: '#f97316', trim: '#fdba74' },
-  { id: 'pink', label: 'Pink', shirt: '#ec4899', trim: '#f9a8d4' },
-  { id: 'white', label: 'Putih', shirt: '#e2e8f0', trim: '#94a3b8' },
+  { id: 'red', label: 'Merah', shirt: '#D94B4B', trim: '#FFD666' },
+  { id: 'blue', label: 'Biru', shirt: '#2BAA92', trim: '#F8E9C8' },
+  { id: 'green', label: 'Hijau', shirt: '#5C8A34', trim: '#FFD666' },
+  { id: 'yellow', label: 'Kuning', shirt: '#FFD666', trim: '#8B6A4A' },
+  { id: 'purple', label: 'Ungu', shirt: '#8B5CCB', trim: '#F8E9C8' },
+  { id: 'orange', label: 'Oranye', shirt: '#FF8A61', trim: '#FFF8EA' },
+  { id: 'pink', label: 'Pink', shirt: '#E07A8E', trim: '#FFF8EA' },
+  { id: 'white', label: 'Putih', shirt: '#FFF8EA', trim: '#8B6A4A' },
 ] as const;
 
 export interface TeamColors {
@@ -529,27 +537,46 @@ function drawPitchScene(
   state: SoccerMatchState,
   teamColors: TeamColors,
 ) {
-  // Stadium stands & dark pixel backdrop
-  ctx.fillStyle = '#090e17';
+  // Corrugated kraft stadium mat surround
+  ctx.fillStyle = PAPER.kraft;
   ctx.fillRect(0, 0, PIXEL_W, PIXEL_H);
 
-  // Pixel crowd dots along top & bottom stands
-  const crowdColors = ['#ef4444', '#3b82f6', '#fde047', '#22c55e', '#e2e8f0'];
-  for (let cx = 24; cx < PIXEL_W - 20; cx += 9) {
+  // Cheering cut-paper crowd dots along top & bottom bleachers
+  const crowdColors = [
+    PAPER.red,
+    PAPER.teal,
+    PAPER.yellow,
+    PAPER.coral,
+    PAPER.purple,
+  ];
+  for (let cx = 24; cx < PIXEL_W - 20; cx += 11) {
     const bounce =
       state.goalBannerTimer > 0
-        ? Math.round(Math.sin(state.crowdPhase + cx) * 2)
-        : Math.round(Math.sin(state.crowdPhase * 0.4 + cx) * 0.6);
+        ? Math.sin(state.crowdPhase + cx) * 2.5
+        : Math.sin(state.crowdPhase * 0.45 + cx) * 0.7;
     ctx.fillStyle = crowdColors[cx % crowdColors.length];
-    ctx.fillRect(cx, 23 + bounce, 3, 3);
-    ctx.fillRect(cx + 3, PIXEL_H - 12 + bounce, 3, 3);
+    ctx.strokeStyle = PAPER.ink;
+    ctx.lineWidth = 0.7;
+    ctx.fillRect(cx, 22 + bounce, 5, 5);
+    ctx.strokeRect(cx, 22 + bounce, 5, 5);
+    ctx.fillRect(cx + 3, PIXEL_H - 14 + bounce, 5, 5);
+    ctx.strokeRect(cx + 3, PIXEL_H - 14 + bounce, 5, 5);
   }
 
-  // Striped pixel grass
+  // Cardboard pitch rim shadow
+  ctx.fillStyle = PAPER.brownDeep;
+  ctx.fillRect(
+    PITCH.left - 2,
+    PITCH.top + 3,
+    PITCH.right - PITCH.left + 4,
+    PITCH.bottom - PITCH.top + 1,
+  );
+
+  // Layered cut-paper striped grass
   const stripeW = 24;
   for (let x = PITCH.left; x < PITCH.right; x += stripeW) {
     const idx = Math.floor((x - PITCH.left) / stripeW);
-    ctx.fillStyle = idx % 2 === 0 ? '#166534' : '#15803d';
+    ctx.fillStyle = idx % 2 === 0 ? PAPER.green : '#79AF4B';
     ctx.fillRect(
       x,
       PITCH.top,
@@ -558,8 +585,8 @@ function drawPitchScene(
     );
   }
 
-  // Crisp pixel pitch lines
-  ctx.fillStyle = '#dcfce7';
+  // Cream paper-tape pitch markings
+  ctx.fillStyle = PAPER.sheet;
   ctx.fillRect(PITCH.left, PITCH.top, PITCH.right - PITCH.left, 2);
   ctx.fillRect(PITCH.left, PITCH.bottom - 2, PITCH.right - PITCH.left, 2);
   ctx.fillRect(PITCH.left, PITCH.top, 2, PITCH.bottom - PITCH.top);
@@ -568,7 +595,7 @@ function drawPitchScene(
   const midX = Math.floor((PITCH.left + PITCH.right) / 2);
   const midY = Math.floor((PITCH.top + PITCH.bottom) / 2);
   ctx.fillRect(midX - 1, PITCH.top, 2, PITCH.bottom - PITCH.top);
-  ctx.strokeStyle = '#dcfce7';
+  ctx.strokeStyle = PAPER.sheet;
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(midX, midY, 22, 0, Math.PI * 2);
@@ -578,9 +605,9 @@ function drawPitchScene(
   ctx.strokeRect(PITCH.left, PITCH.goalTop - 16, 34, 92);
   ctx.strokeRect(PITCH.right - 34, PITCH.goalTop - 16, 34, 92);
 
-  // Goals with pixel net mesh
+  // Folded cream-paper goals with stitched mesh lines
   const goalH = PITCH.goalBottom - PITCH.goalTop;
-  ctx.fillStyle = '#1e293b';
+  ctx.fillStyle = PAPER.sheet;
   ctx.fillRect(
     PITCH.left - PITCH.goalDepth,
     PITCH.goalTop,
@@ -589,109 +616,161 @@ function drawPitchScene(
   );
   ctx.fillRect(PITCH.right, PITCH.goalTop, PITCH.goalDepth, goalH);
 
-  ctx.fillStyle = '#475569';
-  for (let ny = PITCH.goalTop + 4; ny < PITCH.goalBottom; ny += 6) {
-    ctx.fillRect(PITCH.left - PITCH.goalDepth, ny, PITCH.goalDepth, 1);
-    ctx.fillRect(PITCH.right, ny, PITCH.goalDepth, 1);
+  ctx.strokeStyle = 'rgba(139, 106, 74, 0.45)';
+  ctx.lineWidth = 0.8;
+  for (let ny = PITCH.goalTop + 5; ny < PITCH.goalBottom; ny += 6) {
+    ctx.beginPath();
+    ctx.moveTo(PITCH.left - PITCH.goalDepth, ny);
+    ctx.lineTo(PITCH.left, ny);
+    ctx.moveTo(PITCH.right, ny);
+    ctx.lineTo(PITCH.right + PITCH.goalDepth, ny);
+    ctx.stroke();
   }
   ctx.fillStyle = teamColors.red.shirt;
-  ctx.fillRect(PITCH.left - PITCH.goalDepth, PITCH.goalTop, PITCH.goalDepth, 2);
   ctx.fillRect(
     PITCH.left - PITCH.goalDepth,
-    PITCH.goalBottom - 2,
+    PITCH.goalTop,
     PITCH.goalDepth,
-    2,
+    2.5,
+  );
+  ctx.fillRect(
+    PITCH.left - PITCH.goalDepth,
+    PITCH.goalBottom - 2.5,
+    PITCH.goalDepth,
+    2.5,
   );
   ctx.fillStyle = teamColors.blue.shirt;
-  ctx.fillRect(PITCH.right, PITCH.goalTop, PITCH.goalDepth, 2);
-  ctx.fillRect(PITCH.right, PITCH.goalBottom - 2, PITCH.goalDepth, 2);
+  ctx.fillRect(PITCH.right, PITCH.goalTop, PITCH.goalDepth, 2.5);
+  ctx.fillRect(PITCH.right, PITCH.goalBottom - 2.5, PITCH.goalDepth, 2.5);
 
-  // Ball speed trail
+  // Paper-dust ball speed trail
   for (let i = 0; i < state.ball.trail.length; i++) {
     const t = state.ball.trail[i];
-    ctx.fillStyle = `rgba(253, 224, 71, ${(i + 1) * 0.12})`;
-    ctx.fillRect(Math.round(t.x) - 2, Math.round(t.y) - 2, 4, 4);
+    ctx.fillStyle = `rgba(255, 214, 102, ${(i + 1) * 0.14})`;
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, 2.2 + i * 0.25, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  // Particles
+  // Paper confetti particles
   for (const pt of state.particles) {
+    ctx.save();
+    ctx.translate(pt.x, pt.y);
+    ctx.rotate(pt.life * 7);
     ctx.fillStyle = pt.color;
-    ctx.fillRect(Math.round(pt.x), Math.round(pt.y), pt.size, pt.size);
+    ctx.fillRect(
+      -pt.size * 0.65,
+      -pt.size * 0.65,
+      pt.size * 1.3,
+      pt.size * 1.3,
+    );
+    ctx.restore();
   }
 
-  // Animated Pixel Players
+  // Big-headed handcrafted papercraft footballers
   for (const p of state.players) {
-    const px = Math.round(p.x);
-    const py = Math.round(p.y);
+    const px = p.x;
+    const py = p.y;
     const jersey = p.team === 'red' ? teamColors.red : teamColors.blue;
     const shirt = jersey.shirt;
     const trim = jersey.trim;
     const moving = Math.hypot(p.vx, p.vy) > 5;
-    const step = moving ? Math.round(Math.sin(p.walkPhase)) : 0;
+    const step = moving ? Math.sin(p.walkPhase) * 1.5 : 0;
 
-    // Dash ghost afterimage
+    // Dash cut-paper ghost
     if (p.dashTimer > 0) {
       ctx.fillStyle = `${shirt}66`;
-      ctx.fillRect(
-        px - Math.round(p.dirX * 6) - 4,
-        py - Math.round(p.dirY * 6) - 6,
-        8,
-        12,
-      );
+      ctx.fillRect(px - p.dirX * 6 - 5, py - p.dirY * 6 - 7, 10, 13);
     }
 
-    // Shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.4)';
-    ctx.fillRect(px - 5, py + 5, 10, 2);
+    // Contact shadow
+    ctx.fillStyle = PAPER.shadow;
+    ctx.beginPath();
+    ctx.ellipse(px, py + 6.5, 6.5, 2.4, 0, 0, Math.PI * 2);
+    ctx.fill();
 
-    // Animated legs
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(px - 3, py + 3 + step, 2, 3);
+    // Stubby cardboard legs
+    ctx.fillStyle = PAPER.sheet;
+    ctx.strokeStyle = PAPER.ink;
+    ctx.lineWidth = 0.8;
+    ctx.fillRect(px - 3.5, py + 3 + step, 2.4, 3.5);
+    ctx.strokeRect(px - 3.5, py + 3 + step, 2.4, 3.5);
     ctx.fillRect(
-      px + 1 + (p.kickAnim > 0 ? Math.round(p.dirX * 3) : 0),
+      px + 1 + (p.kickAnim > 0 ? p.dirX * 3.5 : 0),
       py + 3 - step,
-      2,
-      3,
+      2.4,
+      3.5,
+    );
+    ctx.strokeRect(
+      px + 1 + (p.kickAnim > 0 ? p.dirX * 3.5 : 0),
+      py + 3 - step,
+      2.4,
+      3.5,
     );
 
-    // Shorts & jersey
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(px - 4, py + 1, 8, 3);
-    ctx.fillStyle = shirt;
-    ctx.fillRect(px - 4, py - 4, 8, 6);
-    // Jersey stripe
+    // Layered paper jersey & shorts
+    ctx.fillStyle = PAPER.ink;
+    ctx.fillRect(px - 4.5, py + 1, 9, 3);
+    drawCutPaperRect(ctx, px - 5, py - 4, 10, 6.5, 2, shirt, {
+      stroke: PAPER.ink,
+      lineWidth: 0.9,
+      shadowOffset: 0,
+    });
     ctx.fillStyle = trim;
-    ctx.fillRect(px - 1, py - 4, 2, 5);
+    ctx.fillRect(px - 1.3, py - 3.5, 2.6, 5.5);
 
-    // Head + hair/headband
-    ctx.fillStyle = '#fde68a';
-    ctx.fillRect(px - 3, py - 9, 6, 5);
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(px - 3, py - 10, 6, 2);
-    ctx.fillStyle = trim;
-    ctx.fillRect(px - 3, py - 8, 6, 1);
+    // Expressive oversized papercraft head
+    drawPaperCharacterHead(ctx, {
+      x: px,
+      y: py - 8.5,
+      size: 10.5,
+      skin: PAPER.cream,
+      hatColor: shirt,
+      trimColor: trim,
+      expression: p.kickAnim > 0 ? 'fierce' : 'happy',
+      facing: p.dirX >= 0 ? 1 : -1,
+    });
 
-    // Player tag (P1..P4)
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 6px monospace';
+    // Paper tag (P1..P4)
+    ctx.fillStyle = PAPER.ink;
+    ctx.font = 'bold 6px "Trebuchet MS", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(`P${p.slot + 1}`, px, py - 12);
+    ctx.fillText(`P${p.slot + 1}`, px, py - 15.5);
   }
 
-  // Pixel soccer ball
-  const bx = Math.round(state.ball.x);
-  const by = Math.round(state.ball.y);
-  ctx.fillStyle = 'rgba(0,0,0,0.45)';
-  ctx.fillRect(bx - 3, by + 3, 6, 2);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(bx - 3, by - 3, 6, 6);
-  ctx.fillStyle = '#0f172a';
-  const spinOffset = Math.round(Math.sin(state.ball.spin));
-  ctx.fillRect(bx - 1 + spinOffset, by - 1, 2, 2);
-  ctx.fillRect(bx - 3, by - 3, 1, 1);
-  ctx.fillRect(bx + 2, by - 3, 1, 1);
-  ctx.fillRect(bx - 3, by + 2, 1, 1);
-  ctx.fillRect(bx + 2, by + 2, 1, 1);
+  // Origami faceted soccer ball
+  const bx = state.ball.x;
+  const by = state.ball.y;
+  ctx.fillStyle = PAPER.shadow;
+  ctx.beginPath();
+  ctx.ellipse(bx + 1, by + 4, 4.2, 1.8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = PAPER.sheet;
+  ctx.strokeStyle = PAPER.ink;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(bx, by, 4.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = PAPER.ink;
+  const spinOffset = Math.sin(state.ball.spin) * 1.4;
+  ctx.beginPath();
+  ctx.arc(bx + spinOffset, by, 1.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Miniature bunting corners on the stadium frame
+  drawBunting(ctx, 18, 20, 110, 20, 6, 5, state.crowdPhase * 0.4);
+  drawBunting(
+    ctx,
+    PIXEL_W - 110,
+    20,
+    PIXEL_W - 18,
+    20,
+    6,
+    5,
+    state.crowdPhase * 0.4,
+  );
+  overlayPaperGrain(ctx, 0, 0, PIXEL_W, PIXEL_H, 0.5);
 }
 
 function drawScoreHud(
@@ -702,45 +781,74 @@ function drawScoreHud(
   const midX = Math.floor(PIXEL_W / 2);
   const midY = Math.floor((PITCH.top + PITCH.bottom) / 2);
 
-  ctx.fillStyle = '#090d14';
-  ctx.fillRect(0, 0, PIXEL_W, 18);
-  ctx.font = 'bold 10px monospace';
+  // Warm kraft scoreboard header strip
+  ctx.fillStyle = PAPER.kraft;
+  ctx.fillRect(0, 0, PIXEL_W, 19);
+  ctx.fillStyle = PAPER.brown;
+  ctx.fillRect(0, 18, PIXEL_W, 1.6);
+  ctx.font = 'bold 9px "Trebuchet MS", sans-serif';
   ctx.textBaseline = 'middle';
 
-  ctx.fillStyle = teamColors.red.trim;
-  ctx.textAlign = 'right';
+  // Left team badge
+  ctx.fillStyle = teamColors.red.shirt;
+  ctx.fillRect(midX - 96, 3, 64, 13);
+  ctx.strokeStyle = PAPER.ink;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(midX - 96, 3, 64, 13);
+  ctx.fillStyle = PAPER.sheet;
+  ctx.textAlign = 'center';
   ctx.fillText(
     `${teamColors.red.label.toUpperCase()} ${state.scoreRed}`,
-    midX - 24,
-    9,
+    midX - 64,
+    9.5,
   );
 
-  ctx.fillStyle = '#f8fafc';
-  ctx.textAlign = 'center';
+  // Center timer card
+  ctx.fillStyle = PAPER.yellow;
+  ctx.fillRect(midX - 24, 2.5, 48, 14);
+  ctx.strokeRect(midX - 24, 2.5, 48, 14);
+  ctx.fillStyle = PAPER.ink;
   const sec = Math.ceil(state.timeLeft);
   const mm = Math.floor(sec / 60);
   const ss = String(sec % 60).padStart(2, '0');
-  ctx.fillText(state.goldenGoal ? 'GOLDEN' : `${mm}:${ss}`, midX, 9);
+  ctx.fillText(state.goldenGoal ? 'GOLDEN' : `${mm}:${ss}`, midX, 9.5);
 
-  ctx.fillStyle = teamColors.blue.trim;
-  ctx.textAlign = 'left';
+  // Right team badge
+  ctx.fillStyle = teamColors.blue.shirt;
+  ctx.fillRect(midX + 32, 3, 64, 13);
+  ctx.strokeRect(midX + 32, 3, 64, 13);
+  ctx.fillStyle = PAPER.sheet;
   ctx.fillText(
     `${state.scoreBlue} ${teamColors.blue.label.toUpperCase()}`,
-    midX + 24,
-    9,
+    midX + 64,
+    9.5,
   );
 
   if (state.goalBannerTimer > 0) {
-    ctx.fillStyle = 'rgba(9, 13, 20, 0.82)';
-    ctx.fillRect(midX - 64, midY - 18, 128, 36);
-    ctx.strokeStyle =
-      state.lastScorerTeam === 'red'
-        ? teamColors.red.shirt
-        : teamColors.blue.shirt;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(midX - 64, midY - 18, 128, 36);
-    ctx.fillStyle = '#fde047';
-    ctx.font = 'bold 16px monospace';
+    drawCutPaperRect(ctx, midX - 68, midY - 20, 136, 40, 8, PAPER.yellow, {
+      stroke: PAPER.ink,
+      lineWidth: 2,
+      thickness: 3,
+      thicknessColor: PAPER.brownDeep,
+    });
+    drawOrigamiStar(
+      ctx,
+      midX - 52,
+      midY,
+      10,
+      PAPER.coral,
+      state.crowdPhase * 0.6,
+    );
+    drawOrigamiStar(
+      ctx,
+      midX + 52,
+      midY,
+      10,
+      PAPER.teal,
+      -state.crowdPhase * 0.6,
+    );
+    ctx.fillStyle = PAPER.ink;
+    ctx.font = '900 16px Georgia, serif';
     ctx.textAlign = 'center';
     ctx.fillText('GOL!!', midX, midY + 1);
   }
@@ -751,13 +859,15 @@ export function drawPixelSoccer(
   state: SoccerMatchState,
   teamColors: TeamColors = DEFAULT_TEAM_COLORS,
 ) {
-  ctx.imageSmoothingEnabled = false;
-  const sx = state.shakeTimer > 0 ? Math.round((Math.random() - 0.5) * 4) : 0;
-  const sy = state.shakeTimer > 0 ? Math.round((Math.random() - 0.5) * 4) : 0;
+  ctx.imageSmoothingEnabled = true;
 
   ctx.save();
-  ctx.translate(sx, sy);
+  const cw = ctx.canvas?.width ?? 0;
+  const ch = ctx.canvas?.height ?? 0;
+  if (cw > 0 && ch > 0 && (cw !== PIXEL_W || ch !== PIXEL_H)) {
+    ctx.scale(cw / PIXEL_W, ch / PIXEL_H);
+  }
   drawPitchScene(ctx, state, teamColors);
-  ctx.restore();
   drawScoreHud(ctx, state, teamColors);
+  ctx.restore();
 }

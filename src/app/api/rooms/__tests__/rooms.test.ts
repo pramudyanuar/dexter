@@ -56,6 +56,31 @@ async function startedRoom(game = 'connect4') {
   return { code: a.code as string, A: a.token as string, B: b.token as string };
 }
 
+it('uses the chosen Chess clock and color when the room starts', async () => {
+  const created = await create(
+    new Request('http://x/api/rooms', {
+      method: 'POST',
+      headers: { 'x-forwarded-for': `10.0.0.${++ipCounter}` },
+      body: JSON.stringify({
+        game: 'chess',
+        options: { mode: 'blitz', hostColor: 'b', leaveGraceSeconds: 1 },
+      }),
+    }),
+  );
+  const host = await created.json();
+  expect(host.room.options).toMatchObject({ mode: 'blitz', hostColor: 'b' });
+  expect(host.room.options.leaveGraceSeconds).not.toBe(1);
+  const guest = await (await post(host.code, { action: 'join' })).json();
+  expect(guest.room.state).toMatchObject({
+    starter: 1,
+    turn: 1,
+    clock: { mode: 'blitz' },
+  });
+  const whiteMove = { from: [6, 4], to: [4, 4] };
+  expect((await move(host.code, host.token, whiteMove)).status).toBe(409);
+  expect((await move(host.code, guest.token, whiteMove)).status).toBe(200);
+});
+
 it('plays poker through the room API while keeping opponent cards private', async () => {
   const { code, A, B } = await startedRoom('poker');
   const start = await post(code, { action: 'start', token: A });

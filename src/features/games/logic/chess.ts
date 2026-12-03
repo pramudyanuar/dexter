@@ -8,6 +8,30 @@ export type Point = [number, number]; // [row, col]; row 0 is rank 8 (black's si
 export type Board = (Piece | null)[][];
 export type Promo = 'Q' | 'R' | 'B' | 'N';
 
+export const CHESS_MODES = {
+  rapid: { label: 'Rapid', minutes: 10, increment: 0 },
+  blitz: { label: 'Blitz', minutes: 5, increment: 3 },
+} as const;
+
+export type ChessMode = keyof typeof CHESS_MODES;
+
+export function chessOptions(raw: unknown): {
+  mode: ChessMode;
+  hostColor: Color;
+} {
+  const options = raw as { mode?: unknown; hostColor?: unknown } | null;
+  return {
+    mode: options?.mode === 'blitz' ? 'blitz' : 'rapid',
+    hostColor: options?.hostColor === 'b' ? 'b' : 'w',
+  };
+}
+
+interface ChessClock {
+  mode: ChessMode;
+  remaining: [number, number];
+  startedAt: number;
+}
+
 export interface ChessMove {
   from: Point;
   to: Point;
@@ -23,7 +47,7 @@ export interface Castling {
 
 export interface ChessState {
   board: Board;
-  /** 0 = white (bottom), 1 = black (top) */
+  /** Seat whose turn it is. */
   turn: 0 | 1;
   castling: Castling;
   /** Square a pawn may capture onto en passant */
@@ -31,13 +55,16 @@ export interface ChessState {
   /** Plies since the last capture or pawn move */
   half: number;
   /** `resigned`: the loser gave up, left, or kept missing turns */
-  status: 'playing' | 'checkmate' | 'stalemate' | 'draw' | 'resigned';
+  status:
+    'playing' | 'checkmate' | 'stalemate' | 'draw' | 'resigned' | 'timeout';
   winner: 0 | 1 | null;
   check: boolean;
   last: ChessMove | null;
   /** Pieces taken so far, in order */
   taken: Piece[];
+  /** The seat playing white. */
   starter: 0 | 1;
+  clock?: ChessClock;
   positions?: Record<string, number>;
   drawOffer?: 0 | 1 | null;
   drawOfferUsed?: [boolean, boolean];
@@ -49,7 +76,17 @@ export interface ChessView extends ChessState {
   drawMoves: ChessMove[];
 }
 
-const colorOf = (seat: number): Color => (seat === 0 ? 'w' : 'b');
+export const chessColor = (state: ChessState, seat: number): Color =>
+  seat === (state.starter ?? 0) ? 'w' : 'b';
+
+const MATERIAL: Record<Kind, number> = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 0 };
+
+export function materialAdvantage(board: Board, color: Color) {
+  return board.flat().reduce((total, piece) => {
+    if (!piece) return total;
+    return total + MATERIAL[piece[1] as Kind] * (piece[0] === color ? 1 : -1);
+  }, 0);
+}
 const inside = (r: number, c: number) => r >= 0 && c >= 0 && r < 8 && c < 8;
 
 export function initialBoard(): Board {
@@ -269,7 +306,7 @@ function pseudoMoves(state: ChessState, color: Color): ChessMove[] {
 
 /** Every legal move for `seat` (pseudo-legal moves that do not leave the king in check). */
 export function legalMoves(state: ChessState, seat: number): ChessMove[] {
-  const color = colorOf(seat);
+  const color = chessColor(state, seat);
   return pseudoMoves(state, color).filter(
     (m) => !inCheck(applyToBoard(state.board, m, state.ep).board, color),
   );
@@ -316,9 +353,13 @@ function positionKey(state: ChessState, legal: ChessMove[]) {
   ].join(':');
 }
 
-const fresh = (starter: 0 | 1): ChessState => ({
+const fresh = (
+  starter: 0 | 1,
+  mode: ChessMode | null,
+  now: number,
+): ChessState => ({
   board: initialBoard(),
-  turn: 0,
+  turn: starter,
   castling: { wK: true, wQ: true, bK: true, bQ: true },
   ep: null,
   half: 0,
@@ -328,12 +369,48 @@ const fresh = (starter: 0 | 1): ChessState => ({
   last: null,
   taken: [],
   starter,
+  ...(mode && {
+    clock: {
+      mode,
+      remaining: [
+        CHESS_MODES[mode].minutes * 60_000,
+        CHESS_MODES[mode].minutes * 60_000,
+      ],
+      startedAt: now,
+    },
+  }),
 });
 
 const same = (a: Point, b: Point) => a[0] === b[0] && a[1] === b[1];
 
+function clockAt(state: ChessState, now: number) {
+  const clock = state.clock;
+  if (!clock || state.status !== 'playing') return clock;
+  const remaining: ChessClock['remaining'] = [...clock.remaining];
+  remaining[state.turn] = Math.max(
+    0,
+    remaining[state.turn] - Math.max(0, now - clock.startedAt),
+  );
+  return { ...clock, remaining, startedAt: now };
+}
+
+function finish(
+  state: ChessState,
+  status: Exclude<ChessState['status'], 'playing'>,
+  now: number,
+  winner: 0 | 1 | null = null,
+): ChessState {
+  return {
+    ...state,
+    clock: clockAt(state, now),
+    status,
+    winner,
+    drawOffer: null,
+  };
+}
+
 function applyMove(state: ChessState, chosen: ChessMove): ChessState {
-  const color = colorOf(state.turn);
+  const color = chessColor(state, state.turn);
   const piece = state.board[chosen.from[0]][chosen.from[1]]!;
   const { board, captured } = applyToBoard(state.board, chosen, state.ep);
 
@@ -382,30 +459,34 @@ function repeatsOnMove(previous: ChessState, next: ChessState) {
   );
 }
 
-function resign(state: ChessState, seat: number): ChessState {
-  return {
-    ...state,
-    status: 'resigned',
-    winner: seat === 0 ? 1 : 0,
-    drawOffer: null,
-  };
-}
-
 export const chessGame: GameDef<ChessState> = {
   id: 'chess',
   minPlayers: 2,
   maxPlayers: 2,
   autoStart: true,
+  defaultOptions: chessOptions(null),
+  sanitizeOptions: chessOptions,
 
-  start: () => fresh(0),
-  // seat 0 is always white
-  restart: (previous) => fresh(previous.starter),
+  start(_players, _rng, raw, now = Date.now()) {
+    const options = chessOptions(raw);
+    // Rooms created before mode selection have no mode and keep their turn timer.
+    const timed = (raw as { mode?: unknown } | null)?.mode != null;
+    return fresh(
+      options.hostColor === 'b' ? 1 : 0,
+      timed ? options.mode : null,
+      now,
+    );
+  },
+  restart: (previous, _players, _rng, _options, now = Date.now()) =>
+    fresh(previous.starter === 0 ? 1 : 0, previous.clock?.mode ?? null, now),
 
-  move(state, seat, move) {
+  move(state, seat, move, _rng, ctx) {
     if (state.status !== 'playing')
       throw new RoomError('Permainan sudah selesai', 409);
+    const now = ctx?.now ?? Date.now();
     const m = move as (ChessMove & { type?: unknown }) | null;
-    if (m?.type === 'resign') return resign(state, seat);
+    if (m?.type === 'resign')
+      return finish(state, 'resigned', now, seat === 0 ? 1 : 0);
     if (m?.type === 'offer_draw') {
       if (state.drawOffer != null)
         throw new RoomError('Tawaran remis masih menunggu jawaban', 409);
@@ -424,11 +505,9 @@ export const chessGame: GameDef<ChessState> = {
     if (m?.type === 'accept_draw' || m?.type === 'decline_draw') {
       if (state.drawOffer == null || state.drawOffer === seat)
         throw new RoomError('Tidak ada tawaran remis dari lawan', 409);
-      return {
-        ...state,
-        status: m.type === 'accept_draw' ? 'draw' : state.status,
-        drawOffer: null,
-      };
+      return m.type === 'accept_draw'
+        ? finish(state, 'draw', now)
+        : { ...state, drawOffer: null };
     }
     if (state.turn !== seat) throw new RoomError('Bukan giliranmu', 409);
     const legal = legalMoves(state, seat);
@@ -436,7 +515,7 @@ export const chessGame: GameDef<ChessState> = {
     if (claiming && m.from === undefined && m.to === undefined) {
       if ((state.positions?.[positionKey(state, legal)] ?? 0) < 3)
         throw new RoomError('Posisi belum berulang tiga kali', 409);
-      return { ...state, status: 'draw' };
+      return finish(state, 'draw', now);
     }
     if (!m || !Array.isArray(m.from) || !Array.isArray(m.to))
       throw new RoomError('Langkah tidak valid');
@@ -457,17 +536,22 @@ export const chessGame: GameDef<ChessState> = {
           'Langkah ini tidak mengulang posisi tiga kali',
           409,
         );
-      return { ...state, status: 'draw' };
+      return finish(state, 'draw', now);
+    }
+    const clock = clockAt(state, now);
+    if (clock) {
+      clock.remaining[state.turn] += CHESS_MODES[clock.mode].increment * 1000;
+      next.clock = clock;
     }
     const { board, half } = next;
 
-    const check = inCheck(board, colorOf(1 - seat));
+    const check = inCheck(board, chessColor(next, next.turn));
     next.check = check;
     const nextLegal = legalMoves(next, 1 - seat);
     if (nextLegal.length === 0) {
       return check
-        ? { ...next, status: 'checkmate', winner: seat as 0 | 1 }
-        : { ...next, status: 'stalemate' };
+        ? finish(next, 'checkmate', now, state.turn)
+        : finish(next, 'stalemate', now);
     }
     const key = positionKey(next, nextLegal);
     const positions =
@@ -476,8 +560,8 @@ export const chessGame: GameDef<ChessState> = {
         : { ...(state.positions ?? { [positionKey(state, legal)]: 1 }) };
     positions[key] = (positions[key] ?? 0) + 1;
     next.positions = positions;
-    if (positions[key] >= 5) return { ...next, status: 'draw' };
-    if (half >= 100 || insufficient(board)) return { ...next, status: 'draw' };
+    if (positions[key] >= 5 || half >= 100 || insufficient(board))
+      return finish(next, 'draw', now);
     return next;
   },
 
@@ -487,7 +571,23 @@ export const chessGame: GameDef<ChessState> = {
   },
 
   waiting: (state) =>
-    state.status === 'playing' ? { seats: [state.turn], seconds: 120 } : null,
+    state.status === 'playing' && !state.clock
+      ? { seats: [state.turn], seconds: 120 }
+      : null,
+
+  tick(state, now) {
+    const clock = clockAt(state, now);
+    if (!clock || state.status !== 'playing' || clock.remaining[state.turn] > 0)
+      return null;
+    const opponent = state.turn === 0 ? 1 : 0;
+    const color = chessColor(state, opponent);
+    const hasPiece = state.board.some((row) =>
+      row.some((piece) => piece?.[0] === color && piece[1] !== 'K'),
+    );
+    return hasPiece
+      ? finish(state, 'timeout', now, opponent)
+      : finish(state, 'draw', now);
+  },
 
   autoMove(state, seat, rng = Math.random) {
     const moves = legalMoves(state, seat);
@@ -496,9 +596,10 @@ export const chessGame: GameDef<ChessState> = {
     return { from: m.from, to: m.to, promo: m.promo };
   },
 
-  eliminate: resign,
+  eliminate: (state, seat, _rng, now = Date.now()) =>
+    finish(state, 'resigned', now, seat === 0 ? 1 : 0),
 
-  view(state, seat): ChessView {
+  view(state, seat, ctx): ChessView {
     const { positions, ...view } = state;
     const myTurn =
       seat !== null && state.status === 'playing' && state.turn === seat;
@@ -513,6 +614,7 @@ export const chessGame: GameDef<ChessState> = {
         : [];
     return {
       ...view,
+      clock: clockAt(state, ctx?.now ?? Date.now()),
       legal,
       canClaimDraw,
       drawMoves,

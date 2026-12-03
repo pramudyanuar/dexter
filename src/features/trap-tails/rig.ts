@@ -118,7 +118,12 @@ function joint(root: Group, mesh: Mesh, x: number, y: number): Joint {
   return { group, rest: y };
 }
 
-export function makeRunner(cutout: Cutout, alarm: Texture, fox = false) {
+export function makeRunner(
+  cutout: Cutout,
+  alarm: Texture,
+  fox = false,
+  badge?: Mesh,
+) {
   const body = new Group();
   const tail = joint(
     body,
@@ -160,6 +165,7 @@ export function makeRunner(cutout: Cutout, alarm: Texture, fox = false) {
     0.07,
   );
   body.add(head);
+  if (badge) body.add(badge);
   const headMaterial = head.material as import('three').MeshBasicMaterial;
   const happy = headMaterial.map;
   const root = new Group();

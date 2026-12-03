@@ -12,8 +12,8 @@ import RoomGate, { Rematch } from '@/features/rooms/components/RoomGate';
 import { useRoom } from '@/features/rooms/useRoom';
 
 const DISC = [
-  'radial-gradient(circle at 32% 30%, #ffb4a8, #e5484d 55%, #7f1d1d)',
-  'radial-gradient(circle at 32% 30%, #d4d4d8, #3f3f46 55%, #09090b)',
+  'radial-gradient(circle at 35% 30%, #FF8A61, #D94B4B 58%, #9A2929)',
+  'radial-gradient(circle at 35% 30%, #8B6A4A, #5E4431 58%, #3B281B)',
 ] as const;
 const NAME = ['merah', 'hitam'] as const;
 const owner = (p: number) => (p === 0 ? -1 : p <= 2 ? 0 : 1);
@@ -139,7 +139,7 @@ function Checkers() {
                       disabled={!dark}
                       onClick={() => click(row, col)}
                       className={`relative flex aspect-square items-center justify-center ${
-                        dark ? 'bg-[#8b5a2b]' : 'bg-[#f0d9b5]'
+                        dark ? 'bg-[#8B6A4A]' : 'bg-[#F8E9C8]'
                       } ${wasLast && dark ? 'brightness-125' : ''}`}
                     >
                       {isTarget && (

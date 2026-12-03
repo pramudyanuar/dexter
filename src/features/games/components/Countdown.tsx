@@ -29,17 +29,17 @@ export default function Countdown({
   const urgent = left <= 3;
   return (
     <div className={className} data-testid='countdown'>
-      <div className='h-2 overflow-hidden rounded-full bg-line'>
+      <div className='h-3 overflow-hidden rounded-lg border-2 border-line-strong bg-surface p-0.5'>
         <div
-          className={`h-full rounded-full ${urgent ? 'bg-err' : 'bg-accent'}`}
+          className={`h-full rounded-sm transition-[width] duration-200 ${urgent ? 'bg-err' : 'bg-accent'}`}
           style={{
             width: `${Math.min(100, leftMs / (seconds * 10))}%`,
           }}
         />
       </div>
       <p
-        className={`mt-1 text-center text-xs ${
-          urgent ? 'a-tick font-bold text-err' : 'text-mute'
+        className={`mt-1 text-center text-xs font-bold ${
+          urgent ? 'a-tick text-err' : 'text-mute'
         }`}
       >
         {left} detik

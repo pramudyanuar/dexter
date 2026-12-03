@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 
+import { chessOptions } from '@/features/games/logic/chess';
 import { workshopOptions } from '@/features/games/monkeys-workshop/shared';
 import { newCode, newToken } from '@/features/rooms/codes';
 import { capacityOf, newRoom, toView } from '@/features/rooms/engine';
@@ -103,6 +104,7 @@ export async function POST(req: Request) {
       ...(baseOpts && typeof baseOpts === 'object' ? baseOpts : {}),
       ...(gameOpts ?? {}),
       ...workshopDefaults,
+      ...(game === 'chess' ? chessOptions(body?.options) : {}),
       ...roomOpts,
     };
 

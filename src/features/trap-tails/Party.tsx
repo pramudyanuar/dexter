@@ -18,27 +18,32 @@ import ConfirmDialog from '@/components/ConfirmDialog';
 import useSfx from '@/features/games/components/sekata/useSfx';
 import { shouldIgnoreGameKey } from '@/features/games/components/snake/controls';
 
-import { seatsArt } from './art';
+import { seatsArt, wardrobe } from './art';
 import { ASPECT, viewportToWorld, wideFrame, worldToViewport } from './camera';
 import { type ArenaId, arenaIds, DEFAULT_BOUNDS } from './content';
 import { copy } from './copy';
 import DraftPool from './DraftPool';
 import { getPads, idlePad, moveInput, readPad } from './gamepad';
 import {
-  BLAST,
+  blastRadius,
   itemFootprints,
   type ItemId,
   ITEMS,
   LIFT_TRAVEL,
   type Part,
   partyCourses,
+  type Position,
   previewPlacement,
   protectedZones,
   RAIL_TRAVEL,
+  removeTerrain,
+  trapVisualTransform,
 } from './items';
 import {
   type Action,
+  chooseRunner,
   CRATE_OPEN_TICK,
+  defaultRoster,
   dispatchMatch,
   isClaimed,
   type Match,
@@ -48,10 +53,14 @@ import {
   scoreTotal,
   tickParty,
 } from './match';
+import MatchTempo from './MatchTempo';
 import {
   type Direction,
+  GATE_TRAVEL,
   GRAVITY_RANGE,
   type Point,
+  PORTAL_DISTANCE,
+  portalDistances,
   SWING_LENGTH,
   WHEEL_RADIUS,
 } from './mechanisms';
@@ -83,9 +92,9 @@ const controls = [
     up: 'KeyW',
     down: 'KeyS',
     sprint: 'ShiftLeft',
-    confirm: 'KeyF',
-    label: 'A D · W · Shift kiri',
-    place: 'F',
+    confirm: 'KeyE',
+    label: 'A D · W · Left Shift',
+    place: 'E',
   },
   {
     left: 'ArrowLeft',
@@ -94,7 +103,7 @@ const controls = [
     down: 'ArrowDown',
     sprint: 'ShiftRight',
     confirm: 'Slash',
-    label: '← → · ↑ · Shift kanan',
+    label: '← → · ↑ · Right Shift',
     place: '/',
   },
   {
@@ -118,7 +127,6 @@ const controls = [
     place: 'Num Enter',
   },
 ];
-const localNames = seatsArt.map((s, i) => `${s.name} ${i + 1}`);
 const onlineKeys: Record<string, string> = {
   ArrowLeft: 'KeyA',
   ArrowRight: 'KeyD',
@@ -128,8 +136,9 @@ const onlineKeys: Record<string, string> = {
   ShiftRight: 'ShiftLeft',
 };
 const second = (value: number) => Math.ceil(value / 60);
-const initialCursors = () =>
+const initialCursors = (): Position[] =>
   seatsArt.map((_, i) => ({ x: 8 + i * 2.5, y: 7 + i, turn: 0 as Direction }));
+const initialFocus = () => seatsArt.map(() => 0);
 const visibleDraft = (m: Match) =>
   m.offers.filter((offer) => !isClaimed(m.picks, offer.id));
 function DraftSprite({ item }: { item: ItemId }) {
@@ -170,7 +179,11 @@ export default function Party({
   const [match, setMatch] = useState<Match | null>(null);
   const [cursors, setCursors] = useState(initialCursors);
   const [seat, setSeat] = useState(online?.session.seat ?? 0);
-  const [focus, setFocus] = useState([0, 0, 0, 0]);
+  const activeSeat = useRef(seat);
+  useEffect(() => {
+    activeSeat.current = seat;
+  }, [seat]);
+  const [focus, setFocus] = useState(initialFocus);
   const [paused, setPaused] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [fixed, setFixed] = useState(false);
@@ -193,8 +206,12 @@ export default function Party({
     leaving: false,
     fixed: false,
   });
-  const pointer = useRef({ cursors: initialCursors(), focus: [0, 0, 0, 0] });
-  const names = localNames.map((name, i) => onlineView?.members[i] ?? name);
+  const pointer = useRef({ cursors: initialCursors(), focus: initialFocus() });
+  const roster = match?.rules.roster ?? rules.roster ?? defaultRoster;
+  const portraits = roster.map(({ character }) => seatsArt[character]);
+  const names = portraits.map(
+    ({ name }, i) => onlineView?.members[i] ?? `${name} ${i + 1}`,
+  );
   const isPaused = online ? Boolean(onlineView?.paused) : paused;
 
   function updateCursors(next: typeof cursors) {
@@ -215,7 +232,7 @@ export default function Party({
           online?.session.seat ??
             (next.round + next.box - 2) % next.rules.seats,
         );
-        pointer.current = { cursors: initialCursors(), focus: [0, 0, 0, 0] };
+        pointer.current = { cursors: initialCursors(), focus: initialFocus() };
         setCursors(pointer.current.cursors);
         setFocus(pointer.current.focus);
       }
@@ -285,12 +302,12 @@ export default function Party({
         if (i !== index) return c;
         const position = directions.findIndex((d) => d === c.turn);
         const opposite = ((c.turn + 2) % 4) as Direction;
+        if (flip && !directions.some((d) => d === opposite)) return c;
         return {
           ...c,
-          turn:
-            flip && directions.some((d) => d === opposite)
-              ? opposite
-              : directions[(position + 1) % directions.length],
+          turn: flip
+            ? opposite
+            : directions[(position + 1) % directions.length],
         };
       }),
     );
@@ -360,7 +377,9 @@ export default function Party({
             seat: i,
             position: pointer.current.cursors[i],
           });
-        else if (code === c.sprint && !event.repeat) rotate(i);
+        else if ((code === c.sprint || code === 'KeyR') && !event.repeat)
+          rotate(i);
+        else if (code === 'KeyF' && !event.repeat) rotate(i, true);
         else if (
           code === c.left ||
           code === c.right ||
@@ -417,6 +436,11 @@ export default function Party({
       }
       if (live.current.paused) return;
       const code = online ? (onlineKeys[event.code] ?? event.code) : event.code;
+      if (m.phase === 'build' && (code === 'KeyR' || code === 'KeyF')) {
+        event.preventDefault();
+        onKey.current(event, online?.session.seat ?? activeSeat.current);
+        return;
+      }
       const keySeat = controls.findIndex(
         (c, index) =>
           index < (online ? 1 : m.rules.seats) &&
@@ -688,6 +712,7 @@ export default function Party({
                           }
                         : player,
                   seat: i,
+                  ...(m.rules.roster ?? defaultRoster)[i],
                 };
               })
             : [],
@@ -744,6 +769,7 @@ export default function Party({
   const selected = m?.picks[seat];
   const selectedPart =
     selected && selected !== 'pending' ? selected.item : null;
+  const blast = selectedPart ? blastRadius(selectedPart) : 0;
   const previews =
     m?.phase === 'build'
       ? cursors.slice(0, m.rules.seats).map((point, i) => {
@@ -753,8 +779,12 @@ export default function Party({
                 m.board,
                 token.item,
                 point,
-                partyCourses[m.rules.arena ?? 'orchard'],
+                removeTerrain(
+                  partyCourses[m.rules.arena ?? 'orchard'],
+                  m.removedTerrain,
+                ),
                 m.course,
+                true,
               )
             : null;
         })
@@ -778,7 +808,7 @@ export default function Party({
     if (m && isCrateOpen)
       dispatch({ type: 'claim', serial: m.serial, seat: i, token });
   }
-  function place(i: number, position: (Point & { turn: Direction }) | null) {
+  function place(i: number, position: Position | null) {
     if (m) dispatch({ type: 'place', serial: m.serial, seat: i, position });
   }
   function togglePause() {
@@ -803,7 +833,7 @@ export default function Party({
       >
         <canvas key={attempt} ref={canvas} aria-hidden='true' />
         <header className={style.hud}>
-          <h1>{online ? 'Party online' : t.name}</h1>
+          <h1>{online ? 'Online Party' : t.name}</h1>
           {m && (
             <div className={style.phase}>
               <span>
@@ -983,12 +1013,54 @@ export default function Party({
                 value={rules.itemWeights}
                 onChange={(itemWeights) => setRules({ ...rules, itemWeights })}
               />
+              <MatchTempo
+                value={rules}
+                onChange={(tempo) => setRules({ ...rules, ...tempo })}
+              />
               <ul className={style.instructions}>
                 {names.slice(0, rules.seats).map((name, i) => (
-                  <li key={name}>
-                    <Sprite name={seatsArt[i].face} />
+                  <li key={i}>
+                    <Sprite name={portraits[i].face} />
                     <strong>{name}</strong>
                     <kbd>{controls[i].label}</kbd>
+                    <select
+                      aria-label={`Player ${i + 1} character`}
+                      value={roster[i].character}
+                      onChange={(event) =>
+                        setRules({
+                          ...rules,
+                          roster: chooseRunner(roster, i, {
+                            ...roster[i],
+                            character: Number(event.target.value),
+                          }),
+                        })
+                      }
+                    >
+                      {seatsArt.map(({ name }, index) => (
+                        <option key={name} value={index}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label={`Player ${i + 1} outfit`}
+                      value={roster[i].outfit}
+                      onChange={(event) =>
+                        setRules({
+                          ...rules,
+                          roster: chooseRunner(roster, i, {
+                            ...roster[i],
+                            outfit: Number(event.target.value),
+                          }),
+                        })
+                      }
+                    >
+                      {wardrobe.map(({ label }, index) => (
+                        <option key={label} value={index}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
                   </li>
                 ))}
               </ul>
@@ -1046,7 +1118,7 @@ export default function Party({
                                       key={i}
                                       style={{ background: seatsArt[i].color }}
                                     >
-                                      <Sprite name={seatsArt[i].face} />
+                                      <Sprite name={portraits[i].face} />
                                       {i + 1}
                                     </b>
                                   ) : null,
@@ -1074,7 +1146,7 @@ export default function Party({
                     aria-pressed={seat === i}
                     onClick={() => setSeat(i)}
                   >
-                    <Sprite name={seatsArt[i].face} />
+                    <Sprite name={portraits[i].face} />
                     <b style={{ color: seatsArt[i].color }}>{i + 1}</b>
                     {pick && pick !== 'pending'
                       ? itemCopy[pick.item][0]
@@ -1120,7 +1192,10 @@ export default function Party({
               }}
               onPointerDown={(e) => {
                 if (canBuild(seat) && e.button === 0)
-                  place(seat, { ...pointAt(e), turn: cursors[seat].turn });
+                  place(seat, {
+                    ...pointer.current.cursors[seat],
+                    ...pointAt(e),
+                  });
               }}
             >
               <span
@@ -1182,7 +1257,10 @@ export default function Party({
                         style={{
                           width: `${art.w * unitX}cqw`,
                           height: `${art.h * unitY}cqh`,
-                          transform: `rotate(${pick.item === 'portal' ? 0 : -90 * value.point.turn}deg)`,
+                          transform: trapVisualTransform(
+                            pick.item,
+                            value.point.turn,
+                          ).css,
                         }}
                       >
                         <Sprite name={art.art} />
@@ -1194,11 +1272,11 @@ export default function Party({
                             }}
                           />
                         )}
-                        {pick.item === 'lift' && (
+                        {(pick.item === 'lift' || pick.item === 'gate') && (
                           <span
                             className={style.liftPath}
                             style={{
-                              height: `${LIFT_TRAVEL * unitY}cqh`,
+                              height: `${(pick.item === 'gate' ? GATE_TRAVEL : LIFT_TRAVEL) * unitY}cqh`,
                             }}
                           />
                         )}
@@ -1207,7 +1285,7 @@ export default function Party({
                         className={style.cursor}
                         style={{ background: seatsArt[i].color }}
                       >
-                        <Sprite name={seatsArt[i].face} />
+                        <Sprite name={portraits[i].face} />
                         <b>
                           {i + 1} {value.error ? '×' : '✓'}
                         </b>
@@ -1216,15 +1294,15 @@ export default function Party({
                   </Fragment>
                 );
               })}
-              {selectedPart === 'bomb' && activePreview && (
+              {blast > 0 && activePreview && (
                 <>
                   <span
                     className={style.blast}
                     style={area({
-                      x: activePreview.point.x - BLAST,
-                      y: activePreview.point.y - BLAST,
-                      w: BLAST * 2,
-                      h: BLAST * 2,
+                      x: activePreview.point.x - blast,
+                      y: activePreview.point.y - blast,
+                      w: blast * 2,
+                      h: blast * 2,
                     })}
                   />
                   {m.board
@@ -1238,6 +1316,17 @@ export default function Party({
                         />
                       )),
                     )}
+                  {m.course.surfaces
+                    .filter((surface) =>
+                      activePreview.baseTargets?.includes(surface.id),
+                    )
+                    .map((surface) => (
+                      <span
+                        key={surface.id}
+                        className={style.target}
+                        style={area(surface)}
+                      />
+                    ))}
                 </>
               )}
             </div>
@@ -1256,7 +1345,7 @@ export default function Party({
                     aria-pressed={seat === i}
                     onClick={() => setSeat(i)}
                   >
-                    <Sprite name={seatsArt[i].face} />
+                    <Sprite name={portraits[i].face} />
                     <b style={{ color: seatsArt[i].color }}>{i + 1}</b>
                     {m.done[i]
                       ? t.ready
@@ -1277,6 +1366,28 @@ export default function Party({
                       ? `${t.valid} (${controls[online ? 0 : seat].place})`
                       : t.buildHint}
                 </p>
+                {selectedPart === 'portal' && (
+                  <label className={style.portalDistance}>
+                    Portal reach
+                    <select
+                      value={cursors[seat].portalDistance ?? PORTAL_DISTANCE}
+                      onChange={(e) => {
+                        const portalDistance = Number(e.target.value);
+                        updateCursors(
+                          pointer.current.cursors.map((point, i) =>
+                            i === seat ? { ...point, portalDistance } : point,
+                          ),
+                        );
+                      }}
+                    >
+                      {portalDistances.map((distance) => (
+                        <option key={distance} value={distance}>
+                          {distance}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <button
                   type='button'
                   onClick={() => rotate(seat)}
@@ -1285,6 +1396,7 @@ export default function Party({
                   }
                 >
                   {t.rotate}
+                  {' (R)'}
                 </button>
                 <button
                   type='button'
@@ -1297,6 +1409,7 @@ export default function Party({
                   }
                 >
                   {t.flip}
+                  {' (F)'}
                 </button>
                 <button
                   type='button'
@@ -1348,7 +1461,7 @@ export default function Party({
                           ? controls[0].label
                           : onlineView?.connected.includes(i)
                             ? t.racer
-                            : 'Koneksi terputus'
+                            : 'Disconnected'
                         : controls[i].label}
                   {coins > 0 && (
                     <small>
@@ -1379,6 +1492,13 @@ export default function Party({
                   ? t.bonus
                   : outcomeCopy[m.outcome]}
               </p>
+              {!m.awards.some((awards) => awards.length > 0) && (
+                <p className={style.scoreHint}>
+                  Tip: Under default rules, points only count when at least one
+                  player finishes and one fails. Set Scoring Rules to Always in
+                  setup to score every round.
+                </p>
+              )}
               {m.scores.map((events, i) => {
                 const max = Math.max(
                   m.rules.target,
@@ -1396,7 +1516,7 @@ export default function Party({
                       : t.timeout;
                 return (
                   <div key={i} className={style.scoreRow}>
-                    <Sprite name={seatsArt[i].face} />
+                    <Sprite name={portraits[i].face} />
                     <div>
                       <div className={style.scoreName}>
                         <strong>{names[i]}</strong>
@@ -1454,7 +1574,7 @@ export default function Party({
             <div className={style.sign}>
               <span>{m.winners.length > 1 ? t.tied : phaseCopy.victory}</span>
               <strong>{m.winners.map((i) => names[i]).join(' & ')}</strong>
-              {(!online || online.authority) && (
+              {(!online || (online.authority && !m.departed.length)) && (
                 <button className={style.primary} type='button' onClick={begin}>
                   {t.rematch}
                 </button>
@@ -1472,26 +1592,18 @@ export default function Party({
                   {copy.resume}
                 </button>
               ) : (
-                <p>Menunggu host melanjutkan.</p>
+                <p>Waiting for the host to resume.</p>
               )}
             </div>
           </div>
         )}
         {online &&
           onlineView &&
-          ((!online.authority &&
-            (!onlineView.connected.includes(0) || onlineView.lost)) ||
-            onlineView.error) && (
+          !online.authority &&
+          (!onlineView.connected.includes(0) || onlineView.lost) && (
             <div className={`${style.center} ${style.pause}`}>
               <div className={style.paper} role='status'>
-                <p>
-                  {onlineView.lost
-                    ? 'Koneksi ke host terputus.'
-                    : onlineView.error || 'Menyambung ulang ke host…'}
-                </p>
-                <button type='button' onClick={() => online.retry()}>
-                  Sambung ulang
-                </button>
+                <p>Disconnected from the host. You have left the match.</p>
                 <button type='button' className='ml-2' onClick={onBack}>
                   {copy.leave}
                 </button>
@@ -1503,7 +1615,7 @@ export default function Party({
           onlineView?.latency !== undefined && (
             <span
               className='absolute right-4 bottom-3 rounded bg-[#332833eb] px-2 py-1 text-xs'
-              aria-label='Latensi ke host'
+              aria-label='Latency to host'
             >
               {onlineView.latency} ms
             </span>

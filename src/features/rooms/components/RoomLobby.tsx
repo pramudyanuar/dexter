@@ -16,7 +16,7 @@ import { callRoom } from '@/features/rooms/room-request';
 import type { PublicRoom } from '@/features/rooms/types';
 
 const field =
-  'w-full rounded-lg border border-line-strong bg-surface px-3.5 py-2.5 placeholder:text-[var(--mute)] focus:border-[var(--mute)] focus:ring-0 focus:outline-none';
+  'w-full rounded-xl border-2 border-line-strong bg-card px-3.5 py-2.5 text-ink placeholder:text-mute focus:border-accent focus:outline-none';
 
 /** Create a room or enter a code. Reads `?room=CODE` so shared links fill it in. */
 export default function RoomLobby({
@@ -27,6 +27,7 @@ export default function RoomLobby({
   onName,
   onCreate,
   onJoin,
+  createFields,
   guide,
   entry,
   publicRoomsUrl,
@@ -45,6 +46,7 @@ export default function RoomLobby({
   onName: (name: string) => void;
   onCreate: (isPublic?: boolean) => void;
   onJoin: (code: string) => void;
+  createFields?: React.ReactNode;
   guide?: React.ReactNode;
   entry?: Pick<GameEntry, 'id' | 'title' | 'players'>;
   publicRoomsUrl?: string;
@@ -113,10 +115,12 @@ export default function RoomLobby({
   const disabled = busy || (requireName && !cleanName(name)) || unavailable;
   const Heading = compact ? 'h2' : 'h1';
   const panel = compact
-    ? 'border-t border-line-strong'
-    : 'overflow-hidden rounded-xl border border-line bg-surface/50';
-  const padding = compact ? 'py-4' : 'p-4';
-  const primary = compact ? 'min-h-11 bg-accent' : 'bg-ink';
+    ? 'border-t-2 border-dashed border-line-strong'
+    : 'paper-panel overflow-hidden';
+  const padding = compact ? 'py-4' : 'p-5';
+  const primary = compact
+    ? 'paper-btn paper-btn-teal'
+    : 'paper-btn paper-btn-teal';
 
   const splitShowcase = !compact && !showRoomList;
 
@@ -143,6 +147,7 @@ export default function RoomLobby({
       {/* an invite link fills the code in, so joining comes first then */}
       <div className={invited ? 'flex flex-col-reverse' : ''}>
         <div className='mt-5'>
+          {createFields}
           <button
             type='button'
             onClick={() => onCreate(isPublic)}

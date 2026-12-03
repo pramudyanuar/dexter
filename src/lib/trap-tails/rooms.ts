@@ -8,6 +8,7 @@ import {
   type Description,
   idSchema,
   MAX_SEATS,
+  type RelayIn,
   type RoomView,
 } from '@/features/trap-tails/net/admission';
 
@@ -15,6 +16,8 @@ import { getRedisConfig, redisCommand } from './upstash';
 
 const ROOM_TTL = 7200;
 const SIGNAL_TTL = 180;
+const RELAY_TTL = 60;
+const RELAY_CAP = 64;
 const CAS = `
 local current = redis.call('GET', KEYS[1])
 if not current or cjson.decode(current).revision ~= tonumber(ARGV[1]) then return 0 end
@@ -24,6 +27,15 @@ const LIMIT = `
 local value = redis.call('INCR', KEYS[1])
 if value == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
 return value`;
+const PUSH_RELAY = `
+redis.call('RPUSH', KEYS[1], ARGV[1])
+redis.call('LTRIM', KEYS[1], -${RELAY_CAP}, -1)
+redis.call('EXPIRE', KEYS[1], ARGV[2])
+return 1`;
+const DRAIN_RELAY = `
+local items = redis.call('LRANGE', KEYS[1], 0, -1)
+if #items > 0 then redis.call('DEL', KEYS[1]) end
+return items`;
 
 type Member = { name: string; hash: string };
 type Checkpoint = {
@@ -41,10 +53,13 @@ type Room = {
   checkpoint?: Checkpoint;
 };
 type MemoryEntry = { value: string; expires: number };
+type RelayEntry = { items: string[]; expires: number };
 const globalMemory = globalThis as typeof globalThis & {
   trapTailsRooms?: Map<string, MemoryEntry>;
+  trapTailsRelays?: Map<string, RelayEntry>;
 };
 const memory = (globalMemory.trapTailsRooms ??= new Map());
+const relayMemory = (globalMemory.trapTailsRelays ??= new Map());
 
 const hash = (token: string) =>
   createHash('sha256').update(token).digest('hex');
@@ -53,6 +68,26 @@ const prefix = () =>
 const roomKey = (code: string) => `${prefix()}:${code}:room`;
 const signalKey = (code: string, member: Member, kind: 'offer' | 'answer') =>
   `${prefix()}:${code}:${member.hash}:${kind}`;
+const relayActiveKey = (code: string, member: Member) =>
+  `${prefix()}:${code}:${member.hash}:relay-on`;
+const relayInboxKey = (code: string, member: Member) =>
+  `${prefix()}:${code}:${member.hash}:relay-box`;
+
+function pushRelayMemory(key: string, payload: string) {
+  const now = Date.now();
+  const entry = relayMemory.get(key);
+  const items = entry && entry.expires > now ? entry.items : [];
+  items.push(payload);
+  if (items.length > RELAY_CAP) items.splice(0, items.length - RELAY_CAP);
+  relayMemory.set(key, { items, expires: now + RELAY_TTL * 1000 });
+}
+
+function drainRelayMemory(key: string): string[] {
+  const entry = relayMemory.get(key);
+  relayMemory.delete(key);
+  if (!entry || entry.expires <= Date.now()) return [];
+  return entry.items;
+}
 
 function cached(key: string) {
   const entry = memory.get(key);
@@ -84,7 +119,7 @@ export async function runRoom(
     !config &&
     (process.env.VERCEL || process.env.NODE_ENV === 'production')
   ) {
-    throw new RoomError('Penyimpanan Party online belum tersedia.', 503);
+    throw new RoomError('Online Party storage is unavailable.', 503);
   }
   let commands = 0;
   async function command<T>(args: (number | string)[], fallback: () => T) {
@@ -108,10 +143,7 @@ export async function runRoom(
       },
     );
     if (hits > max)
-      throw new RoomError(
-        'Terlalu banyak permintaan. Coba sebentar lagi.',
-        429,
-      );
+      throw new RoomError('Too many requests. Try again shortly.', 429);
   }
   const wrap = <T>(value: T) => ({
     value,
@@ -128,7 +160,9 @@ export async function runRoom(
         revision: 0,
         locked: false,
         closed: false,
-        members: [member, null, null, null],
+        members: Array.from({ length: MAX_SEATS }, (_, seat) =>
+          seat === 0 ? member : null,
+        ),
       };
       const value = JSON.stringify(room);
       const saved = await command<string | null>(
@@ -141,12 +175,12 @@ export async function runRoom(
       );
       if (saved === 'OK') return wrap({ code, seat: 0, token: op.token });
     }
-    throw new RoomError('Kode room belum tersedia.', 503);
+    throw new RoomError('Could not generate a room code.', 503);
   }
 
   const token = op.type === 'join' ? op.token : supplied;
   if (!idSchema.safeParse(token).success)
-    throw new RoomError('Token kursi tidak valid.', 403);
+    throw new RoomError('Invalid seat token.', 403);
   const tokenHash = hash(token!);
   if (op.type === 'offer' || op.type === 'answer')
     await limit(tokenHash, 24, 60);
@@ -156,10 +190,11 @@ export async function runRoom(
     const [raw] = await combine([key]);
     const room = parse<Room>(raw);
     if (!room || room.closed)
-      throw new RoomError('Room sudah ditutup atau kedaluwarsa.', 404);
+      throw new RoomError('The room has closed or expired.', 404);
+    while (room.members.length < MAX_SEATS) room.members.push(null);
     const seat = room.members.findIndex((m) => m?.hash === tokenHash);
     if (op.type !== 'join' && seat < 0)
-      throw new RoomError('Kursi tidak tersedia di room ini.', 403);
+      throw new RoomError('This seat is no longer in the room.', 403);
     if (op.type === 'poll') {
       const guests = room.members
         .map((m, i) => (i > 0 && m ? { member: m, seat: i } : null))
@@ -173,12 +208,21 @@ export async function runRoom(
         answer: null,
       };
       if (seat === 0 && guests.length) {
-        const signals = await combine(
-          guests.map((g) => signalKey(code, g.member, 'offer')),
-        );
+        const keys = [
+          ...guests.map((g) => signalKey(code, g.member, 'offer')),
+          ...guests.map((g) => relayActiveKey(code, g.member)),
+        ];
+        const signals = await combine(keys);
+        const relays = Array(MAX_SEATS).fill(false) as boolean[];
+        let anyRelay = false;
         guests.forEach((guest, i) => {
           view.offers[guest.seat] = parse<Description>(signals[i]);
+          if (signals[guests.length + i] !== null) {
+            relays[guest.seat] = true;
+            anyRelay = true;
+          }
         });
+        if (anyRelay) view.relays = relays;
       } else if (seat > 0) {
         const [answer] = await combine([
           signalKey(code, room.members[seat]!, 'answer'),
@@ -187,15 +231,69 @@ export async function runRoom(
       }
       return wrap(view);
     }
+    if (op.type === 'relay') {
+      const me = room.members[seat]!;
+      if (seat > 0) {
+        const activeKey = relayActiveKey(code, me);
+        await command(['SET', activeKey, '1', 'EX', RELAY_TTL], () => {
+          writeMemory(activeKey, '1', RELAY_TTL);
+          return 'OK';
+        });
+      }
+      for (const pkt of op.packets) {
+        const targets: Member[] = [];
+        if (seat === 0) {
+          if (pkt.to === null) {
+            for (let i = 1; i < room.members.length; i++) {
+              if (room.members[i]) targets.push(room.members[i]!);
+            }
+          } else if (pkt.to > 0 && room.members[pkt.to]) {
+            targets.push(room.members[pkt.to]!);
+          }
+        } else if (room.members[0]) {
+          targets.push(room.members[0]);
+        }
+        const entry: RelayIn = {
+          from: seat,
+          raw: pkt.raw,
+          reliable: pkt.reliable,
+        };
+        const encoded = JSON.stringify(entry);
+        for (const target of targets) {
+          const boxKey = relayInboxKey(code, target);
+          await command(
+            ['EVAL', PUSH_RELAY, 1, boxKey, encoded, RELAY_TTL],
+            () => {
+              pushRelayMemory(boxKey, encoded);
+              return 1;
+            },
+          );
+        }
+      }
+      const myBox = relayInboxKey(code, me);
+      const rawItems = await command<string[]>(
+        ['EVAL', DRAIN_RELAY, 1, myBox],
+        () => drainRelayMemory(myBox),
+      );
+      const packets: RelayIn[] = [];
+      for (const rawItem of rawItems ?? []) {
+        try {
+          packets.push(JSON.parse(rawItem) as RelayIn);
+        } catch {
+          // Ignore malformed entry.
+        }
+      }
+      return wrap({ packets });
+    }
     if (op.type === 'offer' || op.type === 'answer') {
       if (
         (op.type === 'offer' && seat === 0) ||
         (op.type === 'answer' && (seat !== 0 || op.seat === 0))
       ) {
-        throw new RoomError('Arah koneksi tidak valid.', 403);
+        throw new RoomError('Invalid connection direction.', 403);
       }
       const peer = room.members[op.type === 'offer' ? seat : op.seat];
-      if (!peer) throw new RoomError('Kursi belum tersedia.', 409);
+      if (!peer) throw new RoomError('This seat is unavailable.', 409);
       const signal = signalKey(code, peer, op.type);
       const desc = JSON.stringify({ attempt: op.attempt, sdp: op.sdp });
       await command(['SET', signal, desc, 'EX', SIGNAL_TTL], () => {
@@ -208,34 +306,39 @@ export async function runRoom(
     const revision = room.revision;
     if (op.type === 'join') {
       if (seat >= 0) return wrap({ code, seat, token });
-      if (room.locked) throw new RoomError('Pertandingan sudah dimulai.', 409);
+      if (room.locked)
+        throw new RoomError('The match has already started.', 409);
       const free = room.members.findIndex((m) => m === null);
-      if (free < 0) throw new RoomError('Room sudah penuh.', 409);
+      if (free < 0) throw new RoomError('The room is full.', 409);
       room.members[free] = {
         hash: tokenHash,
-        name: cleanName(op.name) ?? `Pemain ${free + 1}`,
+        name: cleanName(op.name) ?? `Player ${free + 1}`,
       };
       result = { code, seat: free, token };
     } else if (op.type === 'start') {
-      if (seat !== 0) throw new RoomError('Hanya host yang bisa mulai.', 403);
+      if (seat !== 0)
+        throw new RoomError('Only the host can start the match.', 403);
       if (room.locked) {
         if (room.members.filter(Boolean).length === op.seats)
           return wrap(result);
-        throw new RoomError('Daftar pemain berubah.', 409);
+        throw new RoomError('The roster changed.', 409);
       }
       if (
         room.members.filter(Boolean).length !== op.seats ||
         room.members.slice(0, op.seats).some((m) => m === null)
       ) {
         throw new RoomError(
-          'Daftar pemain berubah. Tunggu sampai semua kursi tersambung.',
+          'The roster changed. Wait for all players to connect.',
           409,
         );
       }
       room.locked = true;
     } else if (op.type === 'checkpoint') {
       if (seat !== 0 || !room.locked)
-        throw new RoomError('Hanya host aktif yang bisa menyimpan fase.', 403);
+        throw new RoomError(
+          'Only the active host can save match progress.',
+          403,
+        );
       const last = room.checkpoint;
       if (
         last &&
@@ -251,10 +354,14 @@ export async function runRoom(
         board: op.board,
         score: op.score,
       };
+    } else if (op.type === 'kick') {
+      if (seat !== 0)
+        throw new RoomError('Only the host can remove players.', 403);
+      if (!room.locked || !room.members[op.seat]) return wrap(result);
+      room.members[op.seat] = null;
     } else if (op.type === 'leave') {
       if (seat === 0) room.closed = true;
-      else if (!room.locked) room.members[seat] = null;
-      else return wrap(result);
+      else room.members[seat] = null;
     }
     room.revision++;
     const value = JSON.stringify(room);
@@ -268,5 +375,5 @@ export async function runRoom(
     );
     if (saved === 1) return wrap(result);
   }
-  throw new RoomError('Room sedang berubah. Coba lagi.', 409);
+  throw new RoomError('The room changed. Try again.', 409);
 }

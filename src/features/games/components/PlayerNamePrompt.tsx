@@ -30,7 +30,7 @@ export function PlayerNameModal({
     <div
       role='dialog'
       aria-labelledby='player-name-dialog-title'
-      className='fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs'
+      className='fixed inset-0 z-50 flex items-center justify-center bg-[#3B281B]/55 p-4'
     >
       <form
         onSubmit={(e) => {
@@ -38,15 +38,15 @@ export function PlayerNameModal({
           if (!trimmed) return;
           onSave(trimmed);
         }}
-        className='w-full max-w-sm rounded-xl border border-line bg-paper p-5 shadow-2xl'
+        className='paper-panel w-full max-w-sm p-5'
       >
         <h2
           id='player-name-dialog-title'
-          className='text-base font-semibold tracking-tight text-ink'
+          className='text-lg font-black tracking-tight text-ink'
         >
           {initialName ? 'Ubah namamu' : 'Selamat datang! Masukkan namamu'}
         </h2>
-        <p className='mt-1 text-xs leading-relaxed text-[var(--mute)]'>
+        <p className='mt-1 text-xs leading-relaxed text-mute'>
           Nama ini otomatis disimpan dan dipakai di semua game multiplayer
           maupun leaderboard.
         </p>
@@ -59,21 +59,21 @@ export function PlayerNameModal({
           autoComplete='nickname'
           autoFocus
           maxLength={PLAYER_NAME_MAX}
-          className='mt-4 w-full rounded-lg border border-line-strong bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-[var(--mute)] focus:border-[var(--mute)] focus:ring-0 focus:outline-none'
+          className='mt-4 w-full text-sm'
         />
 
         <div className='mt-4 flex items-center justify-end gap-2'>
           <button
             type='button'
             onClick={onClose}
-            className='rounded-lg border border-line-strong px-3.5 py-2 text-xs font-medium text-[var(--mute)] transition-colors hover:text-ink'
+            className='paper-btn paper-btn-cream px-3.5 py-2 text-xs'
           >
             {initialName ? 'Batal' : 'Nanti saja'}
           </button>
           <button
             type='submit'
             disabled={!trimmed}
-            className='rounded-lg bg-ink px-4 py-2 text-xs font-medium text-paper transition-opacity hover:opacity-90 disabled:opacity-40'
+            className='paper-btn paper-btn-teal px-4 py-2 text-xs'
           >
             Simpan
           </button>
@@ -108,9 +108,12 @@ export default function PlayerNameControl({
           type='button'
           onClick={() => setEditing(true)}
           title='Ubah nama pemain'
-          className='inline-flex items-center gap-1.5 rounded-full border border-line bg-surface/60 px-3 py-1 text-xs font-medium text-[var(--mute)] transition-colors hover:border-line-strong hover:text-ink'
+          className='inline-flex min-h-10 items-center gap-2 rounded-xl border-2 border-b-3 border-line-strong bg-card px-3.5 py-1 text-xs font-bold text-ink shadow-[0_2px_0_var(--craft-shadow)] transition-[background-color,border-color,color,box-shadow] hover:border-ink hover:bg-[#FFD666] hover:text-[#3B281B] active:translate-y-0.5'
         >
-          <span aria-hidden className='size-1.5 rounded-full bg-accent' />
+          <span
+            aria-hidden
+            className='size-2 rounded-full border border-[#3B281B] bg-[#2BAA92]'
+          />
           <span className='max-w-[8rem] truncate'>
             {name.trim() || 'Atur nama'}
           </span>

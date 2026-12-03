@@ -1,4 +1,12 @@
 import {
+  drawCutPaperRect,
+  drawOrigamiStar,
+  drawPinwheel,
+  overlayPaperGrain,
+  PAPER,
+  PAPER_PLAYER_COLORS,
+} from '@/features/games/papercraft/palette';
+import {
   type ControllerInput,
   EMPTY_INPUT,
   TV_SLOTS,
@@ -455,51 +463,71 @@ export function drawTrackSurface(
   ctx: CanvasRenderingContext2D,
   track: TrackData,
 ) {
-  ctx.fillStyle = '#090d14';
+  // Sunlit green cut-paper craft meadow
+  ctx.fillStyle = PAPER.green;
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-  // Subtle background grid
-  ctx.strokeStyle = '#142033';
-  ctx.lineWidth = 1;
-  for (let x = 0; x < CANVAS_W; x += 64) {
+  // Layered scalloped paper meadow patches
+  ctx.fillStyle = '#7BB04C';
+  for (let i = 0; i < 6; i++) {
     ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, CANVAS_H);
-    ctx.stroke();
+    ctx.arc(140 + i * 220, 90 + (i % 2) * 520, 120, 0, Math.PI * 2);
+    ctx.fill();
   }
-  for (let y = 0; y < CANVAS_H; y += 64) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(CANVAS_W, y);
-    ctx.stroke();
-  }
+
+  // Handcrafted paper pinwheels & cut-paper trees on the diorama corners
+  drawPinwheel(ctx, 84, 88, 22, 0.35, 34);
+  drawPinwheel(ctx, CANVAS_W - 88, 92, 22, -0.45, 34);
+  drawPinwheel(ctx, 88, CANVAS_H - 96, 20, 0.8, 30);
+  drawPinwheel(ctx, CANVAS_W - 92, CANVAS_H - 94, 20, -0.2, 30);
 
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  // Outer neon curb
+  // Cardboard track drop shadow
+  ctx.save();
+  ctx.translate(6, 10);
   strokeTrackPath(ctx, track.points);
-  ctx.strokeStyle = '#38bdf8';
-  ctx.lineWidth = track.halfWidth * 2 + 8;
+  ctx.strokeStyle = PAPER.shadow;
+  ctx.lineWidth = track.halfWidth * 2 + 16;
+  ctx.stroke();
+  ctx.restore();
+
+  // Outer red & cream paper curb
+  strokeTrackPath(ctx, track.points);
+  ctx.strokeStyle = PAPER.ink;
+  ctx.lineWidth = track.halfWidth * 2 + 16;
   ctx.stroke();
 
-  // Asphalt ribbon
   strokeTrackPath(ctx, track.points);
-  ctx.strokeStyle = '#1b2330';
+  ctx.strokeStyle = PAPER.red;
+  ctx.lineWidth = track.halfWidth * 2 + 10;
+  ctx.stroke();
+
+  ctx.setLineDash([20, 20]);
+  strokeTrackPath(ctx, track.points);
+  ctx.strokeStyle = PAPER.sheet;
+  ctx.lineWidth = track.halfWidth * 2 + 10;
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Corrugated kraft cardboard road surface
+  strokeTrackPath(ctx, track.points);
+  ctx.strokeStyle = '#9C7B5A';
   ctx.lineWidth = track.halfWidth * 2;
   ctx.stroke();
 
-  // Dashed centerline
-  ctx.setLineDash([18, 16]);
+  // Cream masking-tape dashed centerline
+  ctx.setLineDash([22, 18]);
   strokeTrackPath(ctx, track.points);
-  ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = PAPER.cream;
+  ctx.lineWidth = 3.5;
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.restore();
 
-  // Start / finish checkered line at points[0]
+  // Start / finish checkered paper tape at points[0]
   if (track.points.length > 1) {
     const p0 = track.points[0];
     const p1 = track.points[1];
@@ -511,49 +539,58 @@ export function drawTrackSurface(
     const half = track.halfWidth - 4;
     for (let y = -half; y < half; y += sq) {
       const row = Math.floor((y + half) / sq);
-      ctx.fillStyle = row % 2 === 0 ? '#f8fafc' : '#0f172a';
+      ctx.fillStyle = row % 2 === 0 ? PAPER.sheet : PAPER.ink;
       ctx.fillRect(-sq / 2, y, sq / 2, Math.min(sq, half - y));
-      ctx.fillStyle = row % 2 === 0 ? '#0f172a' : '#f8fafc';
+      ctx.fillStyle = row % 2 === 0 ? PAPER.ink : PAPER.sheet;
       ctx.fillRect(0, y, sq / 2, Math.min(sq, half - y));
     }
     ctx.restore();
   }
 
-  // Oil / mud hazards
+  // Folded purple paper mud/oil splat hazards
   for (const haz of track.hazards) {
     ctx.save();
     ctx.beginPath();
-    ctx.arc(haz.x, haz.y, haz.r, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(139, 92, 246, 0.25)';
+    ctx.arc(haz.x + 2, haz.y + 3, haz.r, 0, Math.PI * 2);
+    ctx.fillStyle = PAPER.shadowSoft;
     ctx.fill();
-    ctx.strokeStyle = '#a855f7';
+    ctx.beginPath();
+    ctx.arc(haz.x, haz.y, haz.r, 0, Math.PI * 2);
+    ctx.fillStyle = PAPER.purple;
+    ctx.fill();
+    ctx.strokeStyle = PAPER.ink;
     ctx.lineWidth = 2;
     ctx.stroke();
-    ctx.fillStyle = '#d8b4fe';
-    ctx.font = 'bold 13px sans-serif';
+    ctx.fillStyle = PAPER.sheet;
+    ctx.font = 'bold 12px "Trebuchet MS", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('OLI', haz.x, haz.y + 1);
     ctx.restore();
   }
 
-  // Boost pads
+  // Folded yellow origami chevron boost pads
   for (const pad of track.boostPads) {
     ctx.save();
-    ctx.beginPath();
-    ctx.arc(pad.x, pad.y, pad.r, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(251, 191, 36, 0.18)';
-    ctx.fill();
-    ctx.strokeStyle = '#f59e0b';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-    ctx.fillStyle = '#fbbf24';
-    ctx.font = 'bold 15px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('⚡', pad.x, pad.y + 1);
+    ctx.translate(pad.x, pad.y);
+    ctx.rotate(pad.angle);
+    drawOrigamiStar(ctx, 0, 0, pad.r, PAPER.yellow, 0, 6);
+    // Double forward craft chevrons
+    ctx.strokeStyle = PAPER.ink;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const dx of [-5, 4]) {
+      ctx.beginPath();
+      ctx.moveTo(dx - 5, -7);
+      ctx.lineTo(dx + 3, 0);
+      ctx.lineTo(dx - 5, 7);
+      ctx.stroke();
+    }
     ctx.restore();
   }
+
+  overlayPaperGrain(ctx, 0, 0, CANVAS_W, CANVAS_H, 0.45);
 }
 
 export function drawRaceCanvas(
@@ -562,42 +599,79 @@ export function drawRaceCanvas(
 ) {
   drawTrackSurface(ctx, state.track);
 
-  // Karts
+  // Handcrafted folded cardboard karts
   for (const kart of state.karts) {
-    const theme = TV_SLOTS[kart.slot] ?? TV_SLOTS[0];
+    const slotTheme =
+      PAPER_PLAYER_COLORS[kart.slot % PAPER_PLAYER_COLORS.length] ??
+      PAPER_PLAYER_COLORS[0];
     ctx.save();
     ctx.translate(kart.x, kart.y);
     ctx.rotate(kart.angle);
 
+    // Paper-strip boost flame triangles
     if (kart.boostTimer > 0) {
-      ctx.fillStyle = '#fbbf24';
+      ctx.fillStyle = PAPER.coral;
       ctx.beginPath();
-      ctx.moveTo(-18, -6);
-      ctx.lineTo(-30 - Math.random() * 8, 0);
-      ctx.lineTo(-18, 6);
+      ctx.moveTo(-18, -8);
+      ctx.lineTo(-34 - Math.random() * 10, 0);
+      ctx.lineTo(-18, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = PAPER.yellow;
+      ctx.beginPath();
+      ctx.moveTo(-18, -4);
+      ctx.lineTo(-27 - Math.random() * 6, 0);
+      ctx.lineTo(-18, 4);
       ctx.closePath();
       ctx.fill();
     }
 
-    ctx.fillStyle = theme.color;
-    ctx.beginPath();
-    ctx.roundRect(-18, -12, 36, 24, 7);
-    ctx.fill();
-    ctx.strokeStyle = kart.slowTimer > 0 ? '#d8b4fe' : '#ffffff';
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    // Cardboard wheels
+    ctx.fillStyle = PAPER.ink;
+    ctx.fillRect(-15, -15, 10, 4);
+    ctx.fillRect(-15, 11, 10, 4);
+    ctx.fillRect(6, -15, 10, 4);
+    ctx.fillRect(6, 11, 10, 4);
 
-    ctx.fillStyle = '#0f172a';
+    // Folded cardboard chassis
+    drawCutPaperRect(ctx, -19, -12, 38, 24, 6, slotTheme.main, {
+      stroke: kart.slowTimer > 0 ? PAPER.purple : PAPER.ink,
+      lineWidth: 2.2,
+      shadowOffset: 3,
+      crease: true,
+    });
+
+    // Racing stripe & cream cockpit
+    ctx.fillStyle = PAPER.sheet;
+    ctx.fillRect(-16, -2.5, 32, 5);
+
+    // Cute round paper driver helmet
+    ctx.fillStyle = PAPER.cream;
+    ctx.strokeStyle = PAPER.ink;
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(3, -8, 9, 16, 3);
+    ctx.arc(-2, 0, 7.5, 0, Math.PI * 2);
     ctx.fill();
+    ctx.stroke();
+    // Visor
+    ctx.fillStyle = PAPER.ink;
+    ctx.fillRect(1, -4.5, 4.5, 9);
     ctx.restore();
 
+    // Cream masking-tape nameplate
     ctx.save();
-    ctx.font = '600 13px sans-serif';
+    ctx.font = 'bold 12px "Trebuchet MS", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillText(kart.name, kart.x, kart.y - 20);
+    const w = Math.max(44, ctx.measureText(kart.name).width + 12);
+    ctx.fillStyle = PAPER.sheet;
+    ctx.strokeStyle = PAPER.ink;
+    ctx.lineWidth = 1.4;
+    ctx.fillRect(kart.x - w / 2, kart.y - 34, w, 17);
+    ctx.strokeRect(kart.x - w / 2, kart.y - 34, w, 17);
+    ctx.fillStyle = PAPER.ink;
+    ctx.fillText(kart.name, kart.x, kart.y - 21);
     ctx.restore();
   }
+
+  void TV_SLOTS;
 }

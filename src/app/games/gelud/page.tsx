@@ -20,6 +20,17 @@ import {
   GROUND_Y,
   stepGelud,
 } from '@/features/games/logic/gelud';
+import {
+  drawBunting,
+  drawCorrugatedBlock,
+  drawCutPaperRect,
+  drawOrigamiStar,
+  drawPaperCharacterHead,
+  drawPaperCloud,
+  drawPinwheel,
+  overlayPaperGrain,
+  PAPER,
+} from '@/features/games/papercraft/palette';
 import { newToken } from '@/features/rooms/codes';
 import RoomChat from '@/features/rooms/components/RoomChat';
 import RoomGate, { Rematch } from '@/features/rooms/components/RoomGate';
@@ -79,6 +90,7 @@ function drawFighter(
   f: Fighter,
   primary: string,
   accent: string,
+  time: number,
 ) {
   ctx.save();
   ctx.translate(f.x, f.y);
@@ -86,78 +98,128 @@ function drawFighter(
 
   if (f.action === 'ko') {
     ctx.rotate(-Math.PI / 2.2);
-    ctx.translate(20, 0);
+    ctx.translate(22, 0);
   }
 
+  // Warm paper contact shadow
   if (f.action !== 'ko') {
-    ctx.fillStyle = 'rgba(0,0,0,0.38)';
+    ctx.fillStyle = PAPER.shadow;
     ctx.beginPath();
-    ctx.ellipse(0, 4, 24, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 4, 28, 7, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
   const flash = f.action === 'hit';
-  const bodyColor = flash ? '#ffffff' : primary;
-  const trimColor = flash ? '#ffffff' : accent;
+  const bodyColor = flash ? PAPER.sheet : primary;
+  const trimColor = flash ? PAPER.yellow : accent;
+  const bob = f.action === 'idle' ? Math.sin(time * 5 + f.x) * 2.2 : 0;
 
-  ctx.strokeStyle = bodyColor;
-  ctx.lineWidth = 10;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(-8, -32);
-  ctx.lineTo(-14, 0);
-  ctx.moveTo(8, -32);
-  if (f.action === 'kick' || f.action === 'special') {
-    ctx.lineTo(44, -26);
-  } else {
-    ctx.lineTo(14, 0);
-  }
-  ctx.stroke();
-
-  ctx.fillStyle = bodyColor;
-  ctx.fillRect(-15, -74, 30, 44);
-
+  // Flowing paper scarf / headband tail (secondary motion)
+  ctx.save();
   ctx.fillStyle = trimColor;
-  ctx.fillRect(-15, -42, 30, 6);
-
-  ctx.fillStyle = flash ? '#ffffff' : '#f1c7a4';
+  ctx.strokeStyle = PAPER.ink;
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(0, -88, 14, 0, Math.PI * 2);
+  ctx.moveTo(-14, -76 + bob);
+  ctx.quadraticCurveTo(
+    -30,
+    -74 + Math.sin(time * 8) * 6,
+    -42,
+    -64 + Math.cos(time * 8) * 5,
+  );
+  ctx.lineTo(-34, -56);
+  ctx.quadraticCurveTo(-22, -64, -12, -66 + bob);
+  ctx.closePath();
   ctx.fill();
-
-  ctx.fillStyle = trimColor;
-  ctx.fillRect(-14, -95, 28, 6);
-
-  ctx.fillStyle = '#111';
-  ctx.fillRect(4, -89, 4, 3);
-
-  ctx.strokeStyle = flash ? '#ffffff' : '#f1c7a4';
-  ctx.lineWidth = 8;
-  ctx.beginPath();
-  if (f.action === 'punch' || f.action === 'special') {
-    ctx.moveTo(6, -64);
-    ctx.lineTo(46, -64);
-  } else if (f.action === 'block') {
-    ctx.moveTo(8, -68);
-    ctx.lineTo(18, -82);
-  } else {
-    ctx.moveTo(8, -64);
-    ctx.lineTo(22, -52);
-  }
   ctx.stroke();
+  ctx.restore();
 
-  if (f.action === 'special') {
-    ctx.fillStyle = 'rgba(244, 63, 94, 0.45)';
+  // Chunky cardboard legs
+  const drawLimb = (
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    color: string,
+  ) => {
+    ctx.strokeStyle = PAPER.ink;
+    ctx.lineWidth = 14;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(42, -56, 20, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 9.5;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  };
+
+  drawLimb(-8, -32 + bob, -15, -2, PAPER.brown);
+  if (f.action === 'kick' || f.action === 'special') {
+    drawLimb(8, -32 + bob, 46, -26 + bob, bodyColor);
+  } else {
+    drawLimb(8, -32 + bob, 15, -2, PAPER.brown);
   }
 
+  // Layered felt tunic torso with stitched belt
+  drawCutPaperRect(ctx, -18, -70 + bob, 36, 42, 6, bodyColor, {
+    stroke: PAPER.ink,
+    lineWidth: 2.2,
+    shadowOffset: 2,
+    crease: true,
+  });
+  ctx.fillStyle = trimColor;
+  ctx.fillRect(-18, -42 + bob, 36, 8);
+  ctx.strokeStyle = PAPER.ink;
+  ctx.lineWidth = 1.8;
+  ctx.strokeRect(-18, -42 + bob, 36, 8);
+
+  // Oversized expressive papercraft head
+  const expr =
+    f.action === 'ko'
+      ? 'ko'
+      : f.action === 'hit'
+        ? 'hurt'
+        : f.action === 'punch' || f.action === 'kick' || f.action === 'special'
+          ? 'fierce'
+          : 'happy';
+  drawPaperCharacterHead(ctx, {
+    x: 0,
+    y: -90 + bob,
+    size: 40,
+    skin: flash ? PAPER.sheet : PAPER.cream,
+    hatColor: bodyColor,
+    trimColor,
+    expression: expr,
+    facing: 1,
+  });
+
+  // Chunky cardboard striking arm
+  if (f.action === 'punch' || f.action === 'special') {
+    drawLimb(8, -58 + bob, 48, -58 + bob, PAPER.kraft);
+    drawOrigamiStar(ctx, 50, -58 + bob, 11, PAPER.yellow, time * 8);
+  } else if (f.action === 'block') {
+    drawLimb(10, -60 + bob, 20, -76 + bob, PAPER.kraft);
+  } else {
+    drawLimb(8, -58 + bob, 23, -48 + bob, PAPER.kraft);
+  }
+
+  // Special origami star blast
+  if (f.action === 'special') {
+    drawOrigamiStar(ctx, 48, -56 + bob, 24, PAPER.coral, time * 10, 7);
+    drawOrigamiStar(ctx, 48, -56 + bob, 14, PAPER.yellow, -time * 12, 5);
+  }
+
+  // Folded teal paper fan shield when blocking
   if (f.action === 'block') {
-    ctx.strokeStyle = 'rgba(96, 165, 250, 0.85)';
+    ctx.fillStyle = 'rgba(43, 170, 146, 0.35)';
+    ctx.strokeStyle = PAPER.tealDeep;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(16, -56, 34, -Math.PI / 2.5, Math.PI / 2.5);
+    ctx.arc(16, -58 + bob, 36, -Math.PI / 2.4, Math.PI / 2.4);
     ctx.stroke();
   }
 
@@ -165,52 +227,93 @@ function drawFighter(
 }
 
 function renderGelud(ctx: CanvasRenderingContext2D, state: GeludState) {
+  const time = performance.now() / 1000;
   ctx.save();
-  if (state.shake > 0.2) {
-    ctx.translate(
-      (Math.random() - 0.5) * state.shake,
-      (Math.random() - 0.5) * state.shake,
-    );
+  const cw = ctx.canvas?.width ?? 0;
+  const ch = ctx.canvas?.height ?? 0;
+  if (cw > 0 && ch > 0 && (cw !== ARENA_W || ch !== ARENA_H)) {
+    ctx.scale(cw / ARENA_W, ch / ARENA_H);
   }
 
+  // Sunlit pastel papercraft sky
   const bg = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
-  bg.addColorStop(0, '#12131f');
-  bg.addColorStop(1, '#261b2e');
+  bg.addColorStop(0, PAPER.skyTop);
+  bg.addColorStop(1, PAPER.cream);
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, ARENA_W, GROUND_Y);
 
-  ctx.fillStyle = '#1b1a29';
-  for (let i = 0; i < 10; i++) {
-    const bh = 70 + ((i * 47) % 90);
-    ctx.fillRect(i * 84 + 4, GROUND_Y - bh, 72, bh);
-  }
+  // Suspended cut-paper clouds
+  drawPaperCloud(ctx, 130, 68, 1.15, true);
+  drawPaperCloud(ctx, 410, 52, 0.9, true);
+  drawPaperCloud(ctx, 670, 74, 1.1, true);
 
-  ctx.fillStyle = '#252632';
-  ctx.fillRect(0, GROUND_Y, ARENA_W, ARENA_H - GROUND_Y);
-  ctx.strokeStyle = '#47495e';
-  ctx.lineWidth = 2;
+  // Distant layered cut-paper hills
+  ctx.fillStyle = '#A8D27C';
   ctx.beginPath();
   ctx.moveTo(0, GROUND_Y);
+  ctx.quadraticCurveTo(180, GROUND_Y - 125, 390, GROUND_Y - 62);
+  ctx.quadraticCurveTo(610, GROUND_Y - 140, ARENA_W, GROUND_Y - 58);
   ctx.lineTo(ARENA_W, GROUND_Y);
-  ctx.stroke();
+  ctx.closePath();
+  ctx.fill();
 
-  drawFighter(ctx, state.fighters[0], '#3b82f6', '#fbbf24');
-  drawFighter(ctx, state.fighters[1], '#ef4444', '#f8fafc');
-
-  for (const s of state.sparks) {
-    ctx.fillStyle = s.color;
-    ctx.globalAlpha = Math.max(0, s.life * 3.5);
+  // Folded cardboard dojo/pagoda silhouettes in midground
+  for (const bx of [88, 620]) {
+    drawCutPaperRect(ctx, bx, GROUND_Y - 96, 86, 96, 3, PAPER.kraft, {
+      stroke: PAPER.brownDeep,
+      lineWidth: 1.5,
+      shadowOffset: 3,
+    });
+    ctx.fillStyle = PAPER.coral;
+    ctx.strokeStyle = PAPER.ink;
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.arc(s.x, s.y, 4, 0, Math.PI * 2);
+    ctx.moveTo(bx - 12, GROUND_Y - 94);
+    ctx.lineTo(bx + 43, GROUND_Y - 134);
+    ctx.lineTo(bx + 98, GROUND_Y - 94);
+    ctx.closePath();
     ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = PAPER.yellow;
+    ctx.fillRect(bx + 30, GROUND_Y - 62, 26, 30);
+    ctx.strokeRect(bx + 30, GROUND_Y - 62, 26, 30);
   }
-  ctx.globalAlpha = 1;
+
+  drawPinwheel(ctx, 240, GROUND_Y - 56, 18, time * 1.8, 56);
+  drawPinwheel(ctx, 555, GROUND_Y - 52, 16, -time * 1.5, 52);
+
+  // Swaying colorful paper bunting across the arena
+  drawBunting(ctx, 20, 16, ARENA_W - 20, 16, 26, 13, time);
+
+  // Corrugated cardboard dojo floor topped with green cut-paper grass
+  drawCorrugatedBlock(ctx, 0, GROUND_Y, ARENA_W, ARENA_H - GROUND_Y, {
+    faceColor: PAPER.brown,
+    fluteHeight: 10,
+    grass: true,
+  });
+
+  drawFighter(ctx, state.fighters[0], PAPER.teal, PAPER.yellow, time);
+  drawFighter(ctx, state.fighters[1], PAPER.red, PAPER.purple, time);
+
+  // Origami star impact sparks
+  for (const s of state.sparks) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, s.life * 3.5));
+    drawOrigamiStar(ctx, s.x, s.y, 7.5, s.color, s.life * 12, 4);
+    ctx.restore();
+  }
+
+  overlayPaperGrain(ctx, 0, 0, ARENA_W, ARENA_H, 0.45);
 
   if (state.banner && state.phase !== 'match-over') {
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx.fillRect(0, 140, ARENA_W, 56);
-    ctx.fillStyle = '#fef08a';
-    ctx.font = '900 28px system-ui, sans-serif';
+    drawCutPaperRect(ctx, ARENA_W / 2 - 170, 136, 340, 62, 10, PAPER.yellow, {
+      stroke: PAPER.ink,
+      lineWidth: 2.5,
+      thickness: 4,
+      thicknessColor: PAPER.brownDeep,
+    });
+    ctx.fillStyle = PAPER.ink;
+    ctx.font = '900 28px Georgia, serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(state.banner, ARENA_W / 2, 168);
@@ -599,8 +702,8 @@ function OnlineArena({
       <div className='relative overflow-hidden rounded-xl border-2 border-line-strong bg-black shadow-2xl'>
         <canvas
           ref={canvasRef}
-          width={ARENA_W}
-          height={ARENA_H}
+          width={ARENA_W * 2}
+          height={ARENA_H * 2}
           className='aspect-[800/420] w-full'
         />
         {!connected && supported && !roomOver && winner === null && (
@@ -818,8 +921,8 @@ function LocalGelud({
       <div className='relative overflow-hidden rounded-xl border-2 border-line-strong bg-black shadow-2xl'>
         <canvas
           ref={canvasRef}
-          width={ARENA_W}
-          height={ARENA_H}
+          width={ARENA_W * 2}
+          height={ARENA_H * 2}
           className='aspect-[800/420] w-full'
         />
 

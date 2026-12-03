@@ -19,7 +19,7 @@ export type Bolt = Point & {
   owner?: number;
   life: number;
   stopped?: boolean;
-  kind?: 'glider';
+  kind?: 'glider' | 'puck';
 };
 
 export const VECTOR = [
@@ -29,7 +29,10 @@ export const VECTOR = [
   { x: 0, y: -1 },
 ] as const;
 export const GADGET_DIMENSIONS = {
+  bomb: [0.9, 0.9],
+  largeBomb: [1.25, 1.25],
   spikes: [2, 0.5],
+  spikeBlock: [0.86, 0.5],
   arrow: [1, 1],
   coin: [0.5, 0.5],
   fan: [1, 1],
@@ -39,17 +42,39 @@ export const GADGET_DIMENSIONS = {
   gravity: [0.8, 0.8],
   bumper: [1, 1],
   glider: [1, 1],
+  puck: [1, 1],
   portal: [0.8, 1.4],
   resin: [2, 0.32],
   ice: [2, 0.32],
   wheel: [1.05, 1.05],
+  drop: [0.72, 0.72],
 } as const;
 export const SWING_LENGTH = 2.25;
 export const SWING_RADIUS = 0.34;
 export const WHEEL_RADIUS = 1.7;
 export const WHEEL_PERIOD = 420;
 export const CRUMBLE_DELAY = 33;
+export const DROP_WARNING = 20;
+export const DROP_TRAVEL = 3;
+export const DROP_RADIUS = 0.36;
+export const GATE_TRAVEL = 2.6;
+
+export function gateProgress(tick: number) {
+  const phase = tick % 240;
+  return Math.max(0, Math.min(1, (phase - 72) / 28, (206 - phase) / 28));
+}
+
+export function gateWarning(tick: number) {
+  const phase = tick % 240;
+  return phase >= 154 && phase < 178;
+}
 export const PORTAL_DISTANCE = 3.5;
+export const PORTAL_MIN_DISTANCE = 2;
+export const PORTAL_MAX_DISTANCE = 7;
+export const portalDistances = Array.from(
+  { length: (PORTAL_MAX_DISTANCE - PORTAL_MIN_DISTANCE) * 2 + 1 },
+  (_, i) => PORTAL_MIN_DISTANCE + i / 2,
+);
 export const PORTAL_COOLDOWN = 22;
 export const GRAVITY_RANGE = 2.5;
 export const GRAVITY_CORE = 0.23;
@@ -133,8 +158,10 @@ export function swingWeight(g: Gadget, tick: number): Point {
 }
 
 const cycle = (tick: number, period: number) => tick % period;
-const shotCycle = (g: Gadget) => (g.kind === 'glider' ? 168 : 120);
-const shotTick = (g: Gadget) => (g.kind === 'glider' ? 88 : 60);
+const shotCycle = (g: Gadget) =>
+  g.kind === 'glider' ? 168 : g.kind === 'puck' ? 144 : 120;
+const shotTick = (g: Gadget) =>
+  g.kind === 'glider' ? 88 : g.kind === 'puck' ? 72 : 60;
 export function windup(g: Gadget, tick: number) {
   const phase = cycle(tick, g.kind === 'piston' ? 156 : shotCycle(g));
   return phase >= shotTick(g) - 18 && phase < shotTick(g);
@@ -148,12 +175,14 @@ export function pistonReach(tick: number) {
 }
 
 export function spikeTeeth(g: Gadget) {
+  const scale =
+    g.kind === 'spikeBlock' ? GADGET_DIMENSIONS.spikeBlock[0] / 2 : 1;
   return Array.from({ length: 5 }, (_, i) => {
     const x = -0.96 + i * 0.385;
     return [
-      at(g, x, -0.12, g.turn),
-      at(g, x + 0.18, 0.25, g.turn),
-      at(g, x + 0.37, -0.12, g.turn),
+      at(g, x * scale, -0.12, g.turn),
+      at(g, (x + 0.18) * scale, 0.25, g.turn),
+      at(g, (x + 0.37) * scale, -0.12, g.turn),
     ];
   });
 }
@@ -243,7 +272,8 @@ export function advanceBolts(
   const bolts: Bolt[] = [];
   for (const bolt of previous) {
     if (bolt.stopped || bolt.life <= 0) continue;
-    const speed = bolt.kind === 'glider' ? 0.14 : 0.2;
+    const speed =
+      bolt.kind === 'glider' ? 0.14 : bolt.kind === 'puck' ? 0.275 : 0.2;
     const target = at(bolt, speed, 0, bolt.turn);
     let hit = Infinity;
     for (const s of surfaces) {
@@ -269,12 +299,12 @@ export function advanceBolts(
       stopped: Number.isFinite(hit),
     });
   }
-  if (tick % 120 === 60 || tick % 168 === 88) {
+  if (tick % 120 === 60 || tick % 168 === 88 || tick % 144 === 72) {
     for (const g of gadgets) {
       if (bolts.length >= 48) break;
       if (
         g.disabled ||
-        (g.kind !== 'arrow' && g.kind !== 'glider') ||
+        (g.kind !== 'arrow' && g.kind !== 'glider' && g.kind !== 'puck') ||
         tick % shotCycle(g) !== shotTick(g)
       )
         continue;
@@ -293,7 +323,7 @@ export function advanceBolts(
         turn: g.turn,
         owner: g.owner,
         life: 115,
-        ...(g.kind === 'glider' ? { kind: 'glider' as const } : {}),
+        ...(g.kind === 'glider' || g.kind === 'puck' ? { kind: g.kind } : {}),
       });
     }
   }

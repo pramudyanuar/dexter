@@ -101,7 +101,7 @@ export default function PhoneController() {
           setPhase(msg.phase);
           setError('');
         } else if (msg.type === 'full' && msg.clientId === clientId) {
-          setError('Room sudah penuh (maksimal 4 HP).');
+          setError('Room belum bisa menerima pemain lain.');
         } else if (msg.type === 'phase') {
           setPhase(msg.phase);
         }
@@ -236,7 +236,7 @@ export default function PhoneController() {
       <div className='games-ui flex min-h-dvh flex-col items-center justify-center bg-paper p-5 text-ink'>
         <form
           onSubmit={connectManual}
-          className='w-full max-w-sm rounded-2xl border border-line bg-card p-6 shadow-xl'
+          className='paper-panel w-full max-w-sm p-6'
         >
           <div className='flex items-center gap-3'>
             <span className='flex size-10 items-center justify-center rounded-xl bg-accent/15 text-accent'>
@@ -280,7 +280,7 @@ export default function PhoneController() {
 
           <button
             type='submit'
-            className='mt-5 min-h-12 w-full rounded-xl bg-accent font-bold text-paper transition-opacity hover:opacity-90'
+            className='paper-btn paper-btn-teal mt-5 min-h-12 w-full text-base'
           >
             Hubungkan ke TV
           </button>

@@ -3,7 +3,10 @@ import {
   type Bolt,
   CRUMBLE_DELAY,
   type Direction,
+  DROP_TRAVEL,
+  DROP_WARNING,
   type Gadget,
+  gateProgress,
   WHEEL_PERIOD,
   WHEEL_RADIUS,
 } from './mechanisms';
@@ -19,6 +22,7 @@ export type Surface = Rect & {
     | 'lift'
     | 'ledge'
     | 'housing'
+    | 'gate'
     | 'crumble';
   travel?: number;
   orbit?: number;
@@ -38,7 +42,7 @@ export type Saw = {
   owner?: number;
 };
 export type Course = {
-  theme?: 'cannery' | 'barrel';
+  theme?: 'cannery' | 'barrel' | 'loft';
   bounds?: { width: number; height: number };
   surfaces: Surface[];
   saws: Saw[];
@@ -52,11 +56,13 @@ export const HEIGHT = 18;
 export const DEFAULT_BOUNDS = { width: WIDTH, height: HEIGHT };
 export const SAW_RADIUS = 0.47;
 export const workshopStations = {
+  home: { x: 1.75, y: 3.82, sign: 'GAME MODES [E]' },
   online: { x: 3.85, y: 4.35, sign: 'ONLINE [E]' },
   local: { x: 6.15, y: 4.35, sign: 'PARTY [E]' },
-  inventory: { x: 10.15, y: 4.53, sign: 'INVENTARIS [E]' },
+  inventory: { x: 10.15, y: 4.53, sign: 'INVENTORY [E]' },
   cannery: { x: 15.85, y: 5.56, sign: 'CLOUD CANNERY [E]' },
   barrel: { x: 19.3, y: 6.18, sign: 'RAIN BARREL [E]' },
+  gallery: { x: 23.3, y: 6.25, sign: 'TRAP LAB [E]' },
 } as const;
 export type StationId = keyof typeof workshopStations;
 export type CrumbleStarts = Record<string, number>;
@@ -234,6 +240,23 @@ export const courses = {
     saws: [],
     gadgets: [{ id: 'yard-wind', kind: 'fan', x: 18.8, y: 3.9, turn: 1 }],
   },
+  loft: {
+    theme: 'loft',
+    start: { x: 2, y: 3 },
+    goal: { x: 28, y: 7.7, w: 1.15, h: 1.7 },
+    surfaces: [
+      surface('start', 0.65, 2.4, 5.2, 0.6),
+      surface('signal-step', 6.65, 3.5, 3.5),
+      surface('switch-bench', 10.85, 4.4, 2.85, 0.45, 'iron'),
+      surface('switch-rafter', 11.9, 6.2, 2.1, 0.35, 'ledge'),
+      surface('counterweight-walk', 14.45, 5.35, 3.2, 0.4),
+      surface('service-walk', 14.8, 3.4, 4, 0.35, 'ledge'),
+      surface('signal-lift', 18.25, 5.2, 2.3, 0.45, 'lift'),
+      surface('bell-landing', 21.5, 6.5, 3.4, 0.45, 'conveyor'),
+      surface('tower', 25.65, 7.1, 5.65, 0.6),
+    ].map((s) => (s.type === 'lift' ? { ...s, travel: 1.35 } : s)),
+    saws: [],
+  },
   course: {
     ...foundry,
     surfaces: [...foundry.surfaces, ...orchardPieces],
@@ -265,7 +288,7 @@ export const courses = {
 } satisfies Record<string, Course>;
 
 export type CourseId = keyof typeof courses;
-export const arenaIds = ['orchard', 'cannery', 'barrel'] as const;
+export const arenaIds = ['orchard', 'cannery', 'barrel', 'loft'] as const;
 export type ArenaId = (typeof arenaIds)[number];
 
 export function courseAt(
@@ -293,11 +316,25 @@ export function courseAt(
     return s.travel
       ? {
           ...s,
-          y: s.y + (s.travel * (1 - Math.cos((tick * Math.PI) / 120))) / 2,
+          y:
+            s.y +
+            s.travel *
+              (s.type === 'gate'
+                ? gateProgress(tick)
+                : (1 - Math.cos((tick * Math.PI) / 120)) / 2),
         }
       : s;
   });
   const gadgets = (course.gadgets ?? []).map((gadget) => {
+    if (gadget.kind === 'drop') {
+      const start = crumbles[gadget.id];
+      if (start === undefined || tick <= start + DROP_WARNING) return gadget;
+      const fall = Math.min(
+        DROP_TRAVEL,
+        ((tick - start - DROP_WARNING) / 18) ** 2,
+      );
+      return { ...gadget, y: gadget.y - fall };
+    }
     if (!gadget.mount) return gadget;
     const i = surfaces.findIndex((s) => s.id === gadget.mount);
     if (i === -1) return gadget;

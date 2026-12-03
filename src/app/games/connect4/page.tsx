@@ -20,10 +20,10 @@ import RoomNotice from '@/features/rooms/components/RoomNotice';
 import { useRoom } from '@/features/rooms/useRoom';
 
 // seat 0 created the room, seat 1 joined it
-const DISC = ['bg-accent', 'bg-hash'] as const;
+const DISC = ['bg-[#2BAA92]', 'bg-[#FFD666]'] as const;
 const DISC_FX = [
-  'radial-gradient(circle at 32% 30%, #b6f5bd, #2da44e 55%, #116329)',
-  'radial-gradient(circle at 32% 30%, #fff1b0, #e3b341 55%, #8a6500)',
+  'radial-gradient(circle at 35% 30%, #76D6C2, #2BAA92 60%, #1A6E5E)',
+  'radial-gradient(circle at 35% 30%, #FFF0B3, #FFD666 60%, #C99622)',
 ] as const;
 const NAME = ['hijau', 'kuning'] as const;
 
@@ -115,7 +115,7 @@ function Connect4() {
       <div
         role='grid'
         aria-label='Papan Connect Four'
-        className='grid grid-cols-7 gap-1.5 rounded-xl border-2 border-info/40 bg-info/15 p-2 shadow-lg'
+        className='grid grid-cols-7 gap-1.5 rounded-2xl border-3 border-ink bg-[#8B6A4A] p-2.5 shadow-[0_6px_0_#62472F,0_12px_20px_rgba(59,40,27,0.22)]'
       >
         {Array.from({ length: COLS }, (_, c) => (
           <button

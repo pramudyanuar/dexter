@@ -44,7 +44,7 @@ function PokerRoom() {
               aria-label='Meja poker'
               className='mx-auto w-full max-w-2xl'
             >
-              <div className='rounded-2xl border border-emerald-800 bg-[#103b2f] px-2 py-5 text-white sm:p-6'>
+              <div className='rounded-2xl border-3 border-ink bg-[#1F7D6B] px-2 py-5 text-[#FFF8EA] shadow-[0_6px_0_#62472F] sm:p-6'>
                 <header className='mb-4 flex items-center justify-between gap-2 px-1 text-sm'>
                   <h1 className='font-semibold'>Texas Hold’em</h1>
                   <p className='text-emerald-100/80'>

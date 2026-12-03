@@ -2,10 +2,19 @@ import { newToken } from '@/features/rooms/codes';
 import { iceServers } from '@/features/rooms/ice-servers';
 import { callRoom } from '@/features/rooms/room-request';
 
-import type { Admission, Description, RoomView, Session } from './admission';
+import type {
+  Admission,
+  Description,
+  RelayIn,
+  RelayOut,
+  RoomView,
+  Session,
+} from './admission';
 
 const URL = '/api/trap-tails/rooms';
 const SIGNAL_TIMEOUT = 25_000;
+const RELAY_FALLBACK_MS = 4500;
+const RELAY_INTERVAL_MS = 110;
 const CONTROL = 'trap-tails-control';
 const REALTIME = 'trap-tails-realtime';
 type Peer = {
@@ -20,6 +29,7 @@ type Peer = {
 export type ConnectionView = {
   members: (string | null)[];
   connected: number[];
+  relayed?: number[];
   locked: boolean;
   pending: boolean;
   error: string;
@@ -63,7 +73,11 @@ export function connectRoom(session: Session, handlers: Handlers) {
   const abort = new AbortController();
   const host = session.seat === 0;
   const peers = new Map<number, Peer>();
+  const relayed = new Set<number>();
+  const relayQueue: RelayOut[] = [];
   const attempts = new Map<number, string>();
+  const removed = new Set<number>();
+  const pendingRemoval = new Set<number>();
   let locked = false;
   let members: (string | null)[] = [];
   let pending = true;
@@ -72,28 +86,105 @@ export function connectRoom(session: Session, handlers: Handlers) {
   let idlePolls = 0;
   let closed = false;
   let busy = false;
+  let relayBusy = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let relayTimer: ReturnType<typeof setTimeout> | undefined;
   let wake = () => {};
   const sendRequest = (op: Admission) =>
     roomCall(op, session.token, abort.signal);
-  const emit = () =>
+  const isSeatReady = (seat: number) =>
+    Boolean(peers.get(seat)?.ready) || relayed.has(seat);
+  const emit = () => {
+    const readySeats = new Set<number>([session.seat]);
+    for (const [seat, p] of peers) if (p.ready) readySeats.add(seat);
+    for (const seat of relayed) readySeats.add(seat);
     handlers.view({
       members,
       locked,
       pending,
       error,
-      connected: [
-        session.seat,
-        ...[...peers].filter(([, p]) => p.ready).map(([seat]) => seat),
-      ],
+      connected: [...readySeats],
+      ...(relayed.size > 0 ? { relayed: [...relayed] } : {}),
     });
+  };
 
   function drop(seat: number) {
     const peer = peers.get(seat);
-    if (!peer) return;
-    peers.delete(seat);
-    peer.pc.close();
+    const hadRelay = relayed.delete(seat);
+    if (!peer && !hadRelay) return;
+    if (peer) {
+      peers.delete(seat);
+      peer.pc.close();
+    }
     emit();
+  }
+
+  function scheduleRelay(delay = RELAY_INTERVAL_MS) {
+    if (closed || relayed.size === 0) return;
+    clearTimeout(relayTimer);
+    relayTimer = setTimeout(() => void flushRelay(), delay);
+  }
+
+  function activateRelay(seat: number) {
+    if (closed || seat === session.seat || removed.has(seat)) return;
+    if (relayed.has(seat)) return;
+    const peer = peers.get(seat);
+    if (peer) {
+      peers.delete(seat);
+      peer.pc.close();
+    }
+    relayed.add(seat);
+    error = '';
+    failedSince = 0;
+    pending = false;
+    emit();
+    handlers.connected(seat);
+    scheduleRelay(15);
+  }
+
+  async function flushRelay() {
+    if (closed || relayBusy || relayed.size === 0) return;
+    relayBusy = true;
+    const batch = relayQueue.splice(0, 20);
+    try {
+      const response = (await sendRequest({
+        type: 'relay',
+        code: session.code,
+        packets: batch,
+      })) as { packets?: RelayIn[] };
+      if (closed) return;
+      for (const pkt of response.packets ?? []) {
+        if (pkt.from === session.seat || removed.has(pkt.from)) continue;
+        if (!isSeatReady(pkt.from)) activateRelay(pkt.from);
+        if (pkt.raw.length <= 65_536) {
+          handlers.packet(pkt.from, pkt.raw, pkt.reliable);
+        }
+      }
+    } catch (cause) {
+      if (closed) return;
+      // Re-queue reliable packets on transient network errors.
+      const reliableOnly = batch.filter((p) => p.reliable);
+      if (reliableOnly.length) {
+        relayQueue.unshift(...reliableOnly.slice(0, 16));
+      }
+      if (
+        (cause as { status?: number }).status === 404 ||
+        (cause as { status?: number }).status === 403
+      ) {
+        error =
+          cause instanceof Error ? cause.message : 'The room is unavailable.';
+        pending = false;
+        emit();
+        stop();
+        return;
+      }
+    } finally {
+      relayBusy = false;
+      if (!closed && relayed.size > 0) {
+        const hasReliable = relayQueue.some((p) => p.reliable);
+        scheduleRelay(hasReliable ? 25 : RELAY_INTERVAL_MS);
+      }
+    }
   }
 
   function setup(seat: number, id: string) {
@@ -151,7 +242,15 @@ export function connectRoom(session: Session, handlers: Handlers) {
     }
     pc.addEventListener('datachannel', (event) => attach(event.channel));
     pc.addEventListener('connectionstatechange', () => {
-      if (pc.connectionState === 'failed' && peers.get(seat) === peer) {
+      if (peers.get(seat) !== peer) return;
+      if (pc.connectionState === 'failed') {
+        if (!host) {
+          activateRelay(0);
+          return;
+        }
+        drop(seat);
+        wake();
+      } else if (peer.ready && pc.connectionState === 'disconnected') {
         drop(seat);
         wake();
       }
@@ -166,12 +265,16 @@ export function connectRoom(session: Session, handlers: Handlers) {
   }
 
   async function offer() {
+    if (typeof RTCPeerConnection === 'undefined') {
+      activateRelay(0);
+      return;
+    }
     const peer = setup(0, newToken());
     await peer.pc.setLocalDescription(await peer.pc.createOffer());
     await gatherIce(peer.pc, abort.signal);
     if (closed || peers.get(0) !== peer) return;
     const sdp = peer.pc.localDescription?.sdp;
-    if (!sdp) throw new Error('Penawaran WebRTC kosong.');
+    if (!sdp) throw new Error('Empty WebRTC offer.');
     await sendRequest({
       type: 'offer',
       code: session.code,
@@ -181,6 +284,10 @@ export function connectRoom(session: Session, handlers: Handlers) {
   }
 
   async function answer(seat: number, desc: Description) {
+    if (typeof RTCPeerConnection === 'undefined') {
+      activateRelay(seat);
+      return;
+    }
     const peer = setup(seat, desc.attempt);
     try {
       await peer.pc.setRemoteDescription({ type: 'offer', sdp: desc.sdp });
@@ -188,7 +295,7 @@ export function connectRoom(session: Session, handlers: Handlers) {
       await gatherIce(peer.pc, abort.signal);
       if (closed || peers.get(seat) !== peer) return;
       const sdp = peer.pc.localDescription?.sdp;
-      if (!sdp) throw new Error('Jawaban WebRTC kosong.');
+      if (!sdp) throw new Error('Empty WebRTC answer.');
       await sendRequest({
         type: 'answer',
         code: session.code,
@@ -212,20 +319,35 @@ export function connectRoom(session: Session, handlers: Handlers) {
         else if (!peer.ready && now - peer.last > 9000 && !peer.applying)
           drop(seat);
       }
+      for (const seat of pendingRemoval) {
+        await sendRequest({ type: 'kick', code: session.code, seat });
+        pendingRemoval.delete(seat);
+        members = members.map((name, i) => (i === seat ? null : name));
+        emit();
+      }
       const connected = host
         ? members.filter(Boolean).length > 1 &&
-          members.every((name, i) => !name || i === 0 || peers.get(i)?.ready)
-        : Boolean(peers.get(0)?.ready);
+          members.every((name, i) => !name || i === 0 || isSeatReady(i))
+        : isSeatReady(0);
       if (connected && (locked || !host)) return;
       if (!connected && failedSince === 0) failedSince = now;
+      if (
+        !host &&
+        !connected &&
+        (typeof RTCPeerConnection === 'undefined' ||
+          now - failedSince > RELAY_FALLBACK_MS)
+      ) {
+        activateRelay(0);
+        return;
+      }
       if (
         !connected &&
         (!host || members.filter(Boolean).length > 1) &&
         now - failedSince > SIGNAL_TIMEOUT
       ) {
         const next = host
-          ? 'Koneksi pemain terputus. Pemain bisa mencoba sambung ulang.'
-          : 'Koneksi belum berhasil. Coba sambung ulang atau ganti jaringan.';
+          ? 'A player disconnected.'
+          : 'Could not connect. Try again or use another network.';
         if (error !== next) {
           error = next;
           emit();
@@ -247,11 +369,16 @@ export function connectRoom(session: Session, handlers: Handlers) {
       emit();
       if (host) {
         for (let i = 1; i < members.length; i++) {
-          if (!members[i]) {
+          if (!members[i] || removed.has(i)) {
             drop(i);
             attempts.delete(i);
             continue;
           }
+          if (state.relays?.[i] && !peers.get(i)?.ready) {
+            activateRelay(i);
+            continue;
+          }
+          if (relayed.has(i)) continue;
           const desc = state.offers[i];
           const peer = peers.get(i);
           if (
@@ -263,7 +390,7 @@ export function connectRoom(session: Session, handlers: Handlers) {
             void answer(i, desc);
           }
         }
-      } else {
+      } else if (!relayed.has(0)) {
         const peer = peers.get(0);
         if (!peer) await offer();
         else if (
@@ -281,18 +408,22 @@ export function connectRoom(session: Session, handlers: Handlers) {
       }
     } catch (cause) {
       if (closed) return;
-      if (!host && !peers.get(0)?.ready) drop(0);
+      if (!host && !isSeatReady(0)) drop(0);
       if (
         (cause as { status?: number }).status === 404 ||
         (cause as { status?: number }).status === 403
       ) {
-        error = cause instanceof Error ? cause.message : 'Room tidak tersedia.';
+        error =
+          cause instanceof Error ? cause.message : 'The room is unavailable.';
         pending = false;
         emit();
         stop();
         return;
       }
-      error = cause instanceof Error ? cause.message : 'Koneksi room terputus.';
+      error =
+        cause instanceof Error
+          ? cause.message
+          : 'The room connection was lost.';
       pending = false;
       emit();
     } finally {
@@ -305,7 +436,7 @@ export function connectRoom(session: Session, handlers: Handlers) {
             ? error
               ? 3500
               : 1400
-            : 1700;
+            : 1200;
         timer = setTimeout(() => void poll(), delay);
       }
     }
@@ -321,8 +452,11 @@ export function connectRoom(session: Session, handlers: Handlers) {
     closed = true;
     abort.abort();
     clearTimeout(timer);
+    clearTimeout(relayTimer);
     for (const peer of peers.values()) peer.pc.close();
     peers.clear();
+    relayed.clear();
+    relayQueue.length = 0;
   }
   return {
     send(seat: number | null, packet: string, reliable: boolean) {
@@ -335,6 +469,27 @@ export function connectRoom(session: Session, handlers: Handlers) {
         )
           channel.send(packet);
       }
+      if (relayed.size > 0 && packet.length <= 24_000) {
+        const targets =
+          seat !== null ? (relayed.has(seat) ? [seat] : []) : [...relayed];
+        for (const target of targets) {
+          if (!reliable) {
+            const idx = relayQueue.findIndex(
+              (p) => !p.reliable && p.to === target,
+            );
+            if (idx >= 0) {
+              relayQueue[idx] = { to: target, raw: packet, reliable: false };
+              continue;
+            }
+          }
+          if (relayQueue.length < 48) {
+            relayQueue.push({ to: target, raw: packet, reliable });
+          }
+        }
+        if (targets.length > 0 && reliable && !relayBusy) {
+          scheduleRelay(15);
+        }
+      }
     },
     lock(seats: number) {
       return sendRequest({ type: 'start', code: session.code, seats }).then(
@@ -343,6 +498,13 @@ export function connectRoom(session: Session, handlers: Handlers) {
           emit();
         },
       );
+    },
+    kick(seat: number) {
+      if (!host || closed || removed.has(seat)) return;
+      removed.add(seat);
+      pendingRemoval.add(seat);
+      drop(seat);
+      wake();
     },
     retry() {
       if (closed) return;

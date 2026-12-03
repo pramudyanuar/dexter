@@ -7,19 +7,21 @@ import stage from '../stage.module.css';
 
 import usePlayerName from '@/features/games/hooks/usePlayerName';
 import { newToken } from '@/features/rooms/codes';
-import { NAME_MAX } from '@/features/rooms/player-name';
+import { cleanName, NAME_MAX } from '@/features/rooms/player-name';
 
-import { codeSchema, idSchema, type Session } from './admission';
+import { codeSchema, idSchema, MAX_SEATS, type Session } from './admission';
 import {
   type OnlineMatch,
   type OnlineView,
   openOnlineMatch,
 } from './online-match';
 import { roomCall } from './rtc';
+import { seatsArt, wardrobe } from '../art';
 import { type ArenaId, arenaIds } from '../content';
 import { copy } from '../copy';
 import DraftPool from '../DraftPool';
-import type { Rules, ScoreRules } from '../match';
+import { defaultRoster, type Rules, type ScoreRules } from '../match';
+import MatchTempo, { type Tempo } from '../MatchTempo';
 import Party from '../Party';
 import Practice from '../Practice';
 import ScoringRules from '../ScoringRules';
@@ -47,7 +49,7 @@ function restore(invite: string | null): Session | null {
       idSchema.safeParse(current.token).success &&
       Number.isInteger(current.seat) &&
       current.seat >= 0 &&
-      current.seat < 4 &&
+      current.seat < MAX_SEATS &&
       (!invite || invite === current.code)
     )
       return current;
@@ -77,11 +79,12 @@ export default function OnlineRoom({
   onBack: () => void;
   invite: string | null;
 }) {
-  const [savedName] = usePlayerName();
+  const [savedName, saveName] = usePlayerName();
   const [name, setName] = useState('');
   const [arena, setArena] = useState<ArenaId>('orchard');
   const [scoring, setScoring] = useState<ScoreRules>();
   const [itemWeights, setItemWeights] = useState<Rules['itemWeights']>();
+  const [tempo, setTempo] = useState<Tempo>({});
   const [code, setCode] = useState(invite ?? '');
   const [session, setSession] = useState(() => restore(invite));
   const [connection, setConnection] = useState<OnlineMatch | null>(null);
@@ -92,6 +95,8 @@ export default function OnlineRoom({
   const [workshop, setWorkshop] = useState(false);
   const showRoomDetails = useCallback(() => setWorkshop(false), []);
   const task = useRef<AbortController | null>(null);
+  const joinAttempt = useRef<{ code: string; token: string } | null>(null);
+  const autoJoined = useRef<string | null>(null);
 
   useEffect(() => {
     if (!session) return;
@@ -111,43 +116,74 @@ export default function OnlineRoom({
     onBack();
   }
 
-  async function enter(action: 'create' | 'join') {
-    if (task.current || typeof RTCPeerConnection === 'undefined') {
-      if (!task.current) setError('Browser ini belum mendukung WebRTC.');
-      return;
-    }
-    const parsed = codeSchema.safeParse(code);
-    if (action === 'join' && !parsed.success) {
-      setError('Masukkan kode room enam karakter.');
-      return;
-    }
-    const controller = new AbortController();
-    task.current = controller;
-    setBusy(true);
-    setError('');
-    const token = newToken();
-    try {
-      const displayName = name.trim() || savedName;
-      const response = (await roomCall(
-        action === 'create'
-          ? { type: 'create', name: displayName, token }
-          : { type: 'join', code: parsed.data!, name: displayName, token },
-        undefined,
-        controller.signal,
-      )) as Session;
-      if (controller.signal.aborted) return;
-      persist(response);
-      setConnection(null);
-      setView(empty);
-      setSession(response);
-    } catch (cause) {
-      if (!controller.signal.aborted)
-        setError(cause instanceof Error ? cause.message : 'Room gagal dibuka.');
-    } finally {
-      if (task.current === controller) task.current = null;
-      if (!controller.signal.aborted) setBusy(false);
-    }
-  }
+  const enter = useCallback(
+    async (
+      action: 'create' | 'join',
+      roomCode: string,
+      playerName: string,
+      fromInvite = false,
+    ) => {
+      if (task.current) return;
+      const parsed = codeSchema.safeParse(roomCode);
+      if (!parsed.success && action === 'join') {
+        setError('Enter a six-character room code.');
+        return;
+      }
+      const chosenName = cleanName(playerName);
+      if (!chosenName && !fromInvite) {
+        setError('Enter your player name.');
+        return;
+      }
+      const controller = new AbortController();
+      task.current = controller;
+      setBusy(true);
+      setError('');
+      if (action === 'join' && parsed.data !== joinAttempt.current?.code)
+        joinAttempt.current = { code: parsed.data!, token: newToken() };
+      const token = action === 'join' ? joinAttempt.current!.token : newToken();
+      const guestNumber = () =>
+        crypto
+          .getRandomValues(new Uint16Array(1))[0]
+          .toString(16)
+          .padStart(4, '0')
+          .toUpperCase();
+      const displayName = chosenName ?? `Guest ${guestNumber()}`;
+      try {
+        const response = (await roomCall(
+          action === 'create'
+            ? { type: 'create', name: displayName, token }
+            : { type: 'join', code: parsed.data!, name: displayName, token },
+          undefined,
+          controller.signal,
+        )) as Session;
+        if (controller.signal.aborted) return;
+        persist(response);
+        if (chosenName) saveName(chosenName);
+        setConnection(null);
+        setView(empty);
+        setSession(response);
+      } catch (cause) {
+        if (!controller.signal.aborted)
+          setError(
+            cause instanceof Error ? cause.message : 'Could not open the room.',
+          );
+      } finally {
+        if (task.current === controller) task.current = null;
+        if (!controller.signal.aborted) setBusy(false);
+      }
+    },
+    [saveName],
+  );
+
+  useEffect(() => {
+    if (!invite || session || autoJoined.current === invite) return;
+    const timer = setTimeout(() => {
+      if (task.current) return;
+      autoJoined.current = invite;
+      void enter('join', invite, savedName, true);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [enter, invite, savedName, session]);
 
   const current = connection?.current();
   if (current && connection)
@@ -162,6 +198,7 @@ export default function OnlineRoom({
     );
 
   const host = session?.seat === 0;
+  const look = session ? (view.looks ?? defaultRoster)[session.seat] : null;
   const count = view.members.filter(Boolean).length;
   const contiguous = count >= 2 && view.members.slice(0, count).every(Boolean);
   const ready =
@@ -189,17 +226,18 @@ export default function OnlineRoom({
     setError('');
     try {
       await connection.start({
-        seats: count as 2 | 3 | 4,
+        seats: count as Rules['seats'],
         arena,
         rounds: 10,
         target: 600,
         doubleDraft: true,
         scoring,
         itemWeights,
+        ...tempo,
       });
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : 'Gagal memulai pertandingan.',
+        cause instanceof Error ? cause.message : 'Could not start the match.',
       );
     } finally {
       setBusy(false);
@@ -209,20 +247,20 @@ export default function OnlineRoom({
   return (
     <div className={stage.frame}>
       <section
-        className={`${stage.stage} ${style.party}`}
-        aria-label='Party online'
+        className={`${stage.stage} ${style.party} ${session ? '' : style.roomAdmission}`}
+        aria-label='Online Party'
       >
         <div className={style.center}>
           <div className={`${style.paper} ${style.setup} ${style.onlineForm}`}>
-            <h2>Party online</h2>
+            <h2>Online Party</h2>
             {session ? (
               <>
                 <p>
-                  Kode room <strong>{session.code}</strong>
+                  Room code <strong>{session.code}</strong>
                 </p>
                 <input
                   className='mb-2 w-full rounded border border-[#ad8a73] bg-[#fff2d7] px-2 py-1 text-sm text-[#332519]'
-                  aria-label='Link undangan'
+                  aria-label='Invite link'
                   readOnly
                   value={link}
                   onFocus={(e) => e.currentTarget.select()}
@@ -237,38 +275,82 @@ export default function OnlineRoom({
                         .catch(() => setCopied(false));
                     }}
                   >
-                    {copied ? 'Link disalin' : 'Salin link'}
+                    {copied ? 'Link copied' : 'Copy link'}
                   </button>
                   <button
                     type='button'
                     disabled={!connection || staleHost || view.lost}
                     onClick={() => setWorkshop(true)}
                   >
-                    Jelajahi bengkel
+                    Explore workshop
                   </button>
                   {view.error && !staleHost && (
                     <button type='button' onClick={() => connection?.retry()}>
-                      Sambung ulang
+                      Reconnect
                     </button>
                   )}
                 </div>
+                {look && (
+                  <div className={style.roomFields}>
+                    <label className='grid gap-1'>
+                      Character
+                      <select
+                        disabled={!connection || !view.looks || staleHost}
+                        value={look.character}
+                        onChange={(event) =>
+                          connection?.chooseRunner({
+                            ...look,
+                            character: Number(event.target.value),
+                          })
+                        }
+                      >
+                        {seatsArt.map(({ name }, i) => (
+                          <option value={i} key={name}>
+                            {name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className='grid gap-1'>
+                      Outfit
+                      <select
+                        disabled={!connection || !view.looks || staleHost}
+                        value={look.outfit}
+                        onChange={(event) =>
+                          connection?.chooseRunner({
+                            ...look,
+                            outfit: Number(event.target.value),
+                          })
+                        }
+                      >
+                        {wardrobe.map(({ label }, i) => (
+                          <option value={i} key={label}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                )}
                 <ul className='my-2 grid list-none grid-cols-2 gap-2 p-0'>
-                  {Array.from({ length: 4 }, (_, i) => (
+                  {Array.from({ length: MAX_SEATS }, (_, i) => (
                     <li
                       key={i}
                       className='rounded border border-[#ad8a73] px-2 py-1'
                     >
-                      <strong>{view.members[i] ?? `Kursi ${i + 1}`}</strong>
+                      <strong>{view.members[i] ?? `Seat ${i + 1}`}</strong>
                       <span className='block text-xs'>
                         {view.connected.includes(i)
-                          ? 'Tersambung'
+                          ? view.relayed?.includes(i)
+                            ? 'Connected (HTTPS)'
+                            : 'Connected'
                           : view.members[i]
-                            ? 'Menghubungkan…'
-                            : 'Kosong'}
+                            ? 'Connecting…'
+                            : 'Empty'}
                       </span>
                       {view.votes[i] && (
                         <span className='block text-xs'>
-                          Arena pilihan · {copy[view.votes[i]]}
+                          Voted arena · {copy[view.votes[i]]}
                         </span>
                       )}
                     </li>
@@ -278,10 +360,12 @@ export default function OnlineRoom({
                   {error ||
                     view.error ||
                     (staleHost
-                      ? 'Browser host memuat ulang. Buat room baru untuk memulai kembali.'
+                      ? 'The host reloaded. Create a new room to restart.'
                       : ready
-                        ? 'Semua pemain tersambung.'
-                        : 'Menunggu pemain dan koneksi WebRTC…')}
+                        ? view.relayed?.length
+                          ? 'All players connected (HTTPS relay active).'
+                          : 'All players connected.'
+                        : 'Waiting for players to connect (auto-switches to HTTPS relay on strict networks)…')}
                 </p>
                 {host && (
                   <>
@@ -307,45 +391,51 @@ export default function OnlineRoom({
                         type='button'
                         onClick={() => setArena(popularArena)}
                       >
-                        Pakai hasil voting · {copy[popularArena]}
+                        Use vote result · {copy[popularArena]}
                       </button>
                     )}
                     <ScoringRules value={scoring} onChange={setScoring} />
                     <DraftPool value={itemWeights} onChange={setItemWeights} />
+                    <MatchTempo value={tempo} onChange={setTempo} />
                     <button
                       type='button'
                       className={style.primary}
                       disabled={!ready || staleHost || busy}
                       onClick={() => void start()}
                     >
-                      Mulai online
+                      Start match
                     </button>
                   </>
                 )}
               </>
             ) : (
               <>
-                <p>Undang hingga tiga teman dengan kode room.</p>
+                <p>
+                  {invite
+                    ? 'Joining the invited room. Use the form to try again.'
+                    : 'Invite up to five friends with a room code.'}
+                </p>
                 <form
-                  className='grid gap-2'
+                  className={style.roomFields}
                   onSubmit={(e) => {
                     e.preventDefault();
-                    void enter('join');
+                    void enter('join', code, name.trim() || savedName);
                   }}
                 >
                   <label className='grid gap-1'>
-                    Nama
+                    Player name
                     <input
                       className='rounded border border-[#ad8a73] bg-[#fff2d7] px-2 py-2 text-[#332519]'
                       value={name}
-                      placeholder={savedName || 'Nama pemain'}
+                      placeholder={savedName || 'Your name'}
                       onChange={(e) => setName(e.target.value)}
                       maxLength={NAME_MAX}
                       autoComplete='nickname'
+                      disabled={busy}
                     />
                   </label>
                   <label className='grid gap-1'>
-                    Kode room
+                    Room code
                     <input
                       className='rounded border border-[#ad8a73] bg-[#fff2d7] px-2 py-2 text-[#332519] uppercase'
                       value={code}
@@ -353,27 +443,34 @@ export default function OnlineRoom({
                       maxLength={10}
                       autoComplete='off'
                       spellCheck={false}
+                      disabled={busy}
                     />
                   </label>
-                  <div className='flex gap-2'>
+                  <div className={style.roomActions}>
                     <button
                       type='button'
                       className={style.primary}
                       disabled={busy}
-                      onClick={() => void enter('create')}
+                      onClick={() =>
+                        void enter('create', code, name.trim() || savedName)
+                      }
                     >
-                      Buat room
+                      Create room
                     </button>
                     <button type='submit' disabled={busy}>
-                      Gabung
+                      {busy ? 'Connecting…' : 'Join room'}
                     </button>
                   </div>
-                  {error && <p role='alert'>{error}</p>}
+                  {error && (
+                    <p className={style.roomActions} role='alert'>
+                      {error}
+                    </p>
+                  )}
                 </form>
               </>
             )}
             <button className='mt-2' type='button' onClick={exit}>
-              {session ? copy.leave : 'Kembali ke latihan'}
+              {session ? copy.leave : 'Game modes'}
             </button>
           </div>
         </div>

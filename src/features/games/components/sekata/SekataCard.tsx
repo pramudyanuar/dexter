@@ -3,10 +3,10 @@ import * as React from 'react';
 import type { SCard } from '@/features/games/logic/sekata-cards';
 
 const FACE: Record<SCard['kind'], string> = {
-  pink: 'bg-[#f8b8cd] border-[#e88aab] text-[#3a1f2b]',
-  yellow: 'bg-[#f7dc6a] border-[#e0b92f] text-[#3b3110]',
-  green: 'bg-[#a6dc86] border-[#6db551] text-[#1d3315]',
-  blank: 'bg-[#fbf7ee] border-[#cfc7b4] text-[#3a352b]',
+  pink: 'bg-[#FFC4B0] border-[#3B281B] text-[#3B281B]',
+  yellow: 'bg-[#FFD666] border-[#3B281B] text-[#3B281B]',
+  green: 'bg-[#8CBF5A] border-[#3B281B] text-[#3B281B]',
+  blank: 'bg-[#FFF8EA] border-[#8B6A4A] text-[#3B281B]',
 };
 
 const SIZE = {

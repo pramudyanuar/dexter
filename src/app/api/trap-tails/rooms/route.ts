@@ -4,7 +4,7 @@ import { createLimiter } from '@/features/rooms/rate-limit';
 import { RoomError } from '@/features/rooms/types';
 import { admissionSchema } from '@/features/trap-tails/net/admission';
 
-const throttle = createLimiter(240, 60_000);
+const throttle = createLimiter(2400, 60_000);
 const maxBody = 32_768;
 const noStore = { 'Cache-Control': 'no-store' };
 
@@ -13,13 +13,13 @@ export async function POST(request: Request) {
     request.headers.get('x-forwarded-for')?.split(',')[0].trim() ?? 'local';
   if (!throttle.allow(ip))
     return Response.json(
-      { error: 'Terlalu banyak permintaan.' },
+      { error: 'Too many requests.' },
       { status: 429, headers: noStore },
     );
   const reader = request.body?.getReader();
   if (!reader)
     return Response.json(
-      { error: 'Permintaan kosong.' },
+      { error: 'Empty request.' },
       { status: 400, headers: noStore },
     );
   let body = '';
@@ -33,7 +33,7 @@ export async function POST(request: Request) {
       if (length > maxBody) {
         await reader.cancel();
         return Response.json(
-          { error: 'Permintaan terlalu besar.' },
+          { error: 'Request is too large.' },
           { status: 413, headers: noStore },
         );
       }
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
     const data = admissionSchema.safeParse(raw);
     if (!data.success)
       return Response.json(
-        { error: 'Permintaan room tidak valid.' },
+        { error: 'Invalid room request.' },
         { status: 400, headers: noStore },
       );
     const response = await runRoom(
@@ -69,7 +69,7 @@ export async function POST(request: Request) {
     const message =
       error instanceof RoomError
         ? error.message
-        : 'Layanan room belum bisa dihubungi.';
+        : 'The room service is unavailable.';
     return Response.json({ error: message }, { headers: noStore, status });
   }
 }

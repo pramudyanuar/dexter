@@ -15,7 +15,9 @@ import {
   WebGLRenderer,
 } from 'three';
 
-import { artSheets, seatsArt, spriteFrame } from './art';
+import { drawOrigamiStar, PAPER } from '@/features/games/papercraft/palette';
+
+import { artSheets, seatsArt, spriteFrame, wardrobe } from './art';
 import { ASPECT, frameRunners, WIDE, wideFrame } from './camera';
 import {
   type Course,
@@ -26,10 +28,18 @@ import {
 } from './content';
 import { copy } from './copy';
 import {
+  galleryPieces,
+  ITEMS,
+  trapGallery,
+  trapVisualTransform,
+} from './items';
+import {
   at,
   CRUMBLE_DELAY,
+  DROP_WARNING,
   FAN_RANGE,
   GADGET_DIMENSIONS,
+  gateWarning,
   GRAVITY_RANGE,
   pistonReach,
   SWING_LENGTH,
@@ -40,11 +50,22 @@ import {
   windup,
 } from './mechanisms';
 import { type Frame, type Player, STEP } from './movement';
+import {
+  buildBackdropTexture,
+  buildPapercraftSprite,
+} from './papercraft-textures';
+import { itemCopy } from './party-copy';
 import { makeRunner } from './rig';
 
 const ROOT = '/games/trap-tails';
 type DrawOptions = {
-  runners?: { before: Player; player: Player; seat: number }[];
+  runners?: {
+    before: Player;
+    player: Player;
+    seat: number;
+    character?: number;
+    outfit?: number;
+  }[];
   collected?: Record<string, number>;
 };
 
@@ -53,27 +74,32 @@ function labelTexture(text: string, background: string, foreground: string) {
   canvas.width = 512;
   canvas.height = 132;
   const ctx = canvas.getContext('2d')!;
+  // Torn masking-tape / craft-paper sign strip with crisp cocoa border
   ctx.beginPath();
-  ctx.moveTo(6, 7);
-  ctx.lineTo(490, 0);
-  ctx.lineTo(512, 52);
-  ctx.lineTo(497, 122);
-  ctx.lineTo(22, 132);
-  ctx.lineTo(0, 88);
+  ctx.moveTo(10, 10);
+  ctx.lineTo(498, 6);
+  ctx.lineTo(506, 58);
+  ctx.lineTo(496, 122);
+  ctx.lineTo(14, 126);
+  ctx.lineTo(6, 70);
   ctx.closePath();
   ctx.fillStyle = background;
   ctx.fill();
-  ctx.clip();
+  ctx.strokeStyle = PAPER.ink;
+  ctx.lineWidth = 6;
+  ctx.stroke();
+  ctx.save();
+  ctx.setLineDash([12, 8]);
   ctx.strokeStyle = foreground;
-  ctx.globalAlpha = 0.32;
-  ctx.lineWidth = 4;
-  ctx.strokeRect(16, 12, 478, 106);
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = 0.35;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(20, 18, 472, 96);
+  ctx.restore();
   ctx.fillStyle = foreground;
-  ctx.font = `bold ${text.length === 1 ? 104 : 67}px Georgia`;
+  ctx.font = `900 ${text.length === 1 ? 96 : 62}px Georgia, serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 256, 68, 448);
+  ctx.fillText(text, 256, 68, 444);
   return new CanvasTexture(canvas);
 }
 
@@ -82,21 +108,20 @@ function flagTexture() {
   canvas.width = 164;
   canvas.height = 88;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#a94b3c';
-  ctx.beginPath();
-  ctx.moveTo(0, 7);
-  ctx.bezierCurveTo(62, -8, 94, 32, 163, 16);
-  ctx.lineTo(138, 54);
-  ctx.lineTo(157, 85);
-  ctx.bezierCurveTo(85, 97, 46, 61, 0, 78);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = '#e7aa71';
+  // Red construction-paper swallowtail flag with folded yellow star (Style Guide PROPS)
+  ctx.fillStyle = PAPER.red;
+  ctx.strokeStyle = PAPER.ink;
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(6, 67);
-  ctx.bezierCurveTo(54, 54, 101, 83, 146, 76);
+  ctx.moveTo(4, 10);
+  ctx.quadraticCurveTo(80, 2, 158, 16);
+  ctx.lineTo(132, 46);
+  ctx.lineTo(156, 78);
+  ctx.quadraticCurveTo(78, 86, 4, 76);
+  ctx.closePath();
+  ctx.fill();
   ctx.stroke();
+  drawOrigamiStar(ctx, 64, 44, 22, PAPER.yellow, -0.1, 5);
   return new CanvasTexture(canvas);
 }
 
@@ -106,7 +131,7 @@ export async function makeRenderer(
 ) {
   const loader = new TextureLoader();
   const images = await Promise.allSettled([
-    ...['orchard', 'cannery', 'barrel'].map((name) =>
+    ...['orchard', 'cannery', 'barrel', 'loft'].map((name) =>
       loader.loadAsync(`${ROOT}/${name}.webp`),
     ),
     ...artSheets.map((sheet) => loader.loadAsync(sheet.file)),
@@ -118,23 +143,36 @@ export async function makeRenderer(
     throw new Error('Trap Tails textures could not be loaded');
   }
 
-  const [orchard, cannery, barrel, ...sheets] = images.map(
-    (image) => (image as PromiseFulfilledResult<Texture>).value,
-  );
+  const orchard = buildBackdropTexture('orchard');
+  const cannery = buildBackdropTexture('cannery');
+  const barrel = buildBackdropTexture('barrel');
+  const loft = buildBackdropTexture('loft');
+  const sheets = images
+    .slice(4)
+    .map((image) => (image as PromiseFulfilledResult<Texture>).value);
+  for (const oldBg of images.slice(0, 4)) {
+    if (oldBg.status === 'fulfilled') oldBg.value.dispose();
+  }
   let renderer: WebGLRenderer;
   try {
-    renderer = new WebGLRenderer({ canvas, alpha: false, antialias: false });
+    renderer = new WebGLRenderer({ canvas, alpha: false, antialias: true });
   } catch (error) {
-    for (const texture of [orchard, cannery, barrel, ...sheets])
+    for (const texture of [orchard, cannery, barrel, loft, ...sheets])
       texture.dispose();
     throw error;
   }
   const geometry = new PlaneGeometry(1, 1);
-  const textures = new Set<Texture>([orchard, cannery, barrel, ...sheets]);
+  const textures = new Set<Texture>([
+    orchard,
+    cannery,
+    barrel,
+    loft,
+    ...sheets,
+  ]);
   const sharedMaterials = new Set<MeshBasicMaterial>();
   const stageMaterials = new Set<MeshBasicMaterial>();
   const scene = new Scene();
-  scene.background = new Color('#c88f79');
+  scene.background = new Color(PAPER.cream);
   const camera = new OrthographicCamera(-16, 16, 9, -9, 0.1, 120);
   camera.position.set(WIDE.x, WIDE.y, 45);
   let wide = WIDE;
@@ -152,6 +190,13 @@ export async function makeRenderer(
   function art(name: string) {
     const cached = cutouts.get(name);
     if (cached) return cached;
+    const crafted = buildPapercraftSprite(name);
+    if (crafted) {
+      setupTexture(crafted);
+      textures.add(crafted);
+      cutouts.set(name, crafted);
+      return crafted;
+    }
     const { x, y, w, h, size, index } = spriteFrame(name);
     const texture = sheets[index].clone();
     texture.repeat.set(w / size, h / size);
@@ -226,23 +271,28 @@ export async function makeRenderer(
   );
   const rig = new Group();
   scene.add(rig);
-  const runners = seatsArt.map(({ mark, color, prefix }) => {
+  const runners = seatsArt.map((runner) => {
+    const { mark, color, prefix } = runner;
+    const tint = 'tint' in runner ? runner.tint : undefined;
+    const badge = plane(rig, art('coin'), 0.16, 0.16, 0.1, 0.66, 0.09);
     const person = makeRunner(
-      (name, w, h, x, y, z) => plane(rig, art(prefix + name), w, h, x, y, z),
+      (name, w, h, x, y, z) =>
+        plane(rig, art(prefix + name), w, h, x, y, z, tint),
       art(prefix + 'alarm'),
       prefix === 'fox-',
+      badge,
     );
     rig.add(person.root);
     const label = setupTexture(labelTexture(mark, '#30343a', color));
     textures.add(label);
     const marker = plane(scene, label, 0.48, 0.32, 0, 0, 1);
-    return { ...person, marker };
+    return { ...person, marker, badge };
   });
 
   const flag = setupTexture(flagTexture());
   textures.add(flag);
   const directionLabel = setupTexture(
-    labelTexture(copy.goalDirection, '#823b36', '#fde6b5'),
+    labelTexture(copy.goalDirection, PAPER.coral, PAPER.ink),
   );
   textures.add(directionLabel);
   const goalDirection = plane(scene, directionLabel, 1, 1, 0, 0, 2);
@@ -252,11 +302,11 @@ export async function makeRenderer(
     x: number,
     y: number,
     w: number,
-    color = '#283c39',
+    color: string = PAPER.yellow,
   ) {
     let texture = signs.get(text);
     if (!texture) {
-      texture = setupTexture(labelTexture(text, color, '#fde6b5'));
+      texture = setupTexture(labelTexture(text, color, PAPER.ink));
       signs.set(text, texture);
       textures.add(texture);
     }
@@ -278,7 +328,7 @@ export async function makeRenderer(
 
   function changeCourse(course: Course) {
     current = course;
-    backdrop.material.map = { orchard, cannery, barrel }[
+    backdrop.material.map = { orchard, cannery, barrel, loft }[
       course.theme ?? 'orchard'
     ];
     cloudFar.visible = cloudNear.visible = cloudLow.visible = !course.theme;
@@ -294,17 +344,20 @@ export async function makeRenderer(
         ? '#aac8e9'
         : course.theme === 'barrel'
           ? '#bbcda5'
-          : '#ffffff';
-    plane(
-      stage,
-      art('station'),
-      start.w * 1.02,
-      3.32,
-      start.x + start.w / 2,
-      start.y + start.h - 1.79,
-      -2.8,
-      tint,
-    );
+          : course.theme === 'loft'
+            ? '#c5b8ee'
+            : '#ffffff';
+    if (course !== trapGallery)
+      plane(
+        stage,
+        art('station'),
+        start.w * 1.02,
+        3.32,
+        start.x + start.w / 2,
+        start.y + start.h - 1.79,
+        -2.8,
+        tint,
+      );
     const towerY = course.goal.y;
     const towerFoot = towerY - 0.4;
     const towerX = Math.min(
@@ -340,6 +393,9 @@ export async function makeRenderer(
     pennant = plane(stage, flag, 1.55, 0.91, flagX + 0.72, flagY + 0.1, -0.65);
     sign(copy.start, start.x + 0.64, start.y + start.h + 0.56, 1.05);
     sign(copy.finish, course.goal.x + 0.57, towerY + 1.8, 1.6, '#823b36');
+    if (course === trapGallery)
+      for (const part of galleryPieces)
+        sign(itemCopy[part.item][0], part.x, part.y + 1.42, 3.3);
     if (course === courses.workshop) {
       for (const station of Object.values(workshopStations)) {
         sign(
@@ -371,6 +427,20 @@ export async function makeRenderer(
       const x = s.x + s.w / 2;
       const y = s.y + s.h / 2;
       if (s.type === 'iron') {
+        if (s.owner !== undefined && s.turn !== undefined) {
+          const rotated = s.turn % 2 === 1;
+          const frame = plane(
+            stage,
+            art('iron'),
+            rotated ? s.h : s.w,
+            rotated ? s.w : s.h,
+            x,
+            y,
+            -1.5,
+          );
+          frame.rotation.z = (s.turn * Math.PI) / 2;
+          return frame;
+        }
         const count = Math.max(1, Math.round(s.h / s.w));
         for (let i = 1; i < count; i++) {
           plane(
@@ -413,11 +483,13 @@ export async function makeRenderer(
         art(
           s.type === 'conveyor'
             ? 'belt'
-            : s.type === 'spring'
-              ? 'spring'
-              : s.type === 'crumble'
-                ? 'crumble'
-                : 'wood',
+            : s.type === 'gate'
+              ? 'iron'
+              : s.type === 'spring'
+                ? 'spring'
+                : s.type === 'crumble'
+                  ? 'crumble'
+                  : 'wood',
         ),
         rotated ? s.h : s.w,
         rotated ? s.w : s.h,
@@ -426,7 +498,16 @@ export async function makeRenderer(
         -1.05,
         s.type === 'ledge' && !course.theme ? '#9ea8a3' : tint,
       );
-      if (s.type !== 'conveyor') board.rotation.z = (turn * Math.PI) / 2;
+      if (s.type === 'conveyor') {
+        if (s.belt === -1) board.scale.x = -Math.abs(board.scale.x);
+      } else if (s.type === 'spring') {
+        const visual = trapVisualTransform('spring', turn);
+        board.rotation.z = visual.angle;
+        board.scale.x = Math.abs(board.scale.x) * visual.scaleX;
+        board.scale.y = Math.abs(board.scale.y) * visual.scaleY;
+      } else {
+        board.rotation.z = (turn * Math.PI) / 2;
+      }
       return board;
     });
     belts = course.surfaces.map((s) =>
@@ -483,15 +564,7 @@ export async function makeRenderer(
     });
     gears = (course.gadgets ?? []).map((g) => {
       const [w, h] = GADGET_DIMENSIONS[g.kind];
-      const base = plane(
-        stage,
-        art(g.kind === 'arm' ? 'wheel' : g.kind),
-        w,
-        h,
-        g.x,
-        g.y,
-        -0.86,
-      );
+      const base = plane(stage, art(ITEMS[g.kind].art), w, h, g.x, g.y, -0.86);
       if (g.kind === 'piston' || g.kind === 'swing') {
         return [
           base,
@@ -506,6 +579,8 @@ export async function makeRenderer(
           plane(stage, art('saw'), 0.68, 0.68, g.x, g.y, -0.82),
         ];
       }
+      if (g.kind === 'drop')
+        return [base, plane(stage, art('swing-rod'), 0.1, 1, g.x, g.y, -0.94)];
       if (g.kind === 'portal' && g.link) {
         return [
           base,
@@ -658,6 +733,10 @@ export async function makeRenderer(
         platform.position.y = s.y + s.h / 2 - fall * fall * 0.008;
         platform.rotation.z = fall * 0.025;
       }
+      if (platform && s.type === 'gate')
+        (platform.material as MeshBasicMaterial).color.set(
+          gateWarning(next.tick) ? '#ff996f' : '#d7bde9',
+        );
       belts[i].forEach((marker, j) => {
         marker.position.x =
           s.x +
@@ -695,7 +774,25 @@ export async function makeRenderer(
         mesh.visible = !g.disabled;
       });
       if (g.disabled) return;
-      base.rotation.z = g.kind === 'portal' ? 0 : angle;
+      const visual = trapVisualTransform(g.kind, g.turn);
+      base.rotation.z = visual.angle;
+      const [gw, gh] = GADGET_DIMENSIONS[g.kind];
+      if (g.kind !== 'portal' && g.kind !== 'coin') {
+        base.scale.x = gw * visual.scaleX;
+        base.scale.y = gh * visual.scaleY;
+      }
+      if (g.kind === 'drop') {
+        const origin = course.gadgets![i];
+        const [cord] = extra;
+        const start = next.layout.crumbles[g.id];
+        const warning =
+          start !== undefined && next.tick - start <= DROP_WARNING;
+        (base.material as MeshBasicMaterial).color.set(
+          warning ? '#ff9766' : '#ffffff',
+        );
+        cord.scale.y = origin.y + 0.45 - point.y;
+        cord.position.y = (origin.y + 0.45 + point.y) / 2;
+      }
       if (g.kind === 'portal' && g.link) {
         const [other] = extra;
         const oldLink = old.link ?? g.link;
@@ -738,7 +835,12 @@ export async function makeRenderer(
         base.scale.x =
           0.5 * (reduced ? 1 : 0.25 + Math.abs(Math.sin(time * 6)) * 0.75);
       }
-      if (g.kind === 'arrow' || g.kind === 'piston' || g.kind === 'glider') {
+      if (
+        g.kind === 'arrow' ||
+        g.kind === 'piston' ||
+        g.kind === 'glider' ||
+        g.kind === 'puck'
+      ) {
         const material = base.material as MeshBasicMaterial;
         material.color.set(windup(g, next.tick) ? '#ffd39a' : '#ffffff');
       }
@@ -790,14 +892,24 @@ export async function makeRenderer(
       arrows[i] = mesh;
       mesh.visible = !bolt.stopped;
       mesh.material.map = art(
-        bolt.kind === 'glider' ? 'glider-flight' : 'bolt',
+        bolt.kind === 'glider'
+          ? 'glider-flight'
+          : bolt.kind === 'puck'
+            ? 'coin'
+            : 'bolt',
       );
-      mesh.scale.set(
-        bolt.kind === 'glider' ? 0.62 : 0.43,
-        bolt.kind === 'glider' ? 0.23 : 0.16,
-        1,
-      );
-      mesh.rotation.z = (bolt.turn * Math.PI) / 2;
+      mesh.material.color.set(bolt.kind === 'puck' ? '#7facc5' : '#ffffff');
+      const bw =
+        bolt.kind === 'glider' ? 0.62 : bolt.kind === 'puck' ? 0.24 : 0.43;
+      const bh =
+        bolt.kind === 'glider' ? 0.23 : bolt.kind === 'puck' ? 0.24 : 0.16;
+      if (bolt.turn === 2) {
+        mesh.scale.set(-bw, bh, 1);
+        mesh.rotation.z = 0;
+      } else {
+        mesh.scale.set(bw, bh, 1);
+        mesh.rotation.z = (bolt.turn * Math.PI) / 2;
+      }
       mesh.position.set(
         MathUtils.lerp(bolt.from.x, bolt.x, alpha),
         MathUtils.lerp(bolt.from.y, bolt.y, alpha),
@@ -811,10 +923,15 @@ export async function makeRenderer(
       r.marker.visible = false;
     });
     for (const view of views) {
-      const runner = runners[view.seat];
+      const runner = runners[view.character ?? view.seat];
+      const marker = runners[view.seat].marker;
+      const badgeColor = wardrobe[view.outfit ?? 0].color;
+      runner.badge.visible = badgeColor !== null;
+      if (badgeColor)
+        (runner.badge.material as MeshBasicMaterial).color.set(badgeColor);
       runner.update(view.player, view.x, view.y, time, dt, reduced);
-      runner.marker.visible = Boolean(options.runners) && runner.root.visible;
-      runner.marker.position.set(view.x, view.y + 1.52, 1);
+      marker.visible = Boolean(options.runners) && runner.root.visible;
+      marker.position.set(view.x, view.y + 1.52, 1);
     }
     const impact =
       !reduced && (p.pose === 'land' || p.pose === 'dead' || p.pose === 'kick');

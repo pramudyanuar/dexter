@@ -27,6 +27,7 @@ import {
   TURN_SECONDS,
   WALL_PAD,
 } from '@/features/games/logic/karambol';
+import { overlayPaperGrain, PAPER } from '@/features/games/papercraft/palette';
 import RoomChat from '@/features/rooms/components/RoomChat';
 import RoomGate, { Rematch } from '@/features/rooms/components/RoomGate';
 import { useRoom } from '@/features/rooms/useRoom';
@@ -62,21 +63,32 @@ function drawBoard(
 
   ctx.clearRect(0, 0, BOARD_SIZE, BOARD_SIZE);
 
-  // Outer wooden frame
-  ctx.fillStyle = '#3b281a';
+  // Outer corrugated cardboard frame
+  ctx.fillStyle = PAPER.brown;
   ctx.fillRect(0, 0, BOARD_SIZE, BOARD_SIZE);
+  ctx.strokeStyle = PAPER.ink;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(3, 3, BOARD_SIZE - 6, BOARD_SIZE - 6);
 
-  // Inner playing surface
-  ctx.fillStyle = '#e6cfa8';
+  // Inner warm cream craft paper board
+  ctx.fillStyle = PAPER.cream;
   ctx.fillRect(
     WALL_PAD,
     WALL_PAD,
     BOARD_SIZE - WALL_PAD * 2,
     BOARD_SIZE - WALL_PAD * 2,
   );
+  overlayPaperGrain(
+    ctx,
+    WALL_PAD,
+    WALL_PAD,
+    BOARD_SIZE - WALL_PAD * 2,
+    BOARD_SIZE - WALL_PAD * 2,
+    0.75,
+  );
 
-  // Subtle inner frame border
-  ctx.strokeStyle = '#6b472b';
+  // Inner cardboard seam border
+  ctx.strokeStyle = PAPER.brownDeep;
   ctx.lineWidth = 3;
   ctx.strokeRect(
     WALL_PAD,
@@ -88,14 +100,14 @@ function drawBoard(
   // Center circles
   const cx = BOARD_SIZE / 2;
   const cy = BOARD_SIZE / 2;
-  ctx.strokeStyle = '#9c4234';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = PAPER.red;
+  ctx.lineWidth = 2.5;
   ctx.beginPath();
   ctx.arc(cx, cy, 66, 0, Math.PI * 2);
   ctx.stroke();
 
-  ctx.strokeStyle = '#7a4e32';
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = PAPER.tealDeep;
+  ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(cx, cy, 17, 0, Math.PI * 2);
   ctx.stroke();

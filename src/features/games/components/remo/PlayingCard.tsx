@@ -82,15 +82,15 @@ export default function PlayingCard({
       aria-label={name}
       aria-pressed={onClick ? !!selected : undefined}
       style={style}
-      className={`relative flex shrink-0 flex-col items-center justify-center border border-[#cfc6ad] bg-gradient-to-br from-[#fffdf5] to-[#f1ead6] font-black shadow-[0_2px_0_rgb(0_0_0/0.18),0_8px_14px_-6px_rgb(0_0_0/0.5)] transition-[transform,box-shadow,opacity] duration-150 select-none ${
+      className={`relative flex shrink-0 flex-col items-center justify-center border-2 border-[#3B281B] bg-[#FFF8EA] font-black shadow-[0_3px_0_#8B6A4A,0_7px_12px_-5px_rgb(59_40_27/0.35)] transition-[transform,box-shadow,opacity] duration-150 select-none ${
         SIZE[size]
-      } ${red ? 'text-[#c0262d]' : 'text-[#1b1d22]'} ${
+      } ${red ? 'text-[#B63434]' : 'text-[#3B281B]'} ${
         onClick
-          ? 'cursor-pointer hover:-translate-y-1 hover:shadow-[0_4px_0_rgb(0_0_0/0.18),0_12px_18px_-6px_rgb(0_0_0/0.55)] active:scale-95'
+          ? 'cursor-pointer hover:-translate-y-1 hover:shadow-[0_5px_0_#8B6A4A,0_10px_16px_-5px_rgb(59_40_27/0.4)] active:translate-y-0.5'
           : ''
       } ${draggable ? 'cursor-grab active:cursor-grabbing' : ''} ${
-        selected ? '-translate-y-3 ring-4 ring-[#d9b45a]' : ''
-      } ${hint ? 'ring-2 ring-[#d9b45a]/80' : ''} ${dim ? 'opacity-45' : ''} ${className}`}
+        selected ? '-translate-y-3 ring-4 ring-[#FFD666]' : ''
+      } ${hint ? 'ring-2 ring-[#FFD666]' : ''} ${dim ? 'opacity-45' : ''} ${className}`}
     >
       {joker && !shown ? (
         <>
@@ -137,10 +137,10 @@ export function CardBack({
     <span
       aria-hidden
       style={style}
-      className={`relative flex shrink-0 items-center justify-center border-2 border-[#f4ecd0] bg-[#14573e] shadow-[0_2px_0_rgb(0_0_0/0.25),0_6px_10px_-4px_rgb(0_0_0/0.6)] ${SIZE[size]} ${className}`}
+      className={`relative flex shrink-0 items-center justify-center border-2 border-[#3B281B] bg-[#1A6E5E] shadow-[0_3px_0_#62472F,0_6px_10px_-4px_rgb(59_40_27/0.4)] ${SIZE[size]} ${className}`}
     >
-      <span className='absolute inset-1 rounded-[inherit] border border-[#d9b45a]/70 bg-[repeating-linear-gradient(45deg,#1b6b4c_0_4px,#14573e_4px_8px)]' />
-      <span className='relative text-[#d9b45a] opacity-90'>♠</span>
+      <span className='absolute inset-1 rounded-[inherit] border border-[#FFD666]/80 bg-[repeating-linear-gradient(45deg,#2BAA92_0_4px,#1A6E5E_4px_8px)]' />
+      <span className='relative text-[#FFD666]'>★</span>
     </span>
   );
 }

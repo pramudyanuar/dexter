@@ -127,7 +127,7 @@ interface WaitingApi {
 }
 
 const outline =
-  'rounded-md border border-line-strong px-2.5 py-1 text-xs text-[var(--mute)] transition-colors hover:border-[var(--mute)] hover:text-ink disabled:opacity-40';
+  'rounded-lg border-2 border-line-strong border-b-3 bg-card px-2.5 py-1 text-xs font-bold text-ink transition-colors hover:border-ink hover:bg-[#FFD666] hover:text-[#3B281B] active:translate-y-0.5 disabled:opacity-40';
 
 /**
  * The room before the game starts: a big code to read out or copy, who has
@@ -161,7 +161,7 @@ export function WaitingRoom({
           <button
             type='button'
             onClick={r.leave}
-            className={`${outline} hover:border-err hover:text-err`}
+            className='rounded-lg border-2 border-b-3 border-line-strong bg-card px-2.5 py-1 text-xs font-bold text-ink transition-colors hover:border-err hover:bg-surface hover:text-err active:translate-y-0.5 disabled:opacity-40'
           >
             Keluar
           </button>
@@ -169,19 +169,22 @@ export function WaitingRoom({
       </div>
 
       <div className='grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]'>
-        <section className='rounded-xl border border-line bg-surface/50 p-5 text-center'>
-          <p className='text-xs text-[var(--mute)]'>
+        <section className='paper-panel p-5 text-center'>
+          <p className='text-xs font-bold text-mute'>
             Bagikan kode ini ke temanmu
           </p>
           <button
             type='button'
             onClick={() => copy('code', code)}
             aria-label={`Salin kode room ${code}`}
-            className='mt-2 font-mono text-4xl font-medium tracking-[0.3em] text-ink transition-opacity hover:opacity-80'
+            className='mt-2 rounded-xl border-2 border-[#3B281B] bg-[#FFD666] px-4 py-1.5 font-mono text-4xl font-black tracking-[0.25em] text-[#3B281B] shadow-[0_3px_0_var(--craft-brown-deep)] transition-colors hover:bg-[#FFE085] active:translate-y-0.5'
           >
             {code}
           </button>
-          <p className='mt-1 h-4 text-xs text-[var(--mute)]' aria-live='polite'>
+          <p
+            className='mt-2 h-4 text-xs font-semibold text-mute'
+            aria-live='polite'
+          >
             {copied === 'code' ? 'Kode tersalin' : 'Ketuk kode untuk menyalin'}
           </p>
           <button
@@ -194,10 +197,10 @@ export function WaitingRoom({
           <RoomInviteQr code={code} />
         </section>
 
-        <section className='rounded-xl border border-line bg-surface/50 p-5'>
+        <section className='paper-panel p-5'>
           <div className='flex items-baseline justify-between'>
-            <h2 className='text-sm font-semibold'>Pemain</h2>
-            <span className='text-xs text-[var(--mute)]' aria-live='polite'>
+            <h2 className='text-sm font-black'>Pemain</h2>
+            <span className='text-xs font-bold text-mute' aria-live='polite'>
               {seats.length} dari {room.capacity}
             </span>
           </div>
@@ -209,11 +212,11 @@ export function WaitingRoom({
                 <li
                   key={seat}
                   data-seat={seat}
-                  className='a-pop flex items-center gap-3 rounded-lg border border-line bg-paper/40 px-3 py-2'
+                  className='a-pop flex items-center gap-3 rounded-xl border-2 border-line bg-paper px-3 py-2'
                 >
                   <span
                     aria-hidden
-                    className='flex size-8 shrink-0 items-center justify-center rounded-full border border-line-strong bg-card text-sm font-medium uppercase'
+                    className='flex size-8 shrink-0 items-center justify-center rounded-lg border-2 border-[#3B281B] bg-[#FFD666] text-sm font-black text-[#3B281B] uppercase'
                   >
                     {label.charAt(0)}
                   </span>
@@ -235,7 +238,7 @@ export function WaitingRoom({
                         type='button'
                         onClick={() => r.kick(seat)}
                         disabled={r.busy}
-                        className={`${outline} hover:border-err hover:text-err`}
+                        className='rounded-lg border-2 border-b-3 border-line-strong bg-card px-2.5 py-1 text-xs font-bold text-ink transition-colors hover:border-err hover:bg-surface hover:text-err active:translate-y-0.5 disabled:opacity-40'
                       >
                         Keluarkan
                       </button>
@@ -340,6 +343,7 @@ export default function RoomGate<V>({
   blurb,
   barRight,
   guide,
+  createSettings,
   lobbyHeading,
   inlineNotice,
   children,
@@ -348,6 +352,7 @@ export default function RoomGate<V>({
   blurb: string;
   barRight?: React.ReactNode;
   guide?: React.ReactNode;
+  createSettings?: { fields: React.ReactNode; options: unknown };
   lobbyHeading?: string;
   inlineNotice?: boolean;
   children: (ctx: {
@@ -364,8 +369,13 @@ export default function RoomGate<V>({
         error={r.error}
         name={r.name}
         onName={r.setName}
-        onCreate={r.create}
+        onCreate={
+          createSettings
+            ? (isPublic) => r.create(isPublic, createSettings.options)
+            : r.create
+        }
         onJoin={r.join}
+        createFields={createSettings?.fields}
         guide={guide}
         compact={Boolean(lobbyHeading)}
         heading={lobbyHeading}
