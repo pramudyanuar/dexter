@@ -2,6 +2,8 @@
 
 import * as React from 'react';
 
+import styles from '@/features/games/monkeys-workshop/preview.module.css';
+
 import useMounted from '@/hooks/useMounted';
 
 import GameShell from '@/features/games/components/GameShell';
@@ -9,25 +11,35 @@ import { LangProvider } from '@/features/games/components/lang';
 import MonkeyLobby from '@/features/games/components/monkeys/MonkeyLobby';
 import MonkeyTable from '@/features/games/components/monkeys/MonkeyTable';
 import type { MonkeyView } from '@/features/games/logic/monkeys';
+import type { WorkshopView } from '@/features/games/monkeys-workshop/game';
+import WorkshopTable from '@/features/games/monkeys-workshop/WorkshopTable';
 import { Removed } from '@/features/rooms/components/RoomGate';
 import RoomLobby from '@/features/rooms/components/RoomLobby';
 import RoomNotice from '@/features/rooms/components/RoomNotice';
 import { useRoom } from '@/features/rooms/useRoom';
 
 function Monkeys() {
-  const r = useRoom<MonkeyView>('monkeys');
+  const r = useRoom<MonkeyView | WorkshopView>('monkeys');
 
   if (!r.session) {
     return (
-      <RoomLobby
-        blurb='# Three Monkeys: Bomb Defusal. Exactly three players: one touches the bomb, one reads the manual, one sees and speaks.'
-        busy={r.busy}
-        error={r.error}
-        name={r.name}
-        onName={r.setName}
-        onCreate={r.create}
-        onJoin={r.join}
-      />
+      <section
+        id='monkeys-room-entry'
+        className={styles.entry}
+        aria-label='Masuk room Three Monkeys'
+      >
+        <RoomLobby
+          compact
+          heading='Buat atau gabung room'
+          blurb='Bagikan kode room ke dua teman, atau masuk dengan kode dari host.'
+          busy={r.busy}
+          error={r.error}
+          name={r.name}
+          onName={r.setName}
+          onCreate={r.create}
+          onJoin={r.join}
+        />
+      </section>
     );
   }
 
@@ -51,6 +63,15 @@ function Monkeys() {
     );
   }
 
+  const leave = () => {
+    if ('round' in view && r.room?.status === 'playing') {
+      void r
+        .moveOrThrow({ t: 'leave-case', round: view.round })
+        .then(r.leave, r.leave);
+    } else {
+      r.leave();
+    }
+  };
   return (
     <>
       <RoomNotice
@@ -60,9 +81,16 @@ function Monkeys() {
         onKick={r.kick}
         busy={r.busy}
         code={r.session.code}
-        onLeave={r.leave}
+        onLeave={leave}
       />
-      <MonkeyTable r={r} view={view} />
+      {'round' in view ? (
+        <WorkshopTable key={view.round} r={r} view={view} />
+      ) : (
+        <MonkeyTable
+          r={r as ReturnType<typeof useRoom<MonkeyView>>}
+          view={view}
+        />
+      )}
     </>
   );
 }

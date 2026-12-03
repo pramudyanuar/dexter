@@ -134,23 +134,34 @@ describe('admin defaults in a new game', () => {
     });
   });
 
-  it('uses the configured custom clock, module count, and mistake allowance in Three Monkeys', async () => {
-    adminConfig.__gameConfig = sanitizeGameConfig({
-      monkeys: {
-        mode: 'custom',
-        custom: { modules: 5, seconds: 480, strikes: 7 },
-      },
-    });
-    const { code, A } = await startedRoom('monkeys');
-    expect((await post(code, { action: 'join' })).status).toBe(200);
-    const started = await post(code, { action: 'start', token: A });
+  it.each(['legacy', 'workshop'])(
+    'uses the configured custom clock, module count, and mistake allowance in Three Monkeys (%s)',
+    async (edition) => {
+      if (edition === 'legacy') process.env.MONKEYS_WORKSHOP = 'off';
+      else delete process.env.MONKEYS_WORKSHOP;
+      adminConfig.__gameConfig = sanitizeGameConfig({
+        monkeys: {
+          mode: 'custom',
+          custom: { modules: 5, seconds: 480, strikes: 7 },
+        },
+      });
+      const { code, A } = await startedRoom('monkeys');
+      expect((await post(code, { action: 'join' })).status).toBe(200);
+      const started = await post(code, { action: 'start', token: A });
 
-    expect(started.status).toBe(200);
-    const { room } = await started.json();
-    expect(room.state.allowed).toBe(7);
-    expect(room.state.modules).toHaveLength(5);
-    expect(room.state.total).toBe(480_000);
-  });
+      expect(started.status).toBe(200);
+      const { room } = await started.json();
+      if (edition === 'workshop') {
+        expect(room.state.strikeLimit).toBe(7);
+        expect(room.state.layout).toHaveLength(5);
+        expect(room.options.workshop.seconds).toBe(480);
+      } else {
+        expect(room.state.allowed).toBe(7);
+        expect(room.state.modules).toHaveLength(5);
+        expect(room.state.total).toBe(480_000);
+      }
+    },
+  );
 
   it('keeps Sekata admin settings within the ranges the game uses', async () => {
     adminConfig.__gameConfig = sanitizeGameConfig({

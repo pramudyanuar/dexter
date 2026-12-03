@@ -1,0 +1,216 @@
+.workshop {
+  --ink: #f3e7d1;
+  --gold: #f6c95b;
+  --base: #182a32;
+  width: min(100%, 75rem);
+  margin: 0 auto;
+  color: var(--ink);
+  background: var(--base);
+  border: 1px solid #4f6666;
+  border-radius: 1.25rem;
+  overflow: clip;
+}
+.workshop h1 {
+  font-size: clamp(1.35rem, 4vw, 2rem);
+  font-weight: 850;
+  line-height: 1.1;
+}
+.workshop h2 {
+  font-size: 1.4rem;
+  font-weight: 750;
+}
+.workshop button,
+.workshop summary {
+  min-height: 44px;
+  line-height: 1.25;
+  cursor: pointer;
+}
+.workshop button {
+  padding: 0.6rem 0.8rem;
+  background: #2a494d;
+  color: var(--ink);
+  border: 1px solid #739491;
+  border-radius: 0.55rem;
+  box-shadow: 0 2px 0 #101d22;
+}
+.workshop button:hover:enabled {
+  background: #39605f;
+}
+.workshop button[aria-pressed='true'],
+.workshop button[aria-current='true'] {
+  background: var(--gold);
+  color: #202a2d;
+  border-color: var(--gold);
+}
+.workshop button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.workshop :is(button, summary, input):focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+.workshop summary {
+  align-content: center;
+}
+.hud,
+.voice,
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 1rem;
+}
+.hud {
+  padding: 0.8rem 1.15rem;
+}
+.hud > div:first-child {
+  margin-right: auto;
+}
+.station {
+  font-size: 0.82rem;
+  color: var(--gold);
+  font-weight: 700;
+}
+.clock {
+  font:
+    750 1.4rem/1 ui-monospace,
+    monospace;
+  color: var(--gold);
+}
+.settings {
+  position: relative;
+}
+.settings label {
+  display: block;
+}
+.room {
+  width: min(100%, 96rem);
+}
+.room[data-silhouette='true'] {
+  filter: grayscale(1);
+}
+.scene {
+  position: relative;
+  height: clamp(31rem, 74svh, 54rem);
+  background: radial-gradient(ellipse at center, #435d60, #213942);
+  overflow: hidden;
+}
+.scene canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.countdown {
+  position: absolute;
+  inset: 38% auto auto 46%;
+  font-size: 4rem;
+  font-weight: 900;
+  color: var(--gold);
+  text-shadow: 0 4px 12px #151d20;
+}
+.voice {
+  padding: 0.55rem 1rem;
+  background: #1c353b;
+  border-bottom: 1px solid #456564;
+}
+.notice {
+  padding: 0.8rem 1rem;
+  color: #221e18;
+  background: var(--gold);
+}
+.workbench {
+  padding: clamp(0.85rem, 2vw, 1.4rem);
+  display: grid;
+  gap: 0.75rem;
+}
+.workbench > button {
+  justify-self: start;
+}
+.clue {
+  border-radius: 0.65rem;
+  overflow: hidden;
+}
+.clue {
+  padding: 0.85rem;
+  background: #284349;
+  display: grid;
+  gap: 0.65rem;
+}
+.clue button {
+  justify-self: start;
+}
+.clue strong {
+  color: var(--gold);
+}
+.marks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));
+  gap: 0.35rem;
+  max-width: 36rem;
+}
+.marks > * {
+  min-height: 2.4rem;
+  padding: 0.45rem;
+  background: #182e32;
+  border: 1px solid #527172;
+  border-radius: 0.3rem;
+  text-align: center;
+}
+.marks [data-pulse='true'] {
+  background: var(--gold);
+  color: #191d1b;
+}
+.radio {
+  min-height: 2rem;
+  color: #e2e9e4;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  font-size: 0.86rem;
+}
+.radio p {
+  padding: 0.3rem 0.6rem;
+  background: #233d40;
+  border-radius: 0.35rem;
+}
+.workbench {
+  grid-template-columns: minmax(0, 1fr);
+}
+.marks {
+  min-width: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.75rem), 1fr));
+}
+.marks > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.controls {
+  padding: 1rem;
+  border: 1px solid #75868a;
+  border-radius: 0.8rem;
+  background: linear-gradient(150deg, #404b50, #242e34);
+  box-shadow:
+    inset 0 2px 0 #657378,
+    inset 0 -4px 0 #121e25;
+  min-width: 0;
+}
+.controls legend {
+  padding: 0 0.4rem;
+  font-weight: 650;
+}
+.controls button {
+  background: #d0d9d5;
+  color: #172226;
+  border-color: #e3e8e5;
+  box-shadow: 0 3px 0 #748487;
+}
+.controls button:hover:enabled {
+  background: #f1f4f2;
+}
+.controls button[aria-pressed='true'] {
+  background: #fff;
+  border-color: #fff;
+  box-shadow: inset 0 2px 4px #778282;
+}

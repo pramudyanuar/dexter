@@ -93,6 +93,8 @@ export interface GameDef<S = unknown> {
   isOver(state: S): boolean;
   /** The game's own turn duration is binding, including on moves received between polls. */
   fixedTurnClock?: boolean;
+  /** Optional grace for this game state. Shared room defaults still apply otherwise. */
+  reconnectGraceMs?(state: S): number | undefined;
 
   /**
    * Who the game is waiting on right now (seats that must act) and how long

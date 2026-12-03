@@ -1,0 +1,154 @@
+.entry {
+  width: min(100%, 73rem);
+  margin: 0 auto;
+}
+.deck {
+  display: grid;
+  color: #f3e7d1;
+  background: #192d32;
+  border: 1px solid #536a68;
+  border-radius: 1rem;
+  overflow: hidden;
+}
+.intro {
+  min-width: 0;
+  align-content: center;
+  padding: clamp(1.1rem, 3vw, 2.45rem);
+  background: radial-gradient(ellipse at 0 0, #304c4c, #192d32 75%);
+}
+.eyebrow {
+  color: #f6c95b;
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+.intro h1 {
+  margin: 0.5rem 0 0.65rem;
+  font-size: clamp(2.7rem, 7vw, 5.2rem);
+  font-weight: 900;
+  line-height: 0.94;
+  letter-spacing: -0.065em;
+}
+.tagline {
+  max-width: 22rem;
+  font-size: clamp(1rem, 2vw, 1.25rem);
+  line-height: 1.4;
+}
+.jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 44px;
+  margin-top: 1rem;
+  padding: 0.45rem 0.85rem;
+  border-radius: 0.45rem;
+  background: #f6c95b;
+  box-shadow: 0 3px 0 #9b712b;
+  color: #20291f;
+  font-weight: 800;
+}
+.roles,
+.panels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.roles {
+  margin: 1.3rem 0 0.5rem;
+}
+.deck button {
+  min-height: 44px;
+  min-width: 44px;
+  cursor: pointer;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid #6e8e8a;
+  border-radius: 0.45rem;
+  background: #2b484b;
+  color: #f3e7d1;
+  font-size: 0.86rem;
+}
+.deck button:hover {
+  background: #3d6260;
+}
+.deck button[aria-pressed='true'] {
+  border-color: #f6c95b;
+  color: #f6c95b;
+  background: #2b423b;
+}
+.deck :is(button, a):focus-visible {
+  outline: 3px solid #f6c95b;
+  outline-offset: 3px;
+}
+.description {
+  max-width: 27ch;
+  color: #d9e5db;
+  line-height: 1.45;
+}
+.console {
+  min-width: 0;
+  background: #223a3f;
+  border-top: 1px solid #536a68;
+}
+.stage {
+  position: relative;
+  height: clamp(22rem, 53vw, 33rem);
+  overflow: hidden;
+  background-color: #28434a;
+  background-position: center;
+  background-size: cover;
+}
+.stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.panelBar,
+.sampleControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+  padding: 0.5rem 0.9rem;
+}
+.panelBar > span,
+.sampleControls > p,
+.tools > p {
+  font-size: 0.875rem;
+  color: #d9e5db;
+}
+.tools {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.55rem 0.9rem 0.9rem;
+}
+.tools > button {
+  justify-self: start;
+}
+.fallback {
+  position: absolute;
+  top: 0.6rem;
+  left: 0.6rem;
+  padding: 0.25rem 0.55rem;
+  border-radius: 0.4rem;
+  background: #182a32;
+  font-size: 0.85rem;
+}
+.deck button:disabled {
+  opacity: 0.75;
+  cursor: default;
+}
+@media (min-width: 50rem) {
+  .deck {
+    grid-template-columns: minmax(16rem, 0.9fr) minmax(0, 1.55fr);
+  }
+  .console {
+    border-top: none;
+    border-left: 1px solid #536a68;
+  }
+}
+
+.stage[data-silhouette='true'] {
+  filter: grayscale(1);
+}

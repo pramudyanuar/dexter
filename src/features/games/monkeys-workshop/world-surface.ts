@@ -1,0 +1,486 @@
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+import type { SceneButton, SceneText } from './station-face';
+
+const ink = '#203038';
+const ivory = '#fff0d5';
+const gold = '#f6c95b';
+
+function lines(ctx: CanvasRenderingContext2D, text: string, width: number) {
+  const result: string[] = [];
+  let line = '';
+  for (const word of text.split(/\s+/)) {
+    const joined = line ? line + ' ' + word : word;
+    if (line && ctx.measureText(joined).width > width) {
+      result.push(line);
+      line = word;
+    } else {
+      line = joined;
+    }
+  }
+  result.push(line);
+  return result;
+}
+
+function texture(width: number, depth: number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(width * 240);
+  canvas.height = Math.ceil(depth * 240);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas text is unavailable');
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return { ctx, map, w: canvas.width, h: canvas.height };
+}
+
+function plane(map: THREE.CanvasTexture, width: number, depth: number) {
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, depth),
+    new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false }),
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  return mesh;
+}
+
+export function silhouetteMaterial() {
+  return new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false });
+}
+
+export function outline(geometry: THREE.BufferGeometry, color: number) {
+  return new THREE.LineSegments(
+    new THREE.EdgesGeometry(geometry, 17),
+    new THREE.LineBasicMaterial({ color, toneMapped: false }),
+  );
+}
+
+export function worldText(item: SceneText, monochrome = false) {
+  const { width, depth, text, heading, style, active } = item;
+  const { ctx, map, w, h } = texture(width, depth);
+  ctx.textBaseline = 'middle';
+  if (style === 'paper') {
+    ctx.fillStyle = '#f6e3be';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#bd956c';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(8, 8, w - 16, h - 16);
+    ctx.fillStyle = '#82442c';
+    const [badge, ...title] = (heading ?? '').split(' · ');
+    const moon = badge === 'Moon';
+    ctx.beginPath();
+    ctx.arc(w / 2, 44, 17, 0, Math.PI * 2);
+    ctx.fill();
+    if (moon) {
+      ctx.fillStyle = '#f6e3be';
+      ctx.beginPath();
+      ctx.arc(w / 2 + 8, 39, 15, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      for (let i = 0; i < 8; i++) {
+        const angle = (i * Math.PI) / 4;
+        ctx.save();
+        ctx.translate(w / 2, 44);
+        ctx.rotate(angle);
+        ctx.fillRect(21, -1.5, 5, 3);
+        ctx.restore();
+      }
+    }
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#82442c';
+    ctx.font = 'bold 22px Georgia, serif';
+    ctx.fillText(badge ?? '', w / 2, 83);
+    ctx.font = '600 16px system-ui, sans-serif';
+    ctx.fillText(title.join(' · '), w / 2, 110, w - 34);
+    ctx.fillRect(18, 127, w - 36, 2);
+    const bodyHeight = h - (item.diagram ? 239 : 155);
+    let size = 25;
+    ctx.textAlign = 'left';
+    ctx.font = size + 'px Georgia, serif';
+    let copy = lines(ctx, text, w - 42);
+    while (size > 14 && copy.length * size * 1.21 > bodyHeight) {
+      size -= 1;
+      ctx.font = size + 'px Georgia, serif';
+      copy = lines(ctx, text, w - 42);
+    }
+    ctx.fillStyle = '#36271d';
+    copy.forEach((line, index) =>
+      ctx.fillText(line, 21, 142 + size * (index * 1.21 + 0.5), w - 42),
+    );
+    if (item.diagram) {
+      const top = h - 83;
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#825d3e';
+      ctx.strokeRect(25, top, w - 50, 63);
+      ctx.fillStyle = '#82442c';
+      ctx.font = '600 11px system-ui, sans-serif';
+      ctx.fillText('CONTROL LAYOUT', 31, top - 7);
+      for (const part of item.diagram) {
+        const x = w / 2 + part.x * 87;
+        const z = top + 30 + part.z * 47;
+        const width = part.width * 83;
+        const height = part.depth * 43;
+        ctx.beginPath();
+        if (
+          ['pad', 'detent', 'slot', 'token', 'confirm'].includes(part.shape)
+        ) {
+          ctx.ellipse(x, z, width / 2, height / 2, 0, 0, Math.PI * 2);
+        } else {
+          ctx.roundRect(x - width / 2, z - height / 2, width, height, 2);
+        }
+        ctx.stroke();
+      }
+    }
+  } else {
+    if (style === 'indicator') {
+      ctx.fillStyle = monochrome ? '#000000' : active ? gold : '#17343b';
+      ctx.beginPath();
+      ctx.roundRect(0, 0, w, h, 9);
+      ctx.fill();
+      if (monochrome) {
+        ctx.strokeStyle = active ? '#ffffff' : '#969696';
+        ctx.lineWidth = active ? 5 : 2;
+        ctx.stroke();
+      }
+    }
+    ctx.fillStyle = monochrome
+      ? '#eeeeee'
+      : active
+        ? ink
+        : style === 'title'
+          ? gold
+          : ivory;
+    let size = Math.min(style === 'title' ? 47 : 36, h * 0.67);
+    ctx.font = '700 ' + size + 'px system-ui, sans-serif';
+    let copy = lines(ctx, text, w - 12);
+    while (size > 13 && copy.length * size * 1.09 > h - 4) {
+      size -= 1;
+      ctx.font = '700 ' + size + 'px system-ui, sans-serif';
+      copy = lines(ctx, text, w - 12);
+    }
+    ctx.textAlign = 'center';
+    copy.forEach((line, index) =>
+      ctx.fillText(
+        line,
+        w / 2,
+        h / 2 + (index - (copy.length - 1) / 2) * size * 1.09,
+        w - 12,
+      ),
+    );
+  }
+  const mesh = plane(map, width, depth);
+  mesh.position.set(item.x, style === 'paper' ? 0.111 : 0.032, item.z);
+  return mesh;
+}
+
+export function worldButton(
+  button: SceneButton,
+  previous?: SceneButton,
+  monochrome = false,
+) {
+  const { width, depth, x, z, label, shape } = button;
+  const root = new THREE.Group();
+  root.position.set(x, 0, z);
+  const actuator = new THREE.Group();
+  root.add(actuator);
+  const material = (color: number) =>
+    monochrome
+      ? silhouetteMaterial()
+      : new THREE.MeshStandardMaterial({ color, roughness: 0.76 });
+  const edge = (mesh: THREE.Mesh) => {
+    if (monochrome) mesh.add(outline(mesh.geometry, 0x9a9a9a));
+  };
+  const block = (
+    parent: THREE.Object3D,
+    color: number,
+    w: number,
+    h: number,
+    d: number,
+    y: number,
+  ) => {
+    const mesh = new THREE.Mesh(
+      new RoundedBoxGeometry(w, h, d, 2, Math.min(h * 0.32, 0.035)),
+      material(color),
+    );
+    parent.add(mesh);
+    mesh.position.y = y;
+    edge(mesh);
+    return mesh;
+  };
+  const cylinder = (
+    parent: THREE.Object3D,
+    color: number,
+    radius: number,
+    height: number,
+    y: number,
+  ) => {
+    const mesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius, radius, height, 20),
+      material(color),
+    );
+    mesh.position.y = y;
+    parent.add(mesh);
+    edge(mesh);
+    return mesh;
+  };
+  const print = (
+    parent: THREE.Object3D,
+    word: string,
+    w: number,
+    d: number,
+    y: number,
+    fill = '#ffe4ab',
+    frame?: string,
+  ) => {
+    const { ctx, map, w: tw, h: th } = texture(w, d);
+    if (frame) {
+      ctx.strokeStyle = frame;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(6, 6, tw - 12, th - 12);
+    }
+    ctx.fillStyle = monochrome ? '#f1f1f1' : fill;
+    ctx.font =
+      '700 ' + Math.min(th * 0.63, word.length > 3 ? 30 : 46) + 'px system-ui';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(word, tw / 2, th / 2, tw - 5);
+    const mesh = plane(map, w, d);
+    parent.add(mesh);
+    mesh.position.y = y;
+    return mesh;
+  };
+  const hit = (w: number, h: number, d: number, y: number) => {
+    const proxy = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, d),
+      new THREE.MeshBasicMaterial({ visible: false }),
+    );
+    proxy.position.y = y;
+    root.add(proxy);
+    return proxy;
+  };
+
+  let target: THREE.Mesh;
+  const on = Boolean(button.selected);
+  const dark = 0x25363a;
+  const brass = 0xbe8849;
+  const pale = 0xaac3b3;
+  const rust = 0xa33c2c;
+  switch (shape) {
+    case 'cover': {
+      target = block(actuator, 0x813f30, width, 0.095, depth, 0.08);
+      block(actuator, 0xd3ad73, width - 0.055, 0.05, depth - 0.036, 0.026);
+      const title = print(
+        actuator,
+        'FIELD MANUAL',
+        width - 0.09,
+        0.26,
+        0.129,
+        '#f7cb83',
+      );
+      title.position.z = -0.22;
+      print(actuator, 'THREE MONKEYS', width - 0.1, 0.15, 0.129);
+      const seal = cylinder(actuator, brass, 0.11, 0.015, 0.134);
+      seal.position.z = 0.34;
+      const footer = print(actuator, 'WORKSHOP', 0.64, 0.13, 0.13);
+      footer.position.z = 0.56;
+      break;
+    }
+    case 'edge': {
+      const edge = print(
+        root,
+        x < 0 ? '‹' : '›',
+        0.08,
+        0.145,
+        0.119,
+        '#82442c',
+      );
+      edge.position.x = x < 0 ? -0.025 : 0.025;
+      edge.visible = !button.disabled;
+      target = hit(width, 0.03, depth, 0.112);
+      break;
+    }
+    case 'latch':
+      target = block(actuator, brass, width, 0.05, depth, 0.043);
+      print(actuator, 'Close', width, depth - 0.015, 0.07, '#261e19');
+      break;
+    case 'glass': {
+      target = cylinder(root, brass, 0.087, 0.025, 0.031);
+      cylinder(root, 0x1c4249, 0.067, 0.016, 0.048);
+      print(root, '+', 0.125, 0.12, 0.059);
+      const grip = block(root, dark, 0.06, 0.036, 0.11, 0.038);
+      grip.position.set(0.089, 0.038, 0.083);
+      grip.rotation.y = 0.75;
+      break;
+    }
+    case 'detent': {
+      target = hit(width, 0.037, depth, 0.046);
+      print(root, label, 0.12, 0.095, 0.075, on ? '#fff0d5' : '#bbc7ab');
+      break;
+    }
+    case 'switch': {
+      block(root, dark, width, 0.052, depth, 0.026);
+      cylinder(root, on ? 0x8ce3a8 : 0xc4a071, 0.037, 0.017, 0.06).position.z =
+        -depth * 0.34;
+      const lever = block(actuator, brass, 0.065, 0.125, 0.066, 0.083);
+      const knob = block(actuator, on ? pale : rust, 0.12, 0.058, 0.088, 0.156);
+      actuator.rotation.x =
+        previous?.selected === undefined
+          ? on
+            ? -0.62
+            : 0.62
+          : previous.selected
+            ? -0.62
+            : 0.62;
+      target = hit(width, 0.17, depth, 0.09);
+      target.userData.contact = knob;
+      const numeral = print(root, label, 0.083, 0.077, 0.055);
+      numeral.position.z = depth * 0.5 + 0.054;
+      lever.rotation.y = Math.PI / 4;
+      break;
+    }
+    case 'ribbon': {
+      for (const end of [-1, 1]) {
+        const clamp = block(root, dark, width, 0.063, 0.1, 0.031);
+        clamp.position.z = end * depth * 0.42;
+      }
+      const ribbon = new THREE.Group();
+      actuator.add(ribbon);
+      for (let segment = 0; segment < 7; segment++) {
+        const t = segment / 6;
+        const strip = block(
+          ribbon,
+          on ? 0xb6b296 : 0xd3aa72,
+          width * 0.43,
+          0.026,
+          depth / 6,
+          0.08 + Math.sin(Math.PI * t) * 0.038,
+        );
+        strip.position.z = (t - 0.5) * depth * 0.75;
+        strip.rotation.x = Math.cos(t * Math.PI) * 0.26;
+      }
+      print(actuator, label, width * 0.41, 0.12, 0.132, '#283b38');
+      target = hit(width, 0.09, depth, 0.084);
+      break;
+    }
+    case 'nameplate':
+      block(actuator, on ? 0x5e6444 : 0x1d3439, width, 0.04, depth, 0.043);
+      target = hit(width, 0.07, depth, 0.053);
+      print(
+        actuator,
+        label,
+        width - 0.045,
+        depth - 0.01,
+        0.068,
+        on ? '#ffedb8' : '#d9d8b8',
+      );
+      break;
+    case 'slot':
+    case 'token':
+    case 'pad':
+    case 'confirm': {
+      const radius = Math.min(width, depth) * 0.47;
+      const cap =
+        shape === 'slot'
+          ? dark
+          : shape === 'confirm'
+            ? 0xd66e40
+            : on
+              ? brass
+              : pale;
+      cylinder(root, dark, radius + 0.014, 0.031, 0.019);
+      target = cylinder(
+        actuator,
+        cap,
+        radius,
+        shape === 'slot' ? 0.011 : 0.052,
+        0.053,
+      );
+      print(
+        actuator,
+        shape === 'confirm' ? '↵' : label,
+        radius * 1.76,
+        radius * 1.56,
+        shape === 'slot' ? 0.061 : 0.082,
+        shape === 'slot' ? '#ffe4ab' : '#1f2b2c',
+      );
+      if (shape === 'confirm') {
+        const stamp = print(root, 'CONFIRM', 0.35, 0.079, 0.021);
+        stamp.position.z = 0.138;
+      }
+      break;
+    }
+    default: {
+      block(root, dark, width + 0.018, 0.031, depth + 0.018, 0.019);
+      const cap = shape === 'clear' ? 0x537166 : on ? brass : pale;
+      target = block(actuator, cap, width, 0.057, depth, 0.053);
+      print(
+        actuator,
+        label,
+        width - 0.03,
+        depth - 0.024,
+        0.085,
+        shape === 'clear' ? '#fff0d5' : '#1f2b2c',
+      );
+    }
+  }
+
+  const highlight = new THREE.LineLoop(
+    new THREE.BufferGeometry().setFromPoints(
+      [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ].map(
+        ([a, b]) =>
+          new THREE.Vector3(
+            (a * (width + 0.016)) / 2,
+            0.12,
+            (b * (depth + 0.016)) / 2,
+          ),
+      ),
+    ),
+    new THREE.LineBasicMaterial({
+      color: monochrome ? 0xffffff : 0xffdf80,
+      toneMapped: false,
+    }),
+  );
+  highlight.visible = false;
+  root.add(highlight);
+  const update = (
+    focused: boolean,
+    pressed: number,
+    ease: number,
+    disabled = false,
+  ) => {
+    highlight.visible = (focused && !disabled) || (monochrome && on);
+    if (shape === 'switch') {
+      const angle = on ? -0.62 : 0.62;
+      actuator.rotation.x = THREE.MathUtils.lerp(
+        actuator.rotation.x,
+        angle,
+        ease,
+      );
+    } else if (shape === 'block') {
+      actuator.position.y = THREE.MathUtils.lerp(
+        actuator.position.y,
+        (on ? 0.085 : 0) - pressed * 0.026,
+        ease,
+      );
+    } else if (!['cover', 'edge', 'detent', 'slot', 'glass'].includes(shape)) {
+      actuator.position.y = -pressed * 0.027;
+    }
+  };
+  return { root, target, update };
+}
+
+export function disposeSurface(root: THREE.Object3D) {
+  root.traverse((object) => {
+    if (!(object instanceof THREE.Mesh || object instanceof THREE.Line)) return;
+    object.geometry.dispose();
+    const material = object.material as THREE.MeshBasicMaterial;
+    material.map?.dispose();
+    material.dispose();
+  });
+  root.clear();
+}

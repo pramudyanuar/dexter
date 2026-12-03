@@ -9,7 +9,6 @@ import { gomokuGame } from '@/features/games/logic/gomoku';
 import { hkMahjongGame } from '@/features/games/logic/hk-mahjong/game';
 import { karambolGame } from '@/features/games/logic/karambol';
 import { diceGame } from '@/features/games/logic/liarsdice';
-import { monkeysGame } from '@/features/games/logic/monkeys';
 import { pictionaryGame } from '@/features/games/logic/pictionary';
 import { pokerGame } from '@/features/games/logic/poker';
 import { quizGame } from '@/features/games/logic/quiz';
@@ -19,6 +18,7 @@ import { suitGame } from '@/features/games/logic/suit';
 import { unoGame } from '@/features/games/logic/uno';
 import { unoFlipGame, unoNoMercyGame } from '@/features/games/logic/unox';
 import { werewolfGame } from '@/features/games/logic/werewolf';
+import { monkeysRoom } from '@/features/games/monkeys-workshop/adapter';
 import type { GameDef } from '@/features/rooms/game';
 import type { GameId } from '@/features/rooms/types';
 
@@ -30,7 +30,7 @@ export const GAMES: Record<GameId, GameDef> = {
   dart: dartGame as GameDef,
   remo: remoGame as GameDef,
   werewolf: werewolfGame as GameDef,
-  monkeys: monkeysGame as GameDef,
+  monkeys: monkeysRoom as GameDef,
   unoflip: unoFlipGame as GameDef,
   unomercy: unoNoMercyGame as GameDef,
   battleship: battleshipGame as GameDef,
