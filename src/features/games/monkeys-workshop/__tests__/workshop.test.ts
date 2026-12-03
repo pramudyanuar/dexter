@@ -149,19 +149,6 @@ function roomWith(...kinds: typeof FAMILY_IDS) {
     now,
   );
   room = start(room, seats[0], rng(517), now);
-  const initial = view(room, 0).round;
-  expect(() =>
-    act(room, seats[0], { t: 'ready', round: initial }, undefined, now),
-  ).toThrow('practice exchange');
-  for (const [step, seat] of [2, 1, 2, 0, 0].entries()) {
-    room = act(
-      room,
-      seats[seat],
-      { t: 'training', round: initial, step, index: step === 3 ? 1 : 0 },
-      undefined,
-      now,
-    );
-  }
   for (const [seat, token] of seats.entries())
     room = act(
       room,

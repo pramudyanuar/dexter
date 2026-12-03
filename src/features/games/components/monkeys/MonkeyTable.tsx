@@ -300,52 +300,6 @@ const TIPS: Record<Role, string[]> = {
   ],
 };
 
-function Training({ role }: { role: Role }) {
-  const [signs, setSigns] = React.useState<Gesture[]>([]);
-  const [cut, setCut] = React.useState<boolean[]>([false, false, false]);
-  if (role === 'mute')
-    return (
-      <div>
-        <p className='mb-2 text-xs text-[var(--mute)]'>
-          Try the wheel. Nothing is sent yet.
-        </p>
-        <GestureWheel
-          onSign={(g) => setSigns((s) => [...s, g].slice(-6))}
-          last={
-            signs.length
-              ? { seq: signs.length, g: signs.at(-1)!, at: 0 }
-              : undefined
-          }
-          disabled={false}
-        />
-        <p className='mt-2 text-center text-xs text-[var(--mute)]'>
-          {signs.map((g) => GESTURE_INFO[g].glyph).join(' ') || 'Tap a gesture'}
-        </p>
-      </div>
-    );
-  if (role === 'blind')
-    return (
-      <div className='a-wobble [filter:grayscale(1)_blur(0.5px)]'>
-        <p className='mb-2 text-xs text-[var(--mute)]'>
-          This is how you see things. Try cutting a wire.
-        </p>
-        <BombModules
-          mods={[{ id: 0, kind: 'wires', solved: false, count: 3, cut }]}
-          look='blind'
-          act={(_m, _a, e) => setCut((c) => c.map((x, k) => x || k === e?.i))}
-        />
-      </div>
-    );
-  return (
-    <div className='space-y-3'>
-      <p className='text-xs text-[var(--mute)]'>
-        These are the Mute Monkey’s gestures:
-      </p>
-      <GestureLegend />
-    </div>
-  );
-}
-
 function Briefing({
   view,
   api,
@@ -375,30 +329,24 @@ function Briefing({
           title={info.title}
         />
       </header>
-      <div className='grid gap-4 md:grid-cols-2'>
-        <section className='rounded-2xl border border-line bg-surface/50 p-4'>
-          <h2 className='mb-2 text-sm font-semibold'>Your job</h2>
-          <ul className='list-disc space-y-1.5 pl-5 text-sm'>
-            {TIPS[role].map((t) => (
-              <li key={t}>{t}</li>
-            ))}
-          </ul>
-          <p className='mt-3 text-xs text-[var(--mute)]'>{info.cannot}</p>
-          {view.voice && (
-            <div className='mt-3'>
-              <VoiceBar
-                voice={voice}
-                dir={view.voice.dir}
-                dark={role === 'blind'}
-              />
-            </div>
-          )}
-        </section>
-        <section className='rounded-2xl border border-line bg-surface/50 p-4'>
-          <h2 className='mb-2 text-sm font-semibold'>Try it</h2>
-          <Training role={role} />
-        </section>
-      </div>
+      <section className='rounded-2xl border border-line bg-surface/50 p-4'>
+        <h2 className='mb-2 text-sm font-semibold'>Your job</h2>
+        <ul className='list-disc space-y-1.5 pl-5 text-sm'>
+          {TIPS[role].map((t) => (
+            <li key={t}>{t}</li>
+          ))}
+        </ul>
+        <p className='mt-3 text-xs text-[var(--mute)]'>{info.cannot}</p>
+        {view.voice && (
+          <div className='mt-3'>
+            <VoiceBar
+              voice={voice}
+              dir={view.voice.dir}
+              dark={role === 'blind'}
+            />
+          </div>
+        )}
+      </section>
       <section className='mt-4 flex flex-wrap items-center justify-center gap-4 text-sm'>
         {view.roles.map((r, s) => (
           <span key={s} className='flex items-center gap-2'>

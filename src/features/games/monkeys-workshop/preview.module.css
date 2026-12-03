@@ -139,10 +139,6 @@
   opacity: 0.75;
   cursor: default;
 }
-.form {
-  margin-top: 1.2rem;
-  scroll-margin-top: 3.75rem;
-}
 @media (min-width: 50rem) {
   .deck {
     grid-template-columns: minmax(16rem, 0.9fr) minmax(0, 1.55fr);

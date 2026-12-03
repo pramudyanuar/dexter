@@ -31,10 +31,9 @@ import { WorkshopBook, WorkshopSignals } from './WorkshopTools';
 
 type Api = ReturnType<typeof useRoom>;
 const GUIDE: Record<Role, string> = {
-  blind:
-    'Only you can operate the case. Choose a panel and follow the directions from Eyes & voice.',
-  mute: 'Find the panel in your rulebook. When Eyes & voice signals Sun or Moon, send the matching rule steps.',
-  deaf: 'Read the panel badge. Ask Manual for its rule, interpret the marks, then tell Hands what to do.',
+  blind: 'Operate the case using the directions from Eyes & voice.',
+  mute: 'Look up the panel in your rulebook and use gestures to share the rule.',
+  deaf: 'Read the panel, ask Manual for its rule, and guide Hands.',
 };
 
 function ClueDisplay({ clue, reduced }: { clue: Clue; reduced: boolean }) {
@@ -133,6 +132,7 @@ export default function WorkshopTable({
   );
   const [motionPreference, setMotionPreference] = React.useState(false);
   const [consent, setConsent] = React.useState(false);
+  const readyAfterVoice = React.useRef(false);
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState('');
   const inFlight = React.useRef(false);
@@ -163,6 +163,8 @@ export default function WorkshopTable({
 
   const role = view.role;
   const voice = useVoice(r.session, consent ? view.voice : null, volume);
+  const preparing = view.phase === 'briefing';
+  const ready = view.ready[r.session?.you ?? -1];
   const playing = view.phase === 'playing';
   const hasScene = !flat && !fallback;
   const over =
@@ -215,6 +217,23 @@ export default function WorkshopTable({
       setPending(false);
     }
   };
+
+  const markReady = () => {
+    if (audioReady) {
+      void send({ t: 'ready', audioReady: true });
+      return;
+    }
+    readyAfterVoice.current = true;
+    setConsent(true);
+  };
+  const confirmVoiceReady = React.useEffectEvent(() => {
+    if (!readyAfterVoice.current) return;
+    readyAfterVoice.current = false;
+    void send({ t: 'ready', audioReady: true });
+  });
+  React.useEffect(() => {
+    if (preparing && audioReady && !ready && !view.paused) confirmVoiceReady();
+  }, [preparing, audioReady, ready, view.paused]);
 
   const operateModule = (
     module: number,
@@ -344,7 +363,7 @@ export default function WorkshopTable({
         </p>
       )}
 
-      {view.voice && !over && (
+      {view.voice && !over && (!preparing || (consent && !audioReady)) && (
         <div className={styles.voice}>
           {!consent ? (
             <button onClick={() => setConsent(true)}>
@@ -382,7 +401,7 @@ export default function WorkshopTable({
         </div>
       )}
 
-      {hasScene && (
+      {hasScene && !preparing && (
         <div className={styles.scene}>
           <WorkshopStage
             key={role + '-' + view.round}
@@ -452,108 +471,23 @@ export default function WorkshopTable({
         </div>
       ) : !playing ? (
         <div className={styles.workbench}>
-          <h2>{view.phase === 'countdown' ? 'Get ready' : 'Briefing'}</h2>
-          {view.phase === 'countdown' ? (
+          {preparing ? (
+            <>
+              <p>{GUIDE[role]}</p>
+              <p role='status'>{view.ready.filter(Boolean).length}/3 ready</p>
+              <button
+                disabled={
+                  ready || pending || view.paused || (consent && !audioReady)
+                }
+                onClick={markReady}
+              >
+                {ready ? 'Waiting for teammates?' : 'I?m ready'}
+              </button>
+            </>
+          ) : (
             <p role='status'>
               Case opens in {Math.max(1, Math.ceil(countdown / 1000))}.
             </p>
-          ) : (
-            <>
-              <p>{GUIDE[role]}</p>
-              {view.training === 5 ? (
-                <p role='status'>Practice exchange complete.</p>
-              ) : (
-                <div aria-live='polite'>
-                  {role === 'deaf' && view.training === 0 && (
-                    <p>Practice badge: Moon.</p>
-                  )}
-                  {role === 'deaf' && view.training === 0 && (
-                    <button
-                      disabled={pending || view.paused}
-                      onClick={() => void send({ t: 'training', step: 0 })}
-                    >
-                      Ask Manual about Moon
-                    </button>
-                  )}
-                  {role === 'mute' && view.training === 1 && (
-                    <p>
-                      Eyes & voice asked about Moon. Moon rule: second, then
-                      first.
-                    </p>
-                  )}
-                  {role === 'mute' && view.training === 1 && (
-                    <button
-                      disabled={pending || view.paused}
-                      onClick={() => void send({ t: 'training', step: 1 })}
-                    >
-                      Signal Two, then One
-                    </button>
-                  )}
-                  {role === 'deaf' && view.training === 2 && (
-                    <p>
-                      Manual signaled Two, then One.{' '}
-                      {view.assist
-                        ? 'Send the order to Hands.'
-                        : 'Say “second, then first” into your microphone.'}
-                    </p>
-                  )}
-                  {role === 'deaf' && view.training === 2 && (
-                    <button
-                      disabled={pending || view.paused || !audioReady}
-                      onClick={() => void send({ t: 'training', step: 2 })}
-                    >
-                      {view.assist ? 'Send directions' : 'Directions spoken'}
-                    </button>
-                  )}
-                  {role === 'blind' && view.training >= 3 && (
-                    <>
-                      <p>
-                        {view.assist
-                          ? 'Directions from Eyes & voice: second, then first.'
-                          : 'Follow the directions you heard.'}
-                      </p>
-                      <div className='flex gap-2'>
-                        {[0, 1].map((index) => (
-                          <button
-                            key={index}
-                            disabled={pending || view.paused || !audioReady}
-                            onClick={() =>
-                              void send({
-                                t: 'training',
-                                step: view.training,
-                                index,
-                              })
-                            }
-                          >
-                            Position {index + 1}
-                          </button>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                  {((role === 'deaf' &&
-                    view.training !== 0 &&
-                    view.training !== 2) ||
-                    (role === 'mute' && view.training !== 1) ||
-                    (role === 'blind' && view.training < 3)) && (
-                    <p>Waiting for your teammate.</p>
-                  )}
-                </div>
-              )}
-              <p>{view.ready.filter(Boolean).length}/3 ready</p>
-              <button
-                disabled={
-                  !audioReady ||
-                  view.training !== 5 ||
-                  pending ||
-                  view.paused ||
-                  view.ready[r.session?.you ?? -1]
-                }
-                onClick={() => void send({ t: 'ready', audioReady })}
-              >
-                Ready
-              </button>
-            </>
           )}
         </div>
       ) : !hasScene ? (

@@ -279,8 +279,6 @@ export function moveWorkshop(
     return { ...s, training: step + 1 };
   }
   if (s.phase === 'briefing' && move.t === 'ready') {
-    if (s.training !== 5)
-      return fail('Finish the practice exchange first.', 409);
     if (s.ready[seat]) return s;
     if (!s.settings.assist && role !== 'mute' && move.audioReady !== true)
       return fail('Test voice before starting strict mode.');

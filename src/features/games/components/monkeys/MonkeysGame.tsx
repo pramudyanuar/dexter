@@ -12,7 +12,6 @@ import MonkeyLobby from '@/features/games/components/monkeys/MonkeyLobby';
 import MonkeyTable from '@/features/games/components/monkeys/MonkeyTable';
 import type { MonkeyView } from '@/features/games/logic/monkeys';
 import type { WorkshopView } from '@/features/games/monkeys-workshop/game';
-import WorkshopPreview from '@/features/games/monkeys-workshop/WorkshopPreview';
 import WorkshopTable from '@/features/games/monkeys-workshop/WorkshopTable';
 import { Removed } from '@/features/rooms/components/RoomGate';
 import RoomLobby from '@/features/rooms/components/RoomLobby';
@@ -24,26 +23,23 @@ function Monkeys() {
 
   if (!r.session) {
     return (
-      <div className={styles.entry}>
-        <WorkshopPreview />
-        <section
-          id='monkeys-room-entry'
-          className={styles.form}
-          aria-label='Masuk room Three Monkeys'
-        >
-          <RoomLobby
-            compact
-            heading='Buat atau gabung room'
-            blurb='Bagikan kode room ke dua teman, atau masuk dengan kode dari host.'
-            busy={r.busy}
-            error={r.error}
-            name={r.name}
-            onName={r.setName}
-            onCreate={r.create}
-            onJoin={r.join}
-          />
-        </section>
-      </div>
+      <section
+        id='monkeys-room-entry'
+        className={styles.entry}
+        aria-label='Masuk room Three Monkeys'
+      >
+        <RoomLobby
+          compact
+          heading='Buat atau gabung room'
+          blurb='Bagikan kode room ke dua teman, atau masuk dengan kode dari host.'
+          busy={r.busy}
+          error={r.error}
+          name={r.name}
+          onName={r.setName}
+          onCreate={r.create}
+          onJoin={r.join}
+        />
+      </section>
     );
   }
 
