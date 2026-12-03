@@ -280,8 +280,6 @@ export function moveWorkshop(
   }
   if (s.phase === 'briefing' && move.t === 'ready') {
     if (s.ready[seat]) return s;
-    if (!s.settings.assist && role !== 'mute' && move.audioReady !== true)
-      return fail('Test voice before starting strict mode.');
     const ready = s.ready.map((v, i) => v || i === seat);
     if (!ready.every(Boolean)) return { ...s, ready };
     const seconds =

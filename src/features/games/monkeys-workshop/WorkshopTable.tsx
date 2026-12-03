@@ -132,7 +132,6 @@ export default function WorkshopTable({
   );
   const [motionPreference, setMotionPreference] = React.useState(false);
   const [consent, setConsent] = React.useState(false);
-  const readyAfterVoice = React.useRef(false);
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState('');
   const inFlight = React.useRef(false);
@@ -189,12 +188,6 @@ export default function WorkshopTable({
       (item) => item.from === role && item.to === to && item.module === active,
     )?.sign;
   const modulesSolved = view.layout.filter((m) => m.solved).length;
-  const audioReady =
-    !view.voice ||
-    (voice.status === 'live' &&
-      !voice.blocked &&
-      !voice.muted &&
-      !voice.deafened);
 
   const send = async (packet: Record<string, unknown>) => {
     if (inFlight.current) return;
@@ -217,23 +210,6 @@ export default function WorkshopTable({
       setPending(false);
     }
   };
-
-  const markReady = () => {
-    if (audioReady) {
-      void send({ t: 'ready', audioReady: true });
-      return;
-    }
-    readyAfterVoice.current = true;
-    setConsent(true);
-  };
-  const confirmVoiceReady = React.useEffectEvent(() => {
-    if (!readyAfterVoice.current) return;
-    readyAfterVoice.current = false;
-    void send({ t: 'ready', audioReady: true });
-  });
-  React.useEffect(() => {
-    if (preparing && audioReady && !ready && !view.paused) confirmVoiceReady();
-  }, [preparing, audioReady, ready, view.paused]);
 
   const operateModule = (
     module: number,
@@ -363,7 +339,7 @@ export default function WorkshopTable({
         </p>
       )}
 
-      {view.voice && !over && (!preparing || (consent && !audioReady)) && (
+      {view.voice && playing && (
         <div className={styles.voice}>
           {!consent ? (
             <button onClick={() => setConsent(true)}>
@@ -476,10 +452,8 @@ export default function WorkshopTable({
               <p>{GUIDE[role]}</p>
               <p role='status'>{view.ready.filter(Boolean).length}/3 ready</p>
               <button
-                disabled={
-                  ready || pending || view.paused || (consent && !audioReady)
-                }
-                onClick={markReady}
+                disabled={ready || pending || view.paused}
+                onClick={() => void send({ t: 'ready' })}
               >
                 {ready ? 'Waiting for teammates?' : 'I?m ready'}
               </button>
