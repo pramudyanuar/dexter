@@ -158,6 +158,14 @@ The room engine's `GameDef` contract handles start, moves, completion, rematches
 4. **Game adapters and results.** Add Dart and Sekata controls next. For Remi, Werewolf, and Three Monkeys, formally verify each screen and phone projection against the game's hidden information rules. Build rankings and replay controls from server-derived results. Keep Mahjong Solitaire available as a solo game and treat Mahjong Hong Kong as its own multiplayer integration.
 5. **Device and deployment tests.** Exercise duplicate and simultaneous inputs, reconnection, private views, keyboard and remote focus, iOS Safari, and Android TV across the supported controller games.
 
+## Uji koneksi Gelud
+
+Pilih **Metode koneksi room** saat membuat room di `/games/gelud`. Kedua pemain memakai metode yang dipilih host sepanjang room itu. Buat room baru untuk membandingkan metode lain.
+
+- **WebRTC** memakai ICE normal, termasuk TURN jika tersedia. **WebRTC · TURN/TLS 443** membatasi ICE ke relay TURN/TLS TCP port 443 yang ada di `NEXT_PUBLIC_TURN_URL`.
+- **WebSocket (WSS)** memakai WebSocket Vercel Functions dan Upstash Redis Pub/Sub. **HTTPS long polling** memakai API Gelud dan Upstash Redis. Kedua relay memakai konfigurasi Redis server yang sama dengan Trap Tails. HTTPS bisa diuji dengan penyimpanan memori pada `next dev`. Pengujian WSS melalui halaman game memerlukan runtime Vercel yang mendukung upgrade WebSocket.
+- Panel duel mencatat waktu sampai lawan tersambung dan jumlah koneksi putus. Pemain 2 juga melihat p50 dan p95 waktu dari input dikirim sampai state yang mengonfirmasinya digambar, dihitung dari hingga 120 sampel terakhir.
+
 ## Snake on Vercel
 
 The Snake page at `/games/snake` includes Classic, Harian, and a shared 1v1 Duel arena. Duel uses Supabase Postgres for room codes, public rooms, matchmaking, and WebRTC setup. The host browser runs the match over a WebRTC data channel, and the duel ends when either player leaves.

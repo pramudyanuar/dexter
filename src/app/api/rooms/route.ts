@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 
+import { geludConnection } from '@/features/games/components/gelud/network';
 import { chessOptions } from '@/features/games/logic/chess';
 import { workshopOptions } from '@/features/games/monkeys-workshop/shared';
 import { newCode, newToken } from '@/features/rooms/codes';
@@ -105,6 +106,9 @@ export async function POST(req: Request) {
       ...(gameOpts ?? {}),
       ...workshopDefaults,
       ...(game === 'chess' ? chessOptions(body?.options) : {}),
+      ...(game === 'gelud'
+        ? { connection: geludConnection(body?.options) }
+        : {}),
       ...roomOpts,
     };
 

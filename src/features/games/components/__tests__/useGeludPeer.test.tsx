@@ -17,7 +17,7 @@ class Peer {
   };
   close = jest.fn();
 
-  constructor() {
+  constructor(readonly config: RTCConfiguration) {
     Peer.peers.push(this);
   }
 
@@ -47,7 +47,7 @@ const signal = (attempt: string): Signal => ({
   at: 0,
 });
 
-function setup(you: number) {
+function setup(you: number, turnOnly = false) {
   const inbox: Signal[] = [];
   const posted: { kind: Signal['kind']; attempt: string }[] = [];
   let failFirstIce = true;
@@ -69,6 +69,7 @@ function setup(you: number) {
       you,
       match: 0,
       active: true,
+      turnOnly,
       onMessage: () => undefined,
     }),
   );
@@ -95,6 +96,26 @@ afterEach(() => {
 const advance = async (ms: number) => {
   await act(async () => jest.advanceTimersByTimeAsync(ms));
 };
+
+it('forces the TURN test onto configured TLS/TCP relays on port 443', async () => {
+  const oldUrls = process.env.NEXT_PUBLIC_TURN_URL;
+  process.env.NEXT_PUBLIC_TURN_URL =
+    'turn:relay.example:443?transport=tcp,turns:relay.example:5349,turns:relay.example:443?transport=tcp';
+  const { inbox, unmount } = setup(0, true);
+  try {
+    await advance(0);
+    inbox.push(signal('turn'));
+    await advance(750);
+    expect(Peer.peers[0].config).toMatchObject({
+      iceTransportPolicy: 'relay',
+      iceServers: [{ urls: ['turns:relay.example:443?transport=tcp'] }],
+    });
+  } finally {
+    unmount();
+    if (oldUrls === undefined) delete process.env.NEXT_PUBLIC_TURN_URL;
+    else process.env.NEXT_PUBLIC_TURN_URL = oldUrls;
+  }
+});
 
 it('retries an ICE write, allows a brief disconnect, and ignores an older attempt', async () => {
   const { result, posted, inbox, unmount } = setup(0);

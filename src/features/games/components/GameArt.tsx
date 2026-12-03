@@ -1862,124 +1862,27 @@ function Wolf3d() {
 
 function Gelud() {
   return (
-    <Frame bg='#CFECE8'>
-      {/* Paper hills & corrugated dojo floor */}
-      <path d='M0 68 Q40 48 80 62 T160 58 L160 68 L0 68 Z' fill='#8CBF5A' />
-      <rect y='68' width='160' height='32' fill='#8B6A4A' />
-      <rect y='68' width='160' height='4' fill='#FFD666' />
-      {/* Paper HP bars */}
-      <rect
-        x='14'
-        y='10'
-        width='52'
-        height='6'
-        rx='2'
-        fill='#2BAA92'
-        stroke='#3B281B'
-        strokeWidth='1.2'
-      />
-      <rect
-        x='94'
-        y='10'
-        width='52'
-        height='6'
-        rx='2'
-        fill='#D94B4B'
-        stroke='#3B281B'
-        strokeWidth='1.2'
-      />
-      {/* P1 Papercraft Fighter */}
+    <Frame>
+      <rect width='160' height='68' fill='#151624' />
+      <rect y='68' width='160' height='32' fill='#242535' />
+      {/* Health bars */}
+      <rect x='14' y='10' width='52' height='5' rx='2' fill='#5b8def' />
+      <rect x='94' y='10' width='52' height='5' rx='2' fill='#e5606a' />
+      {/* P1 (Blue) */}
       <g className={move('group-hover:translate-x-2')}>
-        <rect
-          x='40'
-          y='46'
-          width='14'
-          height='22'
-          rx='2'
-          fill='#2BAA92'
-          stroke='#3B281B'
-          strokeWidth='1.3'
-        />
-        <rect
-          x='36'
-          y='26'
-          width='22'
-          height='19'
-          rx='3'
-          fill='#F8E9C8'
-          stroke='#3B281B'
-          strokeWidth='1.3'
-        />
-        <rect
-          x='35'
-          y='26'
-          width='24'
-          height='5'
-          fill='#FFD666'
-          stroke='#3B281B'
-          strokeWidth='1'
-        />
-        <circle cx='50' cy='36' r='2' fill='#3B281B' />
-        <rect
-          x='52'
-          y='49'
-          width='16'
-          height='6'
-          rx='2'
-          fill='#FF8A61'
-          stroke='#3B281B'
-          strokeWidth='1.2'
-        />
+        <rect x='40' y='44' width='14' height='24' rx='2' fill='#5b8def' />
+        <circle cx='47' cy='36' r='7' fill='#f1c7a4' />
+        <rect x='40' y='31' width='14' height='3' fill='#e4b34a' />
+        <rect x='52' y='48' width='16' height='5' rx='2' fill='#f1c7a4' />
       </g>
-      {/* Folded origami star impact */}
-      <polygon
-        points='80,41 82.5,47 89,47.5 84,51.5 85.5,58 80,54.5 74.5,58 76,51.5 71,47.5 77.5,47'
-        fill='#FFD666'
-        stroke='#3B281B'
-        strokeWidth='1.1'
-      />
-      {/* P2 Papercraft Fighter */}
+      {/* Impact spark */}
+      <circle cx='80' cy='50' r='5' fill='#e4b34a' opacity='0.85' />
+      {/* P2 (Red) */}
       <g className={move('group-hover:-translate-x-2')}>
-        <rect
-          x='106'
-          y='46'
-          width='14'
-          height='22'
-          rx='2'
-          fill='#D94B4B'
-          stroke='#3B281B'
-          strokeWidth='1.3'
-        />
-        <rect
-          x='102'
-          y='26'
-          width='22'
-          height='19'
-          rx='3'
-          fill='#F8E9C8'
-          stroke='#3B281B'
-          strokeWidth='1.3'
-        />
-        <rect
-          x='101'
-          y='26'
-          width='24'
-          height='5'
-          fill='#8B5CCB'
-          stroke='#3B281B'
-          strokeWidth='1'
-        />
-        <circle cx='110' cy='36' r='2' fill='#3B281B' />
-        <rect
-          x='92'
-          y='49'
-          width='16'
-          height='6'
-          rx='2'
-          fill='#FF8A61'
-          stroke='#3B281B'
-          strokeWidth='1.2'
-        />
+        <rect x='106' y='44' width='14' height='24' rx='2' fill='#e5606a' />
+        <circle cx='113' cy='36' r='7' fill='#f1c7a4' />
+        <rect x='106' y='31' width='14' height='3' fill='#e9eaee' />
+        <rect x='92' y='48' width='16' height='5' rx='2' fill='#f1c7a4' />
       </g>
     </Frame>
   );
