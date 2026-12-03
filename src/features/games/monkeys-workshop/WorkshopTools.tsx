@@ -20,7 +20,7 @@ import * as React from 'react';
 import styles from './tools.module.css';
 
 import { handPose } from './gestures';
-import { rulebookInstruction } from './shared';
+import { rulebookInstruction, type Rules } from './shared';
 
 const glyphs = {
   count: Hash,
@@ -141,7 +141,7 @@ export function WorkshopBook({
 }: {
   active: number;
   titles: string[];
-  rules: readonly [string, string];
+  rules: Rules;
   open: boolean;
   setOpen: (open: boolean) => void;
   turnTo: (index: number) => void;

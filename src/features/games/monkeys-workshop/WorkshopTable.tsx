@@ -549,7 +549,7 @@ export default function WorkshopTable({
           )}
           {clue && (
             <div className={styles.clue}>
-              <strong>{clue.badge} badge</strong>
+              {clue.badge && <strong>{clue.badge} badge</strong>}
               <ClueDisplay
                 key={active}
                 clue={clue}

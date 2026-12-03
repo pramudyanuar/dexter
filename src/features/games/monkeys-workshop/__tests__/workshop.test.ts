@@ -189,6 +189,38 @@ it('starts a Strict round when all seats are ready without voice', () => {
   expect(view(sweep(room, now + 3000), 0).phase).toBe('playing');
 });
 
+it('keeps new panel instructions single and role-private', () => {
+  const room = roomWith('M25', 'M26', 'M27');
+  const hands = view(room, 0);
+  const manual = view(room, 1);
+  const eyes = view(room, 2);
+  expect(hands.panels?.map(({ control }) => control)).toEqual(
+    expect.arrayContaining(['cables', 'piano', 'counters']),
+  );
+  expect(manual.manual?.every((rules) => rules.length === 1)).toBe(true);
+  expect(eyes.clues?.every((clue) => clue.badge === undefined)).toBe(true);
+  expect(hands.manual).toBeUndefined();
+  expect(eyes.manual).toBeUndefined();
+});
+
+it('leaves a wrong cable intact and rejects duplicate cuts', () => {
+  const cable = generate('M25', 0, 2, rng(38));
+  expect(operate(cable, 'cut', -1, undefined)).toBeNull();
+  const wrong = Array.from({ length: cable.panel.size }, (_, i) => i).find(
+    (i) => !cable.target.includes(i),
+  );
+  expect(operate(cable, 'cut', wrong, undefined)).toMatchObject({
+    panel: { values: [], solved: false },
+    strike: true,
+  });
+  const first = cable.target[0];
+  const cut = operate(cable, 'cut', first, undefined)!;
+  expect(cut.panel.values).toEqual([first]);
+  expect(
+    operate({ ...cable, panel: cut.panel }, 'cut', first, undefined),
+  ).toBeNull();
+});
+
 describe.each(FAMILY_IDS)('%s', (family) => {
   it('generates 100 reproducible, solvable seeds per difficulty', () => {
     for (const difficulty of [1, 2, 3]) {

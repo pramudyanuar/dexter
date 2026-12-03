@@ -135,7 +135,7 @@ export type PanelProfile = Pick<
 >;
 
 export interface Clue {
-  badge: 'Sun' | 'Moon';
+  badge?: 'Sun' | 'Moon';
   prompt: string;
   marks: string[];
   grid?: number;
@@ -143,8 +143,12 @@ export interface Clue {
   replay?: boolean;
 }
 
-export function rulebookInstruction([sun, moon]: readonly [string, string]) {
-  return `When the panel shows Sun: ${sun}\nWhen the panel shows Moon: ${moon}`;
+export type Rules = readonly [string, string?];
+
+export function rulebookInstruction([sun, moon]: Rules) {
+  return moon
+    ? `When the panel shows Sun: ${sun}\nWhen the panel shows Moon: ${moon}`
+    : sun;
 }
 
 export const SIGNS = [
@@ -161,6 +165,7 @@ export const SIGNS = [
   'Double',
   'Set',
   'Tap',
+  'Cut',
   'Place',
   'Confirm',
   'Clear',
@@ -176,6 +181,7 @@ export const SIGNS = [
   'Right',
   'Oldest',
   'Smallest',
+  'Largest',
   'Yes',
   'No',
   'Repeat',
@@ -196,6 +202,7 @@ export const ACK = ['Point', 'Yes', 'No', 'Repeat'] as const;
 export const ASSIST = [
   'Set',
   'Tap',
+  'Cut',
   'Place',
   'Confirm',
   'Clear',

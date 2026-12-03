@@ -8,6 +8,7 @@ import {
   type Panel,
   type PanelProfile,
   rulebookInstruction,
+  type Rules,
   type Signal,
 } from './shared';
 
@@ -84,7 +85,7 @@ export interface StationProps {
   layout: readonly PanelProfile[];
   panels?: readonly Panel[];
   clue?: Clue;
-  rules?: readonly [string, string];
+  rules?: Rules;
   bookOpen: boolean;
   setBookOpen: (open: boolean) => void;
   locked?: boolean;
@@ -461,8 +462,8 @@ export function stationFace(
 
   if (clue) {
     label(
-      clue.badge +
-        ' · Panel ' +
+      (clue.badge ? clue.badge + ' · ' : '') +
+        'Panel ' +
         (p.active + 1) +
         (profile ? ' · ' + profile.family : ''),
       -0.52,
