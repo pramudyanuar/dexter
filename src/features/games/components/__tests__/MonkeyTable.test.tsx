@@ -72,22 +72,23 @@ function show(state: MonkeyState, you: number, extra: Partial<RoomView> = {}) {
 }
 
 describe('the briefing', () => {
-  it('tells each monkey its role and sends ready', () => {
-    const s = g.start(3, () => 0.4, cfg());
-    const { r } = show(s, MUTE);
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-      'Mute Monkey',
-    );
-    fireEvent.click(screen.getByRole('button', { name: /ready/i }));
-    expect(r.move).toHaveBeenCalledWith({ t: 'ready' });
-  });
-
-  it('lets the Mute Monkey practise the wheel without sending anything', () => {
-    const s = g.start(3, () => 0.4, cfg());
-    const { r } = show(s, MUTE);
-    fireEvent.click(screen.getByRole('button', { name: 'Two fingers' }));
-    expect(r.move).not.toHaveBeenCalled();
-  });
+  it.each([
+    [BLIND, 'Blind Monkey'],
+    [MUTE, 'Mute Monkey'],
+    [DEAF, 'Deaf Monkey'],
+  ])(
+    'shows the instructions and lets seat %i get ready without practice',
+    (seat, role) => {
+      const s = g.start(3, () => 0.4, cfg());
+      const { r } = show(s, seat);
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(role);
+      expect(screen.getByRole('heading', { name: 'Your job' })).toBeVisible();
+      expect(screen.queryByRole('heading', { name: 'Try it' })).toBeNull();
+      expect(screen.queryByRole('group', { name: 'Gesture wheel' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: /ready/i }));
+      expect(r.move).toHaveBeenCalledWith({ t: 'ready' });
+    },
+  );
 });
 
 describe('the Mute Monkey', () => {
