@@ -135,6 +135,10 @@ export interface Clue {
   replay?: boolean;
 }
 
+export function rulebookInstruction([sun, moon]: readonly [string, string]) {
+  return `When the panel shows Sun: ${sun}\nWhen the panel shows Moon: ${moon}`;
+}
+
 export const SIGNS = [
   'Sun',
   'Moon',

@@ -65,61 +65,47 @@ export function worldText(item: SceneText, monochrome = false) {
     ctx.strokeStyle = '#bd956c';
     ctx.lineWidth = 3;
     ctx.strokeRect(8, 8, w - 16, h - 16);
-    ctx.fillStyle = '#82442c';
-    const [badge, ...title] = (heading ?? '').split(' · ');
-    const moon = badge === 'Moon';
-    ctx.beginPath();
-    ctx.arc(w / 2, 44, 17, 0, Math.PI * 2);
-    ctx.fill();
-    if (moon) {
-      ctx.fillStyle = '#f6e3be';
-      ctx.beginPath();
-      ctx.arc(w / 2 + 8, 39, 15, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      for (let i = 0; i < 8; i++) {
-        const angle = (i * Math.PI) / 4;
-        ctx.save();
-        ctx.translate(w / 2, 44);
-        ctx.rotate(angle);
-        ctx.fillRect(21, -1.5, 5, 3);
-        ctx.restore();
-      }
-    }
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#82442c';
-    ctx.font = 'bold 22px Georgia, serif';
-    ctx.fillText(badge ?? '', w / 2, 83);
-    ctx.font = '600 16px system-ui, sans-serif';
-    ctx.fillText(title.join(' · '), w / 2, 110, w - 34);
-    ctx.fillRect(18, 127, w - 36, 2);
-    const bodyHeight = h - (item.diagram ? 239 : 155);
-    let size = 25;
-    ctx.textAlign = 'left';
-    ctx.font = size + 'px Georgia, serif';
-    let copy = lines(ctx, text, w - 42);
-    while (size > 14 && copy.length * size * 1.21 > bodyHeight) {
-      size -= 1;
+    if (heading) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#82442c';
+      ctx.font = 'bold 22px Georgia, serif';
+      const title = lines(ctx, heading, w - 38);
+      title.forEach((line, index) =>
+        ctx.fillText(line, w / 2, 35 + index * 25, w - 38),
+      );
+      const bodyTop = 48 + title.length * 25;
+      ctx.fillRect(18, bodyTop - 9, w - 36, 2);
+
+      const wrap = () =>
+        text.split('\n').flatMap((paragraph) => lines(ctx, paragraph, w - 42));
+      let size = 23;
+      ctx.textAlign = 'left';
       ctx.font = size + 'px Georgia, serif';
-      copy = lines(ctx, text, w - 42);
+      let copy = wrap();
+      while (size > 12 && copy.length * size * 1.25 > h - bodyTop - 18) {
+        size -= 1;
+        ctx.font = size + 'px Georgia, serif';
+        copy = wrap();
+      }
+      ctx.fillStyle = '#36271d';
+      copy.forEach((line, index) =>
+        ctx.fillText(line, 21, bodyTop + size * (index * 1.25 + 0.5), w - 42),
+      );
     }
-    ctx.fillStyle = '#36271d';
-    copy.forEach((line, index) =>
-      ctx.fillText(line, 21, 142 + size * (index * 1.21 + 0.5), w - 42),
-    );
-    if (item.diagram) {
-      const top = h - 83;
+    if (item.diagram?.length) {
+      const scale = (w - 60) / 2.25;
       ctx.lineWidth = 2;
       ctx.strokeStyle = '#825d3e';
-      ctx.strokeRect(25, top, w - 50, 63);
+      ctx.strokeRect(21, h / 2 - 68, w - 42, 136);
       ctx.fillStyle = '#82442c';
-      ctx.font = '600 11px system-ui, sans-serif';
-      ctx.fillText('CONTROL LAYOUT', 31, top - 7);
+      ctx.font = '600 16px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Control layout', w / 2, h / 2 - 88);
       for (const part of item.diagram) {
-        const x = w / 2 + part.x * 87;
-        const z = top + 30 + part.z * 47;
-        const width = part.width * 83;
-        const height = part.depth * 43;
+        const x = w / 2 + part.x * scale;
+        const z = h / 2 + part.z * scale;
+        const width = part.width * scale;
+        const height = part.depth * scale;
         ctx.beginPath();
         if (
           ['pad', 'detent', 'slot', 'token', 'confirm'].includes(part.shape)
