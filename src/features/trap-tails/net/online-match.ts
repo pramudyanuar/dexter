@@ -35,7 +35,7 @@ import { type Frame, type Input, STEP, stepRun } from '../movement';
 
 const IDLE = fromMask(0);
 const SNAPSHOT_EVERY = 3;
-const INPUT_HISTORY = 24;
+const INPUT_HISTORY = 36;
 const LOBBY_INTERVAL = 120;
 type Command = GuestPacket & { type: 'input' };
 type Sample = { race: Race; at: number };
@@ -52,7 +52,6 @@ type WithoutHeader<T> = T extends Envelope ? Omit<T, keyof Envelope> : never;
 export type OnlineView = ConnectionView & {
   latency: number | null;
   lost: boolean;
-  paused: boolean;
   votes: (ArenaId | null)[];
   looks?: typeof defaultRoster;
 };
@@ -68,7 +67,6 @@ export function openOnlineMatch(
   let seq = 0;
   let hostSeq = 0;
   let jumpId = 0;
-  let paused = false;
   let closed = false;
   let stopped = false;
   let lost = false;
@@ -83,6 +81,7 @@ export function openOnlineMatch(
   let predicted: Frame | null = null;
   let predictionAim = { x: 0, y: 0 };
   let samples: Sample[] = [];
+  let snapshotInterval = 100;
   let jumpQueued = false;
   let lastLobbySent = 0;
   const votes: (ArenaId | null)[] = Array.from(
@@ -126,7 +125,6 @@ export function openOnlineMatch(
       ...publicRoster,
       latency,
       lost,
-      paused,
       votes: authority ? [...votes] : (publicRoster?.votes ?? []),
       looks: authority ? looks : publicRoster?.looks,
     });
@@ -150,11 +148,12 @@ export function openOnlineMatch(
       authority ? seat : 0,
       JSON.stringify({ ...header(), ...packet }),
       reliable,
+      packet.type,
     );
   }
   function sync(seat: number | null = null) {
     if (!match) return;
-    send({ type: 'sync', state: packMatch(match), paused }, true, seat);
+    send({ type: 'sync', state: packMatch(match), paused: false }, true, seat);
   }
   function sendRoster(seat: number | null = null) {
     if (view.members.length === MAX_SEATS) {
@@ -185,7 +184,7 @@ export function openOnlineMatch(
     return true;
   }
   function acceptAction(action: Action) {
-    if (!match || paused) return;
+    if (!match) return;
     const next = dispatchMatch(match, action);
     if (next === match) return;
     const previous = match;
@@ -245,7 +244,6 @@ export function openOnlineMatch(
       hostSeq = msg.seq;
       epoch = msg.epoch;
       matchId = msg.matchId;
-      paused = msg.paused;
       if (!same || previous?.serial !== match.serial) {
         cursors.clear();
         clientCursor = undefined;
@@ -253,6 +251,7 @@ export function openOnlineMatch(
         pending = [];
         predicted = null;
         samples = [];
+        snapshotInterval = 100;
       }
       if (match.phase === 'race' && !predicted) reconcile(match.race, 0);
       publish();
@@ -302,7 +301,7 @@ export function openOnlineMatch(
     if (!match) return;
     const own = race.players[session.seat];
     const previous = predicted?.player;
-    pending = pending.filter((record) => record.seq > last).slice(-10);
+    pending = pending.filter((record) => record.seq > last);
     predicted = { tick: race.tick, layout: race.layout, player: own };
     if (own.pose !== 'dead' && own.pose !== 'finish') {
       for (const record of pending)
@@ -321,7 +320,12 @@ export function openOnlineMatch(
         predictionAim = { x: predictionAim.x + dx, y: predictionAim.y + dy };
       else predictionAim = { x: 0, y: 0 };
     } else predictionAim = { x: 0, y: 0 };
-    samples.push({ race, at: performance.now() });
+    const at = performance.now();
+    const lastSample = samples.at(-1);
+    if (lastSample)
+      snapshotInterval +=
+        (Math.min(at - lastSample.at, 300) - snapshotInterval) * 0.25;
+    samples.push({ race, at });
     if (samples.length > 8) samples.shift();
   }
 
@@ -487,14 +491,66 @@ export function openOnlineMatch(
     }
   }
   const heartbeatTimer = setInterval(heartbeat, 800);
-  const onVisibility = () => {
-    if (authority && match && document.hidden) {
-      paused = true;
+  function advanceHost(input: Input) {
+    if (!match || closed || stopped) return;
+    const now = performance.now();
+    const inputs = match.race.players.map((_, seat) => {
+      if (seat === 0) return input;
+      if (forfeits.has(seat)) return IDLE;
+      const packet = commands.get(seat);
+      const expiry = view.relayed?.includes(seat) ? 650 : 300;
+      if (!packet || now - (commandTime.get(seat) ?? 0) > expiry) return IDLE;
+      ack[seat] = packet.seq;
+      const previous = lastJump.get(seat) ?? 0;
+      lastJump.set(seat, packet.jump);
+      return fromMask(packet.mask, packet.jump > previous);
+    });
+    const before = match;
+    match = tickParty(before, inputs, forfeits);
+    if (match.serial !== before.serial) phaseChanged();
+    else if (match.departed.length !== before.departed.length) sync();
+    else if (match.phase === 'race' && match.race.tick % SNAPSHOT_EVERY === 0) {
+      send(
+        {
+          type: 'snapshot',
+          race: packRace(match.race),
+          ack: ack.slice(0, match.rules.seats),
+          left: match.left,
+          revision: match.nextPart,
+          boardHash: boardHash(match.board, match.removedTerrain),
+        },
+        false,
+      );
+    } else if (
+      match.phase !== 'race' &&
+      Math.ceil(match.left / 60) !== Math.ceil(before.left / 60)
+    )
       sync();
-      publish();
-    }
+    else if (
+      match.phase === 'draft' &&
+      before.left > CRATE_OPEN_TICK &&
+      match.left === CRATE_OPEN_TICK
+    )
+      sync();
+  }
+
+  let hiddenTimer: ReturnType<typeof setInterval> | undefined;
+  const onVisibility = () => {
+    clearInterval(hiddenTimer);
+    if (!authority || !document.hidden) return;
+    let last = performance.now();
+    const stepMs = STEP * 1000;
+    hiddenTimer = setInterval(() => {
+      const now = performance.now();
+      const elapsed = Math.floor((now - last) / stepMs);
+      last += elapsed * stepMs;
+      for (let i = 0; i < Math.min(elapsed, 60); i++) advanceHost(IDLE);
+    }, 100);
   };
-  document.addEventListener('visibilitychange', onVisibility);
+  if (authority) {
+    document.addEventListener('visibilitychange', onVisibility);
+    onVisibility();
+  }
 
   return {
     session,
@@ -561,30 +617,13 @@ export function openOnlineMatch(
           forfeits.add(seat);
           wire.kick(seat);
         }
-      paused = false;
       ack.fill(0);
       phaseChanged();
       publish();
     },
-    pause(value: boolean) {
-      if (!authority) return;
-      paused = value;
-      commands.clear();
-      sync();
-      publish();
-    },
-    stalled() {
-      if (authority && match && !paused) {
-        paused = true;
-        commands.clear();
-        sync();
-        publish();
-      }
-    },
     action(action: Action) {
       if (
         !match ||
-        paused ||
         closed ||
         action.seat !== session.seat ||
         action.serial !== match.serial
@@ -601,7 +640,7 @@ export function openOnlineMatch(
       clientCursor = cursor;
     },
     tick(input: Input) {
-      if (!match || paused || closed) return;
+      if (!match || closed) return;
       if (
         clientCursor &&
         match.phase === 'build' &&
@@ -616,47 +655,7 @@ export function openOnlineMatch(
         else send({ type: 'preview', cursor: clientCursor }, false);
       }
       if (authority) {
-        const now = performance.now();
-        const inputs = match.race.players.map((_, seat) => {
-          if (seat === 0) return input;
-          if (forfeits.has(seat)) return IDLE;
-          const packet = commands.get(seat);
-          if (!packet || now - (commandTime.get(seat) ?? 0) > 300) return IDLE;
-          ack[seat] = packet.seq;
-          const previous = lastJump.get(seat) ?? 0;
-          lastJump.set(seat, packet.jump);
-          return fromMask(packet.mask, packet.jump > previous);
-        });
-        const before = match;
-        match = tickParty(before, inputs, forfeits);
-        if (match.serial !== before.serial) phaseChanged();
-        else if (match.departed.length !== before.departed.length) sync();
-        else if (
-          match.phase === 'race' &&
-          match.race.tick % SNAPSHOT_EVERY === 0
-        ) {
-          send(
-            {
-              type: 'snapshot',
-              race: packRace(match.race),
-              ack: ack.slice(0, match.rules.seats),
-              left: match.left,
-              revision: match.nextPart,
-              boardHash: boardHash(match.board, match.removedTerrain),
-            },
-            false,
-          );
-        } else if (
-          match.phase !== 'race' &&
-          Math.ceil(match.left / 60) !== Math.ceil(before.left / 60)
-        )
-          sync();
-        else if (
-          match.phase === 'draft' &&
-          before.left > CRATE_OPEN_TICK &&
-          match.left === CRATE_OPEN_TICK
-        )
-          sync();
+        if (!document.hidden) advanceHost(input);
       } else if (match.phase === 'race' && view.connected.includes(0)) {
         if (!predicted) reconcile(match.race, 0);
         if (!predicted) return;
@@ -699,7 +698,10 @@ export function openOnlineMatch(
       if (!match) return null;
       if (authority || match.phase !== 'race' || !samples.length)
         return match.race;
-      const time = now - 100;
+      const delay = view.relayed?.includes(0)
+        ? Math.min(230, Math.max(100, snapshotInterval * 1.3))
+        : 100;
+      const time = now - delay;
       const upper = samples.findIndex((sample) => sample.at >= time);
       const last = samples.at(-1)!;
       const after = upper >= 0 ? samples[upper] : last;
@@ -712,7 +714,7 @@ export function openOnlineMatch(
             )
           : 1;
       const extrapolate =
-        upper === -1 && !paused && view.connected.includes(0)
+        upper === -1 && view.connected.includes(0)
           ? Math.min(0.1, Math.max(0, (time - last.at) / 1000))
           : 0;
       const tick = Math.round(
@@ -765,6 +767,9 @@ export function openOnlineMatch(
         },
       };
     },
+    useRelay() {
+      wire.useRelay();
+    },
     retry() {
       lost = false;
       wire.retry();
@@ -779,6 +784,7 @@ export function openOnlineMatch(
     dispose() {
       stopped = true;
       clearInterval(heartbeatTimer);
+      clearInterval(hiddenTimer);
       document.removeEventListener('visibilitychange', onVisibility);
       wire.stop();
     },

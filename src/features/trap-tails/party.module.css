@@ -42,15 +42,16 @@
 }
 
 .mainLobby {
+  container-type: inline-size;
   display: grid;
   width: 100%;
+  align-self: stretch;
   align-items: center;
-  min-height: min(92dvh, 670px);
   padding: clamp(16px, 5vw, 72px);
-  color: #3b281b;
+  color: #ffedcf;
   background:
-    radial-gradient(circle at 82% 24%, #cfece8 0%, transparent 48%),
-    radial-gradient(circle at 15% 88%, #ffd66655 0%, transparent 45%), #f8e9c8;
+    linear-gradient(90deg, #251f29f5, #302632bf 55%, #30263245),
+    url('/games/trap-tails/orchard.webp') center / cover;
 }
 
 .lobbyFrame {
@@ -65,8 +66,9 @@
   border-bottom-width: 4px;
   border-radius: 10px;
   padding: 8px 14px;
-  background: #fff8ea;
-  color: #3b281b;
+  background: #302830;
+  border-color: #ad8a73;
+  color: #f9e8cd;
   font-size: 0.875rem;
   font-weight: 800;
   text-decoration: none;
@@ -83,6 +85,15 @@
   text-shadow: 0 4px 0 #ffd666;
 }
 
+.mainLobby h1 {
+  color: #ffedcf;
+  text-shadow: none;
+}
+
+.mainLobby :is(a, button):focus-visible {
+  outline-color: #edb277;
+}
+
 .modes {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -97,18 +108,24 @@
   min-height: 78px;
   padding: 14px 16px;
   text-align: start;
-  background: #fff8ea;
+  border-color: #ad8a73;
+  color: #fceacf;
+  background: #302830e8;
+}
+
+.modes button:hover:not(:disabled) {
+  background: #5f4846;
+  color: #fff2d3;
 }
 
 .modes strong {
   font:
     900 clamp(17px, 2.3vw, 25px) / 1.05 Georgia,
     serif;
-  color: #3b281b;
 }
 
 .modes span {
-  color: #5e4431;
+  color: #eac9a6;
   font-size: 0.84rem;
   font-weight: 600;
 }
@@ -352,15 +369,6 @@
   font-size: 0.96em;
   font-weight: 650;
 }
-.scoreHint {
-  margin: -0.4em 0 1em !important;
-  border: 1.5px dashed #8b6a4a;
-  border-radius: 8px;
-  padding: 8px 12px;
-  background: #f8e9c8;
-  color: #3b281b !important;
-  font-size: 0.86em !important;
-}
 
 .paper input:not([type='checkbox']),
 .paper select {
@@ -370,27 +378,42 @@
   background: #fffdf8;
 }
 
+.roomFrame {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  align-items: flex-start;
+  justify-content: center;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: clamp(12px, 4vw, 32px);
+  background:
+    linear-gradient(#201b2380, #201b23d9),
+    url('/games/trap-tails/orchard.webp') center / cover #201b23;
+}
+
+.party.onlineForm {
+  container-type: normal;
+  width: min(100%, 540px);
+  max-width: none;
+  margin-block: auto;
+  font-size: 0.9375rem;
+}
+
+.onlineForm h2 {
+  font-size: clamp(28px, 5vw, 46px);
+}
+
 .onlineForm input {
   width: 100%;
   min-width: 0;
+  min-height: 44px;
   border: 2px solid #8b6a4a;
   border-radius: 8px;
+  padding: 6px 10px;
   color: #3b281b;
   background: #fffdf8;
-}
-
-.setup.onlineForm {
-  max-height: 86cqh;
-}
-
-.party.roomAdmission {
-  min-height: min(310px, 100dvh);
-}
-
-.roomAdmission .onlineForm {
-  width: min(94%, 540px);
-  max-height: 100%;
-  font-size: max(0.875rem, 1.1cqw);
+  font-size: 1rem;
 }
 
 .onlineForm input::placeholder {
@@ -408,6 +431,16 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+@media (max-width: 480px) {
+  .roomFrame {
+    padding-inline-end: max(12px, env(safe-area-inset-right, 0px));
+  }
+
+  .onlineForm .roomFields {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .portalDistance {
@@ -882,6 +915,10 @@
 .raceSeats small {
   margin: 0 0 0 6px;
 }
+.raceSeats > .connection {
+  border-color: #fff1d0;
+  font-variant-numeric: tabular-nums;
+}
 
 .scores {
   width: min(66%, 780px);
@@ -969,7 +1006,15 @@
     padding: 0 5px;
   }
   .hud {
+    flex-wrap: wrap;
     gap: 4px;
+  }
+  .hud > :last-child {
+    margin-inline-start: auto;
+  }
+  .hud .phase {
+    min-height: 32px;
+    padding-inline: 6px;
   }
   .hud h1 {
     font-size: 20px;

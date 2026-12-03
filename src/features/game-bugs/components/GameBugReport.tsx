@@ -15,7 +15,13 @@ import type { RoomSession } from '@/features/rooms/useRoom';
 
 const SAVE_ERROR = 'Laporan belum dapat disimpan. Coba lagi.';
 
-export default function GameBugReport({ game }: { game: string }) {
+export default function GameBugReport({
+  game,
+  inline = false,
+}: {
+  game: string;
+  inline?: boolean;
+}) {
   const pathname = usePathname();
   const page = pathname && getBugReportGame(pathname);
   const [session] = useStoredState<RoomSession | null>(
@@ -30,6 +36,7 @@ export default function GameBugReport({ game }: { game: string }) {
       pathname={pathname}
       gameTitle={page.gameTitle}
       session={session?.code && session.token ? session : null}
+      inline={inline}
       english={game === 'trap-tails'}
     />
   );
@@ -43,11 +50,13 @@ function ReportTab({
   pathname,
   session,
   english,
+  inline,
 }: {
   gameTitle: string;
   pathname: string;
   session: RoomSession | null;
   english: boolean;
+  inline: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -161,9 +170,19 @@ function ReportTab({
           if (event.key === 'Enter' || event.key === ' ')
             event.stopPropagation();
         }}
-        className='group fixed top-[42%] right-[env(safe-area-inset-right)] z-40 flex h-28 w-11 cursor-pointer touch-manipulation justify-end rounded-l-lg focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset'
+        className={
+          inline
+            ? 'paper-btn paper-btn-cream min-h-11 px-3 text-xs'
+            : 'group fixed top-[42%] right-[env(safe-area-inset-right)] z-40 flex h-28 w-11 cursor-pointer touch-manipulation justify-end rounded-l-lg focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset'
+        }
       >
-        <span className='flex h-full w-8 rotate-180 items-center justify-center rounded-r-lg border-2 border-l-0 border-[#3B281B] bg-[#FF8A61] text-xs font-extrabold text-[#3B281B] shadow-[-3px_3px_0_rgba(59,40,27,0.22)] transition-colors [writing-mode:vertical-rl] group-hover:bg-[#FFD666] sm:w-9'>
+        <span
+          className={
+            inline
+              ? undefined
+              : 'flex h-full w-8 rotate-180 items-center justify-center rounded-r-lg border-2 border-l-0 border-[#3B281B] bg-[#FF8A61] text-xs font-extrabold text-[#3B281B] shadow-[-3px_3px_0_rgba(59,40,27,0.22)] transition-colors [writing-mode:vertical-rl] group-hover:bg-[#FFD666] sm:w-9'
+          }
+        >
           {english ? 'Report a bug' : 'Laporkan bug'}
         </span>
       </button>

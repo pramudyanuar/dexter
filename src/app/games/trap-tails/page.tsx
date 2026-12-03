@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function TrapTailsPage() {
   return (
-    <GameShell name='trap-tails' fullscreen>
+    <GameShell name='trap-tails' fullscreen bugReportFooter>
       <Game />
     </GameShell>
   );

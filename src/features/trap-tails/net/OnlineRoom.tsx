@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import style from '../party.module.css';
-import stage from '../stage.module.css';
 
 import usePlayerName from '@/features/games/hooks/usePlayerName';
 import { newToken } from '@/features/rooms/codes';
@@ -33,7 +32,6 @@ const empty: OnlineView = {
   locked: false,
   pending: true,
   error: '',
-  paused: false,
   lost: false,
   latency: null,
   votes: [],
@@ -91,8 +89,9 @@ export default function OnlineRoom({
   const [view, setView] = useState(empty);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [copied, setCopied] = useState(false);
+  const [copyStatus, setCopyStatus] = useState('');
   const [workshop, setWorkshop] = useState(false);
+  const inviteField = useRef<HTMLInputElement>(null);
   const showRoomDetails = useCallback(() => setWorkshop(false), []);
   const task = useRef<AbortController | null>(null);
   const joinAttempt = useRef<{ code: string; token: string } | null>(null);
@@ -117,12 +116,7 @@ export default function OnlineRoom({
   }
 
   const enter = useCallback(
-    async (
-      action: 'create' | 'join',
-      roomCode: string,
-      playerName: string,
-      fromInvite = false,
-    ) => {
+    async (action: 'create' | 'join', roomCode: string, playerName: string) => {
       if (task.current) return;
       const parsed = codeSchema.safeParse(roomCode);
       if (!parsed.success && action === 'join') {
@@ -130,7 +124,9 @@ export default function OnlineRoom({
         return;
       }
       const chosenName = cleanName(playerName);
-      if (!chosenName && !fromInvite) {
+      const invited =
+        action === 'join' && parsed.success && parsed.data === invite;
+      if (!chosenName && !invited) {
         setError('Enter your player name.');
         return;
       }
@@ -172,7 +168,7 @@ export default function OnlineRoom({
         if (!controller.signal.aborted) setBusy(false);
       }
     },
-    [saveName],
+    [invite, saveName],
   );
 
   useEffect(() => {
@@ -180,7 +176,7 @@ export default function OnlineRoom({
     const timer = setTimeout(() => {
       if (task.current) return;
       autoJoined.current = invite;
-      void enter('join', invite, savedName, true);
+      void enter('join', invite, savedName);
     }, 0);
     return () => clearTimeout(timer);
   }, [enter, invite, savedName, session]);
@@ -220,6 +216,21 @@ export default function OnlineRoom({
   const link = session
     ? `${window.location.origin}/games/trap-tails?room=${session.code}`
     : '';
+  const joining = Boolean(code.trim() || invite);
+  const localInvite =
+    session &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+  async function copyInvite() {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopyStatus('Invite link copied.');
+    } catch {
+      inviteField.current?.focus();
+      inviteField.current?.select();
+      setCopyStatus('Copy the selected link to share it.');
+    }
+  }
+
   async function start() {
     if (!connection || !ready || staleHost || busy) return;
     setBusy(true);
@@ -245,235 +256,269 @@ export default function OnlineRoom({
   }
 
   return (
-    <div className={stage.frame}>
+    <div className={style.roomFrame}>
       <section
-        className={`${stage.stage} ${style.party} ${session ? '' : style.roomAdmission}`}
+        className={`${style.party} ${style.paper} ${style.onlineForm}`}
         aria-label='Online Party'
       >
-        <div className={style.center}>
-          <div className={`${style.paper} ${style.setup} ${style.onlineForm}`}>
-            <h2>Online Party</h2>
-            {session ? (
-              <>
-                <p>
-                  Room code <strong>{session.code}</strong>
-                </p>
-                <input
-                  className='mb-2 w-full rounded border border-[#ad8a73] bg-[#fff2d7] px-2 py-1 text-sm text-[#332519]'
-                  aria-label='Invite link'
-                  readOnly
-                  value={link}
-                  onFocus={(e) => e.currentTarget.select()}
-                />
-                <div className='my-2 flex flex-wrap gap-2'>
-                  <button
-                    type='button'
-                    onClick={() => {
-                      void navigator.clipboard
-                        ?.writeText(link)
-                        .then(() => setCopied(true))
-                        .catch(() => setCopied(false));
-                    }}
-                  >
-                    {copied ? 'Link copied' : 'Copy link'}
+        <h2>Online Party</h2>
+        {session ? (
+          <>
+            <p>
+              Room code <strong>{session.code}</strong>
+            </p>
+            <input
+              ref={inviteField}
+              aria-label='Invite link'
+              readOnly
+              value={link}
+              onFocus={(e) => e.currentTarget.select()}
+            />
+            {host && localInvite && (
+              <p className='text-sm'>
+                This link opens on this device only. Use a shared server link to
+                invite another device.
+              </p>
+            )}
+            <div className='my-2 flex flex-wrap gap-2'>
+              <button type='button' onClick={() => void copyInvite()}>
+                Copy link
+              </button>
+              <button
+                type='button'
+                disabled={!connection || staleHost || view.lost}
+                onClick={() => setWorkshop(true)}
+              >
+                Explore workshop
+              </button>
+              {!host &&
+                connection &&
+                !view.connected.includes(0) &&
+                !view.relayed?.includes(0) && (
+                  <button type='button' onClick={() => connection.useRelay()}>
+                    Use HTTPS relay
                   </button>
-                  <button
-                    type='button'
-                    disabled={!connection || staleHost || view.lost}
-                    onClick={() => setWorkshop(true)}
+                )}
+              {view.error && !staleHost && (
+                <button type='button' onClick={() => connection?.retry()}>
+                  Reconnect
+                </button>
+              )}
+            </div>
+            {copyStatus && <p role='status'>{copyStatus}</p>}
+            {look && (
+              <div className={style.roomFields}>
+                <label className='grid gap-1'>
+                  Character
+                  <select
+                    disabled={!connection || !view.looks || staleHost}
+                    value={look.character}
+                    onChange={(event) =>
+                      connection?.chooseRunner({
+                        ...look,
+                        character: Number(event.target.value),
+                      })
+                    }
                   >
-                    Explore workshop
-                  </button>
-                  {view.error && !staleHost && (
-                    <button type='button' onClick={() => connection?.retry()}>
-                      Reconnect
-                    </button>
-                  )}
-                </div>
-                {look && (
-                  <div className={style.roomFields}>
-                    <label className='grid gap-1'>
-                      Character
-                      <select
-                        disabled={!connection || !view.looks || staleHost}
-                        value={look.character}
-                        onChange={(event) =>
-                          connection?.chooseRunner({
-                            ...look,
-                            character: Number(event.target.value),
-                          })
-                        }
-                      >
-                        {seatsArt.map(({ name }, i) => (
-                          <option value={i} key={name}>
-                            {name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className='grid gap-1'>
-                      Outfit
-                      <select
-                        disabled={!connection || !view.looks || staleHost}
-                        value={look.outfit}
-                        onChange={(event) =>
-                          connection?.chooseRunner({
-                            ...look,
-                            outfit: Number(event.target.value),
-                          })
-                        }
-                      >
-                        {wardrobe.map(({ label }, i) => (
-                          <option value={i} key={label}>
-                            {label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
-                )}
-                <ul className='my-2 grid list-none grid-cols-2 gap-2 p-0'>
-                  {Array.from({ length: MAX_SEATS }, (_, i) => (
-                    <li
-                      key={i}
-                      className='rounded border border-[#ad8a73] px-2 py-1'
-                    >
-                      <strong>{view.members[i] ?? `Seat ${i + 1}`}</strong>
-                      <span className='block text-xs'>
-                        {view.connected.includes(i)
-                          ? view.relayed?.includes(i)
-                            ? 'Connected (HTTPS)'
-                            : 'Connected'
-                          : view.members[i]
-                            ? 'Connecting…'
-                            : 'Empty'}
-                      </span>
-                      {view.votes[i] && (
-                        <span className='block text-xs'>
-                          Voted arena · {copy[view.votes[i]]}
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-                <p role={error || view.error || staleHost ? 'alert' : 'status'}>
-                  {error ||
-                    view.error ||
-                    (staleHost
-                      ? 'The host reloaded. Create a new room to restart.'
-                      : ready
-                        ? view.relayed?.length
-                          ? 'All players connected (HTTPS relay active).'
-                          : 'All players connected.'
-                        : 'Waiting for players to connect (auto-switches to HTTPS relay on strict networks)…')}
-                </p>
-                {host && (
-                  <>
-                    <label className={style.arenaChoice}>
-                      {copy.arena}
-                      <select
-                        aria-label={copy.arena}
-                        value={arena}
-                        onChange={(event) =>
-                          setArena(event.target.value as ArenaId)
-                        }
-                        disabled={busy || staleHost}
-                      >
-                        {arenaIds.map((id) => (
-                          <option key={id} value={id}>
-                            {copy[id]}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    {popularArena && popularArena !== arena && (
-                      <button
-                        type='button'
-                        onClick={() => setArena(popularArena)}
-                      >
-                        Use vote result · {copy[popularArena]}
-                      </button>
-                    )}
-                    <ScoringRules value={scoring} onChange={setScoring} />
-                    <DraftPool value={itemWeights} onChange={setItemWeights} />
-                    <MatchTempo value={tempo} onChange={setTempo} />
-                    <button
-                      type='button'
-                      className={style.primary}
-                      disabled={!ready || staleHost || busy}
-                      onClick={() => void start()}
-                    >
-                      Start match
-                    </button>
-                  </>
-                )}
-              </>
-            ) : (
-              <>
-                <p>
-                  {invite
-                    ? 'Joining the invited room. Use the form to try again.'
-                    : 'Invite up to five friends with a room code.'}
-                </p>
-                <form
-                  className={style.roomFields}
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void enter('join', code, name.trim() || savedName);
-                  }}
+                    {seatsArt.map(({ name }, i) => (
+                      <option value={i} key={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className='grid gap-1'>
+                  Outfit
+                  <select
+                    disabled={!connection || !view.looks || staleHost}
+                    value={look.outfit}
+                    onChange={(event) =>
+                      connection?.chooseRunner({
+                        ...look,
+                        outfit: Number(event.target.value),
+                      })
+                    }
+                  >
+                    {wardrobe.map(({ label }, i) => (
+                      <option value={i} key={label}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
+            <ul className='my-2 grid list-none grid-cols-2 gap-2 p-0'>
+              {Array.from({ length: MAX_SEATS }, (_, i) => (
+                <li
+                  key={i}
+                  className='rounded border border-[#ad8a73] px-2 py-1'
                 >
-                  <label className='grid gap-1'>
-                    Player name
-                    <input
-                      className='rounded border border-[#ad8a73] bg-[#fff2d7] px-2 py-2 text-[#332519]'
-                      value={name}
-                      placeholder={savedName || 'Your name'}
-                      onChange={(e) => setName(e.target.value)}
-                      maxLength={NAME_MAX}
-                      autoComplete='nickname'
-                      disabled={busy}
-                    />
-                  </label>
-                  <label className='grid gap-1'>
-                    Room code
-                    <input
-                      className='rounded border border-[#ad8a73] bg-[#fff2d7] px-2 py-2 text-[#332519] uppercase'
-                      value={code}
-                      onChange={(e) => setCode(e.target.value)}
-                      maxLength={10}
-                      autoComplete='off'
-                      spellCheck={false}
-                      disabled={busy}
-                    />
-                  </label>
-                  <div className={style.roomActions}>
-                    <button
-                      type='button'
-                      className={style.primary}
-                      disabled={busy}
-                      onClick={() =>
-                        void enter('create', code, name.trim() || savedName)
-                      }
-                    >
-                      Create room
-                    </button>
-                    <button type='submit' disabled={busy}>
-                      {busy ? 'Connecting…' : 'Join room'}
-                    </button>
-                  </div>
-                  {error && (
-                    <p className={style.roomActions} role='alert'>
-                      {error}
-                    </p>
+                  <strong className='wrap-anywhere'>
+                    {view.members[i] ?? `Seat ${i + 1}`}
+                  </strong>
+                  <span className='block text-xs'>
+                    {view.connected.includes(i)
+                      ? view.relayed?.includes(i)
+                        ? 'Connected (HTTPS)'
+                        : 'Connected'
+                      : view.members[i]
+                        ? 'Connecting…'
+                        : 'Empty'}
+                  </span>
+                  {view.votes[i] && (
+                    <span className='block text-xs'>
+                      Voted arena · {copy[view.votes[i]]}
+                    </span>
                   )}
-                </form>
+                </li>
+              ))}
+            </ul>
+            <p role={error || view.error || staleHost ? 'alert' : 'status'}>
+              {error ||
+                view.error ||
+                (staleHost
+                  ? 'The host reloaded. Create a new room to restart.'
+                  : ready
+                    ? view.relayed?.length
+                      ? 'All players connected (HTTPS relay active).'
+                      : 'All players connected.'
+                    : host
+                      ? 'Waiting for players to connect…'
+                      : view.connected.includes(0)
+                        ? 'Connected. Waiting for the match to start.'
+                        : view.relayed?.includes(0)
+                          ? 'Connecting over HTTPS relay…'
+                          : 'Trying WebRTC. HTTPS relay is available for restricted networks.')}
+            </p>
+            {host && (
+              <>
+                <label className={style.arenaChoice}>
+                  {copy.arena}
+                  <select
+                    aria-label={copy.arena}
+                    value={arena}
+                    onChange={(event) =>
+                      setArena(event.target.value as ArenaId)
+                    }
+                    disabled={busy || staleHost}
+                  >
+                    {arenaIds.map((id) => (
+                      <option key={id} value={id}>
+                        {copy[id]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {popularArena && popularArena !== arena && (
+                  <button type='button' onClick={() => setArena(popularArena)}>
+                    Use vote result · {copy[popularArena]}
+                  </button>
+                )}
+                <ScoringRules value={scoring} onChange={setScoring} />
+                <DraftPool value={itemWeights} onChange={setItemWeights} />
+                <MatchTempo value={tempo} onChange={setTempo} />
+                <button
+                  type='button'
+                  className={style.primary}
+                  disabled={!ready || staleHost || busy}
+                  onClick={() => void start()}
+                >
+                  Start match
+                </button>
               </>
             )}
-            <button className='mt-2' type='button' onClick={exit}>
-              {session ? copy.leave : 'Game modes'}
-            </button>
-          </div>
-        </div>
+          </>
+        ) : (
+          <>
+            <p>
+              {invite ? (
+                <>
+                  Invitation to room <strong>{invite}</strong>
+                </>
+              ) : (
+                'Create a room or join friends with a room code.'
+              )}
+            </p>
+            <form
+              className={style.roomFields}
+              onSubmit={(e) => {
+                e.preventDefault();
+                void enter(
+                  joining ? 'join' : 'create',
+                  code,
+                  name.trim() || savedName,
+                );
+              }}
+            >
+              <label className='grid gap-1'>
+                Player name
+                <input
+                  value={name}
+                  placeholder={savedName || 'Your name'}
+                  onChange={(e) => setName(e.target.value)}
+                  maxLength={NAME_MAX}
+                  autoComplete='nickname'
+                  disabled={busy}
+                />
+              </label>
+              <label className='grid gap-1'>
+                Room code
+                <input
+                  className='uppercase'
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  maxLength={20}
+                  autoCapitalize='characters'
+                  autoCorrect='off'
+                  autoComplete='off'
+                  spellCheck={false}
+                  disabled={busy}
+                />
+              </label>
+              <div className={style.roomActions}>
+                <button
+                  type={joining ? 'button' : 'submit'}
+                  className={joining ? undefined : style.primary}
+                  disabled={busy}
+                  onClick={
+                    joining
+                      ? () =>
+                          void enter('create', code, name.trim() || savedName)
+                      : undefined
+                  }
+                >
+                  Create room
+                </button>
+                <button
+                  type={joining ? 'submit' : 'button'}
+                  className={joining ? style.primary : undefined}
+                  disabled={busy}
+                  onClick={
+                    joining
+                      ? undefined
+                      : () => void enter('join', code, name.trim() || savedName)
+                  }
+                >
+                  Join room
+                </button>
+              </div>
+              {error && (
+                <p className={style.roomActions} role='alert'>
+                  {error}
+                </p>
+              )}
+              {busy && (
+                <p className={style.roomActions} role='status'>
+                  Connecting…
+                </p>
+              )}
+            </form>
+          </>
+        )}
+        <button className='mt-2' type='button' onClick={exit}>
+          {session ? copy.leave : 'Game modes'}
+        </button>
       </section>
     </div>
   );

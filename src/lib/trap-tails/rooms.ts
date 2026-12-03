@@ -27,12 +27,14 @@ const LIMIT = `
 local value = redis.call('INCR', KEYS[1])
 if value == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
 return value`;
-const PUSH_RELAY = `
-redis.call('RPUSH', KEYS[1], ARGV[1])
-redis.call('LTRIM', KEYS[1], -${RELAY_CAP}, -1)
-redis.call('EXPIRE', KEYS[1], ARGV[2])
-return 1`;
-const DRAIN_RELAY = `
+const EXCHANGE_RELAY = `
+if ARGV[1] == '1' then redis.call('SET', KEYS[2], '1', 'EX', ARGV[2]) end
+for i = 3, #KEYS do
+  local messages = cjson.decode(ARGV[i])
+  redis.call('RPUSH', KEYS[i], unpack(messages))
+  redis.call('LTRIM', KEYS[i], -${RELAY_CAP}, -1)
+  redis.call('EXPIRE', KEYS[i], ARGV[2])
+end
 local items = redis.call('LRANGE', KEYS[1], 0, -1)
 if #items > 0 then redis.call('DEL', KEYS[1]) end
 return items`;
@@ -233,13 +235,8 @@ export async function runRoom(
     }
     if (op.type === 'relay') {
       const me = room.members[seat]!;
-      if (seat > 0) {
-        const activeKey = relayActiveKey(code, me);
-        await command(['SET', activeKey, '1', 'EX', RELAY_TTL], () => {
-          writeMemory(activeKey, '1', RELAY_TTL);
-          return 'OK';
-        });
-      }
+      const activeKey = relayActiveKey(code, me);
+      const outgoing = new Map<string, string[]>();
       for (const pkt of op.packets) {
         const targets: Member[] = [];
         if (seat === 0) {
@@ -261,19 +258,31 @@ export async function runRoom(
         const encoded = JSON.stringify(entry);
         for (const target of targets) {
           const boxKey = relayInboxKey(code, target);
-          await command(
-            ['EVAL', PUSH_RELAY, 1, boxKey, encoded, RELAY_TTL],
-            () => {
-              pushRelayMemory(boxKey, encoded);
-              return 1;
-            },
-          );
+          const messages = outgoing.get(boxKey);
+          if (messages) messages.push(encoded);
+          else outgoing.set(boxKey, [encoded]);
         }
       }
       const myBox = relayInboxKey(code, me);
+      const keys = [myBox, activeKey, ...outgoing.keys()];
       const rawItems = await command<string[]>(
-        ['EVAL', DRAIN_RELAY, 1, myBox],
-        () => drainRelayMemory(myBox),
+        [
+          'EVAL',
+          EXCHANGE_RELAY,
+          keys.length,
+          ...keys,
+          seat > 0 ? 1 : 0,
+          RELAY_TTL,
+          ...Array.from(outgoing.values(), (messages) =>
+            JSON.stringify(messages),
+          ),
+        ],
+        () => {
+          if (seat > 0) writeMemory(activeKey, '1', RELAY_TTL);
+          for (const [key, messages] of outgoing)
+            for (const message of messages) pushRelayMemory(key, message);
+          return drainRelayMemory(myBox);
+        },
       );
       const packets: RelayIn[] = [];
       for (const rawItem of rawItems ?? []) {

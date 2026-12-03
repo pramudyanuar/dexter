@@ -222,6 +222,7 @@ test('HTTPS relay forwards packets between host and guests and advertises active
     guest,
   );
   expect(guestSend.status).toBe(200);
+  expect(guestSend.commands).toBe(2);
   expect(guestSend.payload.packets).toEqual([]);
 
   const hostPoll = await request({ type: 'poll', code }, host);
@@ -237,6 +238,7 @@ test('HTTPS relay forwards packets between host and guests and advertises active
     host,
   );
   expect(hostRelay.status).toBe(200);
+  expect(hostRelay.commands).toBe(2);
   expect(hostRelay.payload.packets).toEqual([
     { from: guestSeat, raw: '{"type":"hello"}', reliable: true },
   ]);

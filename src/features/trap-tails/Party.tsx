@@ -212,7 +212,7 @@ export default function Party({
   const names = portraits.map(
     ({ name }, i) => onlineView?.members[i] ?? `${name} ${i + 1}`,
   );
-  const isPaused = online ? Boolean(onlineView?.paused) : paused;
+  const isPaused = !online && paused;
 
   function updateCursors(next: typeof cursors) {
     pointer.current.cursors = next;
@@ -416,7 +416,6 @@ export default function Party({
     const pause = (value: boolean) => {
       live.current.paused = value;
       setPaused(value);
-      online?.pause(value);
       clear();
     };
     function keyDown(event: KeyboardEvent) {
@@ -514,7 +513,6 @@ export default function Party({
       );
     }
     function animate(now: number) {
-      if (online && last && now - last > 500) online.stalled();
       const dt = last ? Math.min((now - last) / 1000, STEP * 5) : 0;
       last = now;
       const current = live.current;
@@ -538,12 +536,7 @@ export default function Party({
             const control = controls[index];
             const send = (code: string) =>
               onKey.current({ code, repeat: false }, seat);
-            if (
-              index === 0 &&
-              pad.pause &&
-              !prior.pause &&
-              (!online || online.authority)
-            ) {
+            if (index === 0 && pad.pause && !prior.pause && !online) {
               if (!phase || phase === 'victory') send('GamepadStart');
               else pause(!current.paused);
             }
@@ -812,11 +805,6 @@ export default function Party({
     if (m) dispatch({ type: 'place', serial: m.serial, seat: i, position });
   }
   function togglePause() {
-    if (online) {
-      online.pause(!isPaused);
-      field.current?.focus();
-      return;
-    }
     live.current.paused = !live.current.paused;
     setPaused(live.current.paused);
     field.current?.focus();
@@ -874,7 +862,7 @@ export default function Party({
                 >
                   <Camera size={17} />
                 </button>
-                {(!online || online.authority) && (
+                {!online && (
                   <button
                     type='button'
                     aria-label={isPaused ? copy.resume : copy.pause}
@@ -1471,6 +1459,12 @@ export default function Party({
                 </span>
               );
             })}
+            {online && onlineView && (
+              <span className={style.connection} aria-label='Online connection'>
+                {onlineView.relayed?.length ? 'HTTPS relay' : 'WebRTC'}
+                {onlineView.latency !== null && <> · {onlineView.latency} ms</>}
+              </span>
+            )}
           </div>
         )}
 
@@ -1492,13 +1486,6 @@ export default function Party({
                   ? t.bonus
                   : outcomeCopy[m.outcome]}
               </p>
-              {!m.awards.some((awards) => awards.length > 0) && (
-                <p className={style.scoreHint}>
-                  Tip: Under default rules, points only count when at least one
-                  player finishes and one fails. Set Scoring Rules to Always in
-                  setup to score every round.
-                </p>
-              )}
               {m.scores.map((events, i) => {
                 const max = Math.max(
                   m.rules.target,
@@ -1587,13 +1574,9 @@ export default function Party({
           <div className={`${style.center} ${style.pause}`}>
             <div className={style.paper}>
               <h2>{copy.pause}</h2>
-              {!online || online.authority ? (
-                <button type='button' onClick={togglePause}>
-                  {copy.resume}
-                </button>
-              ) : (
-                <p>Waiting for the host to resume.</p>
-              )}
+              <button type='button' onClick={togglePause}>
+                {copy.resume}
+              </button>
             </div>
           </div>
         )}
@@ -1609,16 +1592,6 @@ export default function Party({
                 </button>
               </div>
             </div>
-          )}
-        {online &&
-          onlineView?.latency !== null &&
-          onlineView?.latency !== undefined && (
-            <span
-              className='absolute right-4 bottom-3 rounded bg-[#332833eb] px-2 py-1 text-xs'
-              aria-label='Latency to host'
-            >
-              {onlineView.latency} ms
-            </span>
           )}
       </section>
       {leaving && (
