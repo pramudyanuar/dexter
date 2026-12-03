@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 
-import { iceServers } from '@/features/rooms/ice-servers';
+import { iceServers, turnTlsServers } from '@/features/rooms/ice-servers';
 import { Signal, SIGNAL_KEEP } from '@/features/rooms/types';
 
 const REQUEST_TIMEOUT_MS = 4000;
@@ -17,6 +17,7 @@ export default function useGeludPeer({
   you,
   match,
   active,
+  turnOnly = false,
   onMessage,
 }: {
   code: string;
@@ -24,6 +25,7 @@ export default function useGeludPeer({
   you: number;
   match: number;
   active: boolean;
+  turnOnly?: boolean;
   onMessage: (raw: string) => void;
 }) {
   const [connected, setConnected] = React.useState(false);
@@ -50,6 +52,8 @@ export default function useGeludPeer({
   React.useEffect(() => {
     if (!active || !code || !token) return;
     if (typeof RTCPeerConnection === 'undefined') return;
+    const servers = turnOnly ? turnTlsServers() : iceServers();
+    if (!servers.length) return;
 
     const abort = new AbortController();
     const url = `/api/rooms/${encodeURIComponent(code)}/signal`;
@@ -131,7 +135,10 @@ export default function useGeludPeer({
       close();
       markConnected(false);
       setTimedOut(false);
-      const peer = new RTCPeerConnection({ iceServers: iceServers() });
+      const peer = new RTCPeerConnection({
+        iceServers: servers,
+        ...(turnOnly ? { iceTransportPolicy: 'relay' } : {}),
+      });
       pc = peer;
       attempt = id;
       startedAt = Date.now();
@@ -318,7 +325,7 @@ export default function useGeludPeer({
       setConnected(false);
       setTimedOut(false);
     };
-  }, [active, code, token, you, match, retryCount]);
+  }, [active, code, token, you, match, retryCount, turnOnly]);
 
   return {
     connected,
