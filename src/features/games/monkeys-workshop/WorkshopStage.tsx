@@ -248,7 +248,7 @@ export default function WorkshopStage(props: StageProps) {
           <summary>Larger text</summary>
           <div>
             {face.text
-              .filter(({ style }) => style === 'paper')
+              .filter(({ style, text }) => style === 'paper' && text)
               .map(({ heading, text }) => (
                 <section key={heading}>
                   <h2>{heading}</h2>

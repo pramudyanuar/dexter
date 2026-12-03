@@ -21,9 +21,11 @@ export function handPose(sign: string) {
     case 'Up':
     case 'Add':
     case 'Star':
+    case 'Largest':
       return { kind: 'up' } as const;
     case 'Down':
     case 'Subtract':
+    case 'Smallest':
       return { kind: 'down' } as const;
     case 'Point':
     case 'Tap':
@@ -40,6 +42,7 @@ export function handPose(sign: string) {
     case 'Mirror columns':
     case 'Double':
     case 'Repeat':
+    case 'Cut':
       return { kind: 'both' } as const;
     default:
       return { kind: 'wave' } as const;

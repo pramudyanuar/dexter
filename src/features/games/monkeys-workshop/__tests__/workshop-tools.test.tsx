@@ -21,15 +21,20 @@ it('keeps rules hidden until the book opens and turns pages from the keyboard', 
   }
   render(<Book />);
   const trigger = screen.getByRole('button', { name: 'Open rulebook' });
-  expect(screen.queryByRole('heading', { name: 'Sun' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Panel 1' })).toBeNull();
   fireEvent.click(trigger);
+  expect(screen.getByRole('heading', { name: 'Panel 1' })).toBeVisible();
   const next = screen.getByRole('button', { name: 'Next page' });
   fireEvent.keyDown(next, { key: 'ArrowRight' });
   expect(screen.getByRole('status')).toHaveTextContent('Page 2 / 2');
-  expect(screen.getByText('Moon rule 2')).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Panel 2' })).toBeVisible();
+  expect(screen.queryByRole('heading', { name: 'Panel 1' })).toBeNull();
+  expect(screen.getByRole('article')).toHaveTextContent(
+    'When the panel shows Sun: Sun rule 2 When the panel shows Moon: Moon rule 2',
+  );
   fireEvent.keyDown(next, { key: 'Escape' });
   expect(trigger).toHaveFocus();
-  expect(screen.queryByRole('heading', { name: 'Moon' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Panel 2' })).toBeNull();
 });
 
 it('exposes only available gestures and confirms the most recent send', () => {
