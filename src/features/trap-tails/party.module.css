@@ -45,16 +45,16 @@
   container-type: inline-size;
   display: grid;
   width: 100%;
+  align-self: stretch;
   align-items: center;
   padding: clamp(16px, 5vw, 72px);
-  color: #3b281b;
+  color: #ffedcf;
   background:
-    radial-gradient(circle at 82% 24%, #cfece8 0%, transparent 48%),
-    radial-gradient(circle at 15% 88%, #ffd66655 0%, transparent 45%), #f8e9c8;
+    linear-gradient(90deg, #251f29f5, #302632bf 55%, #30263245),
+    url('/games/trap-tails/orchard.webp') center / cover;
 }
 
 .lobbyFrame {
-  align-items: stretch;
   overflow-y: auto;
 }
 
@@ -66,8 +66,9 @@
   border-bottom-width: 4px;
   border-radius: 10px;
   padding: 8px 14px;
-  background: #fff8ea;
-  color: #3b281b;
+  background: #302830;
+  border-color: #ad8a73;
+  color: #f9e8cd;
   font-size: 0.875rem;
   font-weight: 800;
   text-decoration: none;
@@ -84,6 +85,15 @@
   text-shadow: 0 4px 0 #ffd666;
 }
 
+.mainLobby h1 {
+  color: #ffedcf;
+  text-shadow: none;
+}
+
+.mainLobby :is(a, button):focus-visible {
+  outline-color: #edb277;
+}
+
 .modes {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -98,18 +108,24 @@
   min-height: 78px;
   padding: 14px 16px;
   text-align: start;
-  background: #fff8ea;
+  border-color: #ad8a73;
+  color: #fceacf;
+  background: #302830e8;
+}
+
+.modes button:hover:not(:disabled) {
+  background: #5f4846;
+  color: #fff2d3;
 }
 
 .modes strong {
   font:
     900 clamp(17px, 2.3vw, 25px) / 1.05 Georgia,
     serif;
-  color: #3b281b;
 }
 
 .modes span {
-  color: #5e4431;
+  color: #eac9a6;
   font-size: 0.84rem;
   font-weight: 600;
 }

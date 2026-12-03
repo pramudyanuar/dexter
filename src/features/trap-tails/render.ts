@@ -15,8 +15,6 @@ import {
   WebGLRenderer,
 } from 'three';
 
-import { drawOrigamiStar, PAPER } from '@/features/games/papercraft/palette';
-
 import { artSheets, seatsArt, spriteFrame, wardrobe } from './art';
 import { ASPECT, frameRunners, WIDE, wideFrame } from './camera';
 import {
@@ -50,12 +48,10 @@ import {
   windup,
 } from './mechanisms';
 import { type Frame, type Player, STEP } from './movement';
-import {
-  buildBackdropTexture,
-  buildPapercraftSprite,
-} from './papercraft-textures';
 import { itemCopy } from './party-copy';
 import { makeRunner } from './rig';
+
+const ROOT = '/games/trap-tails';
 
 type DrawOptions = {
   runners?: {
@@ -73,32 +69,27 @@ function labelTexture(text: string, background: string, foreground: string) {
   canvas.width = 512;
   canvas.height = 132;
   const ctx = canvas.getContext('2d')!;
-  // Torn masking-tape / craft-paper sign strip with crisp cocoa border
   ctx.beginPath();
-  ctx.moveTo(10, 10);
-  ctx.lineTo(498, 6);
-  ctx.lineTo(506, 58);
-  ctx.lineTo(496, 122);
-  ctx.lineTo(14, 126);
-  ctx.lineTo(6, 70);
+  ctx.moveTo(6, 7);
+  ctx.lineTo(490, 0);
+  ctx.lineTo(512, 52);
+  ctx.lineTo(497, 122);
+  ctx.lineTo(22, 132);
+  ctx.lineTo(0, 88);
   ctx.closePath();
   ctx.fillStyle = background;
   ctx.fill();
-  ctx.strokeStyle = PAPER.ink;
-  ctx.lineWidth = 6;
-  ctx.stroke();
-  ctx.save();
-  ctx.setLineDash([12, 8]);
+  ctx.clip();
   ctx.strokeStyle = foreground;
-  ctx.globalAlpha = 0.35;
-  ctx.lineWidth = 3;
-  ctx.strokeRect(20, 18, 472, 96);
-  ctx.restore();
+  ctx.globalAlpha = 0.32;
+  ctx.lineWidth = 4;
+  ctx.strokeRect(16, 12, 478, 106);
+  ctx.globalAlpha = 1;
   ctx.fillStyle = foreground;
-  ctx.font = `900 ${text.length === 1 ? 96 : 62}px Georgia, serif`;
+  ctx.font = `bold ${text.length === 1 ? 104 : 67}px Georgia`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 256, 68, 444);
+  ctx.fillText(text, 256, 68, 448);
   return new CanvasTexture(canvas);
 }
 
@@ -107,20 +98,21 @@ function flagTexture() {
   canvas.width = 164;
   canvas.height = 88;
   const ctx = canvas.getContext('2d')!;
-  // Red construction-paper swallowtail flag with folded yellow star (Style Guide PROPS)
-  ctx.fillStyle = PAPER.red;
-  ctx.strokeStyle = PAPER.ink;
-  ctx.lineWidth = 4;
+  ctx.fillStyle = '#a94b3c';
   ctx.beginPath();
-  ctx.moveTo(4, 10);
-  ctx.quadraticCurveTo(80, 2, 158, 16);
-  ctx.lineTo(132, 46);
-  ctx.lineTo(156, 78);
-  ctx.quadraticCurveTo(78, 86, 4, 76);
+  ctx.moveTo(0, 7);
+  ctx.bezierCurveTo(62, -8, 94, 32, 163, 16);
+  ctx.lineTo(138, 54);
+  ctx.lineTo(157, 85);
+  ctx.bezierCurveTo(85, 97, 46, 61, 0, 78);
   ctx.closePath();
   ctx.fill();
+  ctx.strokeStyle = '#e7aa71';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(6, 67);
+  ctx.bezierCurveTo(54, 54, 101, 83, 146, 76);
   ctx.stroke();
-  drawOrigamiStar(ctx, 64, 44, 22, PAPER.yellow, -0.1, 5);
   return new CanvasTexture(canvas);
 }
 
@@ -129,21 +121,20 @@ export async function makeRenderer(
   signal: AbortSignal,
 ) {
   const loader = new TextureLoader();
-  const images = await Promise.allSettled(
-    artSheets.map((sheet) => loader.loadAsync(sheet.file)),
-  );
+  const images = await Promise.allSettled([
+    ...['orchard', 'cannery', 'barrel', 'loft'].map((name) =>
+      loader.loadAsync(`${ROOT}/${name}.webp`),
+    ),
+    ...artSheets.map((sheet) => loader.loadAsync(sheet.file)),
+  ]);
   if (signal.aborted || images.some((image) => image.status === 'rejected')) {
     for (const image of images)
       if (image.status === 'fulfilled') image.value.dispose();
     if (signal.aborted) return;
-    throw new Error('Trap Tails sprite sheets could not be loaded');
+    throw new Error('Trap Tails textures could not be loaded');
   }
 
-  const orchard = buildBackdropTexture('orchard');
-  const cannery = buildBackdropTexture('cannery');
-  const barrel = buildBackdropTexture('barrel');
-  const loft = buildBackdropTexture('loft');
-  const sheets = images.map(
+  const [orchard, cannery, barrel, loft, ...sheets] = images.map(
     (image) => (image as PromiseFulfilledResult<Texture>).value,
   );
   let renderer: WebGLRenderer;
@@ -165,7 +156,7 @@ export async function makeRenderer(
   const sharedMaterials = new Set<MeshBasicMaterial>();
   const stageMaterials = new Set<MeshBasicMaterial>();
   const scene = new Scene();
-  scene.background = new Color(PAPER.cream);
+  scene.background = new Color('#c88f79');
   const camera = new OrthographicCamera(-16, 16, 9, -9, 0.1, 120);
   camera.position.set(WIDE.x, WIDE.y, 45);
   let wide = WIDE;
@@ -185,13 +176,6 @@ export async function makeRenderer(
   function art(name: string) {
     const cached = cutouts.get(name);
     if (cached) return cached;
-    const crafted = buildPapercraftSprite(name);
-    if (crafted) {
-      setupTexture(crafted);
-      textures.add(crafted);
-      cutouts.set(name, crafted);
-      return crafted;
-    }
     const { x, y, w, h, size, index } = spriteFrame(name);
     const texture = sheets[index].clone();
     texture.repeat.set((w - 1) / size, (h - 1) / size);
@@ -287,7 +271,7 @@ export async function makeRenderer(
   const flag = setupTexture(flagTexture());
   textures.add(flag);
   const directionLabel = setupTexture(
-    labelTexture(copy.goalDirection, PAPER.coral, PAPER.ink),
+    labelTexture(copy.goalDirection, '#823b36', '#fde6b5'),
   );
   textures.add(directionLabel);
   const goalDirection = plane(scene, directionLabel, 1, 1, 0, 0, 2);
@@ -297,11 +281,11 @@ export async function makeRenderer(
     x: number,
     y: number,
     w: number,
-    color: string = PAPER.yellow,
+    color = '#283c39',
   ) {
     let texture = signs.get(text);
     if (!texture) {
-      texture = setupTexture(labelTexture(text, color, PAPER.ink));
+      texture = setupTexture(labelTexture(text, color, '#fde6b5'));
       signs.set(text, texture);
       textures.add(texture);
     }
@@ -391,7 +375,7 @@ export async function makeRenderer(
       (course.bounds ?? DEFAULT_BOUNDS).width - 0.9,
       course.goal.x + 0.57,
     );
-    sign(copy.finish, finishX, towerY + 1.8, 1.6, PAPER.coral);
+    sign(copy.finish, finishX, towerY + 1.8, 1.6, '#823b36');
     if (course === trapGallery)
       for (const part of galleryPieces)
         sign(itemCopy[part.item][0], part.x, part.y + 1.42, 3.3);

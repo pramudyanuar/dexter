@@ -7,12 +7,6 @@ import { useState, useSyncExternalStore } from 'react';
 import style from './party.module.css';
 import stage from './stage.module.css';
 
-import GameArt from '@/features/games/components/GameArt';
-import {
-  CraftBunting,
-  CraftTape,
-} from '@/features/games/papercraft/CraftDecor';
-
 import { codeSchema } from './net/admission';
 import Practice from './Practice';
 
@@ -91,36 +85,19 @@ export default function Game() {
         className={`${style.party} ${style.mainLobby}`}
         aria-label='Trap Tails game modes'
       >
-        <div className='mx-auto grid w-full max-w-6xl items-center gap-8 lg:grid-cols-[1.15fr_0.85fr]'>
-          <div>
-            <CraftBunting className='mb-4 h-7' count={10} />
-            <Link href='/games' className={style.libraryLink}>
-              ← Game library
-            </Link>
-            <div className='mb-2'>
-              <CraftTape tone='teal' className='text-xs'>
-                Handcrafted Papercraft Platformer
-              </CraftTape>
-            </div>
-            <h1>Trap Tails</h1>
-            <nav className={style.modes} aria-label='Game modes'>
-              {modes.map(({ id, label, detail }) => (
-                <button key={id} type='button' onClick={() => setMode(id)}>
-                  <strong>{label}</strong>
-                  <span>{detail}</span>
-                </button>
-              ))}
-            </nav>
-          </div>
-          <div className='paper-panel hidden overflow-hidden p-3 lg:block'>
-            <div className='aspect-[8/5] overflow-hidden rounded-xl border-2 border-line-strong bg-paper'>
-              <GameArt id='trap-tails' />
-            </div>
-            <p className='mt-3 text-center text-xs font-bold text-mute'>
-              Rakit jebakan kertas, lompati dinding kardus, dan balapan sampai
-              menara finis!
-            </p>
-          </div>
+        <div>
+          <Link href='/games' className={style.libraryLink}>
+            ← Game library
+          </Link>
+          <h1>Trap Tails</h1>
+          <nav className={style.modes} aria-label='Game modes'>
+            {modes.map(({ id, label, detail }) => (
+              <button key={id} type='button' onClick={() => setMode(id)}>
+                <strong>{label}</strong>
+                <span>{detail}</span>
+              </button>
+            ))}
+          </nav>
         </div>
       </section>
     </div>

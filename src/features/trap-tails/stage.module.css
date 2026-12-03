@@ -7,7 +7,7 @@
   container-type: size;
   min-height: 0;
   place-items: center;
-  background: #ead5ad;
+  background: #201b23;
 }
 
 .stage {
@@ -20,7 +20,7 @@
   border-radius: 12px;
   box-shadow: 0 8px 24px rgb(59 40 27 / 0.22);
   color: var(--wood-ink);
-  background: #f8e9c8;
+  background: #bd887a url('/games/trap-tails/orchard.webp') center / cover;
 }
 
 .stage > canvas {

@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import * as React from 'react';
 
 /**
@@ -2276,169 +2277,18 @@ function SumoArenaArt() {
   );
 }
 
-function TrapTailsArt() {
-  return (
-    <Frame bg='#CFECE8'>
-      {/* Suspended paper clouds */}
-      <path
-        d='M16 24 Q24 14 34 20 Q42 14 48 24 Z'
-        fill='#FFF8EA'
-        stroke='#8B6A4A'
-        strokeWidth='0.9'
-      />
-      <path
-        d='M104 20 Q112 10 124 16 Q134 12 140 22 Z'
-        fill='#FFF8EA'
-        stroke='#8B6A4A'
-        strokeWidth='0.9'
-      />
-      {/* Layered paper hills */}
-      <path d='M0 78 Q38 48 82 70 T160 64 L160 100 L0 100 Z' fill='#8CBF5A' />
-      {/* Cardboard windmill on hill */}
-      <polygon
-        points='110,74 116,42 128,42 134,74'
-        fill='#EAD5AD'
-        stroke='#3B281B'
-        strokeWidth='1.3'
-      />
-      <polygon
-        points='113,42 122,30 131,42'
-        fill='#D94B4B'
-        stroke='#3B281B'
-        strokeWidth='1.3'
-      />
-      <g
-        className={move('group-hover:rotate-45')}
-        style={{ transformOrigin: '122px 44px' }}
-      >
-        <polygon
-          points='122,44 122,26 128,32'
-          fill='#FFD666'
-          stroke='#3B281B'
-          strokeWidth='1'
-        />
-        <polygon
-          points='122,44 140,44 134,50'
-          fill='#FF8A61'
-          stroke='#3B281B'
-          strokeWidth='1'
-        />
-        <polygon
-          points='122,44 122,62 116,56'
-          fill='#2BAA92'
-          stroke='#3B281B'
-          strokeWidth='1'
-        />
-        <polygon
-          points='122,44 104,44 110,38'
-          fill='#D94B4B'
-          stroke='#3B281B'
-          strokeWidth='1'
-        />
-      </g>
-      {/* Cardboard platforms with overlapping grass */}
-      <rect
-        x='14'
-        y='74'
-        width='48'
-        height='14'
-        fill='#8B6A4A'
-        stroke='#3B281B'
-        strokeWidth='1.3'
-      />
-      <polygon
-        points='12,74 22,68 32,74 42,68 52,74 64,69 64,77 12,77'
-        fill='#8CBF5A'
-      />
-      <rect
-        x='84'
-        y='68'
-        width='62'
-        height='14'
-        fill='#8B6A4A'
-        stroke='#3B281B'
-        strokeWidth='1.3'
-      />
-      <polygon
-        points='82,68 94,62 106,68 118,62 130,68 148,63 148,71 82,71'
-        fill='#8CBF5A'
-      />
-      {/* Bunting string */}
-      <path
-        d='M8 14 Q80 28 152 12'
-        fill='none'
-        stroke='#8B6A4A'
-        strokeWidth='1.2'
-      />
-      <polygon points='34,19 42,20 37,28' fill='#D94B4B' />
-      <polygon points='56,22 64,22 60,30' fill='#FFD666' />
-      <polygon points='78,22 86,21 82,29' fill='#2BAA92' />
-      {/* Jumping big-head papercraft adventurer */}
-      <g
-        className={move('group-hover:translate-x-2 group-hover:-translate-y-2')}
-      >
-        {/* Flowing red ribbon scarf */}
-        <path
-          d='M52 54 Q40 52 34 60 L44 62 Z'
-          fill='#D94B4B'
-          stroke='#3B281B'
-          strokeWidth='1'
-        />
-        {/* Purple felt tunic */}
-        <rect
-          x='52'
-          y='52'
-          width='16'
-          height='13'
-          rx='2'
-          fill='#8B5CCB'
-          stroke='#3B281B'
-          strokeWidth='1.2'
-        />
-        {/* Oversized square head + red cap + goggles */}
-        <rect
-          x='49'
-          y='34'
-          width='22'
-          height='19'
-          rx='3'
-          fill='#F8E9C8'
-          stroke='#3B281B'
-          strokeWidth='1.3'
-        />
-        <polygon
-          points='46,37 60,26 74,37'
-          fill='#D94B4B'
-          stroke='#3B281B'
-          strokeWidth='1.3'
-        />
-        <circle
-          cx='56'
-          cy='32'
-          r='3.2'
-          fill='#FFF8EA'
-          stroke='#8B6A4A'
-          strokeWidth='1.3'
-        />
-        <circle
-          cx='65'
-          cy='32'
-          r='3.2'
-          fill='#FFF8EA'
-          stroke='#8B6A4A'
-          strokeWidth='1.3'
-        />
-        <circle cx='56' cy='43' r='2.1' fill='#3B281B' />
-        <circle cx='65' cy='43' r='2.1' fill='#3B281B' />
-        <rect x='51' y='46' width='3.5' height='2' fill='#FF8A61' />
-        <rect x='66' y='46' width='3.5' height='2' fill='#FF8A61' />
-      </g>
-    </Frame>
-  );
-}
-
 const ART: Record<string, () => React.JSX.Element> = {
-  'trap-tails': TrapTailsArt,
+  'trap-tails': () => (
+    <Image
+      src='/games/trap-tails/thumbnail.webp'
+      alt=''
+      role='presentation'
+      width={640}
+      height={360}
+      unoptimized
+      className='size-full object-cover'
+    />
+  ),
   sumo: SumoArenaArt,
   bola: BolaPixel,
   tv: TvArena,
