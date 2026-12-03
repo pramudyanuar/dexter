@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import {
   createInitialSumo,
@@ -8,10 +8,11 @@ import {
   stepSumo,
 } from '@/features/sumo-arena/game';
 import SumoHost from '@/features/sumo-arena/SumoHost';
-import { EMPTY_INPUT } from '@/features/tv-controller/protocol';
+import { EMPTY_INPUT, type TvMessage } from '@/features/tv-controller/protocol';
+import { connectTvChannel } from '@/features/tv-controller/transport';
 
-jest.mock('@/integrations/supabase/config', () => ({
-  getSupabasePublicConfig: () => null,
+jest.mock('@/features/tv-controller/transport', () => ({
+  connectTvChannel: jest.fn(),
 }));
 
 describe('sumo-arena engine', () => {
@@ -50,6 +51,17 @@ describe('sumo-arena engine', () => {
 });
 
 describe('SumoHost', () => {
+  const send = jest.fn();
+  let receive: (message: TvMessage) => void;
+
+  beforeEach(() => {
+    send.mockClear();
+    jest.mocked(connectTvChannel).mockImplementation((_code, onMessage) => {
+      receive = onMessage;
+      return { mode: 'local', send, close: jest.fn() };
+    });
+  });
+
   it('renders lobby with QR invite and player count toggle', () => {
     render(<SumoHost />);
     expect(
@@ -64,5 +76,29 @@ describe('SumoHost', () => {
     expect(
       screen.getByRole('button', { name: /Mulai Pertarungan/i }),
     ).toBeInTheDocument();
+  });
+
+  it('admits only the selected number of phone controllers and reuses freed slots', () => {
+    render(<SumoHost />);
+    fireEvent.click(screen.getByRole('button', { name: '2 Pemain' }));
+    act(() => {
+      receive({ type: 'join', clientId: 'one', name: 'HP 1' });
+      receive({ type: 'join', clientId: 'two', name: 'HP 2' });
+      receive({ type: 'join', clientId: 'three', name: 'HP 3' });
+    });
+    expect(send).toHaveBeenLastCalledWith({ type: 'full', clientId: 'three' });
+    expect(screen.queryByText('HP 3')).not.toBeInTheDocument();
+
+    act(() => {
+      receive({ type: 'leave', clientId: 'one' });
+      receive({ type: 'join', clientId: 'three', name: 'HP 3' });
+    });
+    expect(send).toHaveBeenLastCalledWith({
+      type: 'welcome',
+      clientId: 'three',
+      slot: 0,
+      phase: 'lobby',
+    });
+    expect(screen.getByText('HP 3')).toBeInTheDocument();
   });
 });

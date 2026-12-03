@@ -66,6 +66,7 @@ export default function SumoHost() {
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
   const inputsRef = React.useRef<Record<number, ControllerInput>>({});
   const padsRef = React.useRef<ConnectedPad[]>([]);
+  const playerCountRef = React.useRef(playerCount);
   const phaseRef = React.useRef<RacePhase>('lobby');
   const mutedRef = React.useRef(false);
   const audioRef = React.useRef<AudioContext | null>(null);
@@ -75,10 +76,9 @@ export default function SumoHost() {
   );
 
   React.useEffect(() => {
-    padsRef.current = pads;
     phaseRef.current = phase;
     mutedRef.current = muted;
-  }, [muted, pads, phase]);
+  }, [muted, phase]);
 
   const playBeep = React.useCallback((freq: number, dur = 0.08) => {
     if (mutedRef.current || typeof window === 'undefined') return;
@@ -136,8 +136,10 @@ export default function SumoHost() {
             return;
           }
           const used = new Set(current.map((p) => p.slot));
-          const freeSlot = [0, 1, 2, 3].find((s) => !used.has(s));
-          if (freeSlot === undefined) {
+          const freeSlot = [0, 1, 2, 3].find(
+            (s) => s < playerCountRef.current && !used.has(s),
+          );
+          if (freeSlot === undefined || phaseRef.current === 'playing') {
             tx.send({ type: 'full', clientId: msg.clientId });
             return;
           }
@@ -156,12 +158,22 @@ export default function SumoHost() {
             phase: phaseRef.current,
           });
         } else if (msg.type === 'leave') {
+          const leaving = padsRef.current.find(
+            (p) => p.clientId === msg.clientId,
+          );
+          if (!leaving) return;
+          delete inputsRef.current[leaving.slot];
           const next = padsRef.current.filter(
             (p) => p.clientId !== msg.clientId,
           );
           padsRef.current = next;
           setPads(next);
-        } else if (msg.type === 'input') {
+        } else if (
+          msg.type === 'input' &&
+          padsRef.current.some(
+            (p) => p.slot === msg.slot && p.clientId === msg.clientId,
+          )
+        ) {
           inputsRef.current[msg.slot] = msg.input;
         }
       },
@@ -228,6 +240,7 @@ export default function SumoHost() {
 
     sumoRef.current = createInitialSumo(setups);
     setWinnerSlot(null);
+    phaseRef.current = 'playing';
     setPhase('playing');
     transportRef.current?.send({
       type: 'phase',
@@ -408,8 +421,14 @@ export default function SumoHost() {
                       key={cnt}
                       type='button'
                       aria-pressed={playerCount === cnt}
-                      onClick={() => setPlayerCount(cnt)}
-                      className={`rounded-md px-3 py-1 text-xs font-bold transition-colors ${
+                      disabled={pads.some((pad) => pad.slot >= cnt)}
+                      onClick={() => {
+                        if (padsRef.current.some((pad) => pad.slot >= cnt))
+                          return;
+                        playerCountRef.current = cnt;
+                        setPlayerCount(cnt);
+                      }}
+                      className={`rounded-md px-3 py-1 text-xs font-bold transition-colors disabled:opacity-50 ${
                         playerCount === cnt
                           ? 'bg-accent text-paper'
                           : 'text-mute hover:text-ink'

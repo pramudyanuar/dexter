@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 
+import { chessOptions } from '@/features/games/logic/chess';
 import { newCode, newToken } from '@/features/rooms/codes';
 import { capacityOf, newRoom, toView } from '@/features/rooms/engine';
 import { getGameConfig } from '@/features/rooms/game-config-store';
@@ -86,6 +87,7 @@ export async function POST(req: Request) {
     const mergedOpts = {
       ...(baseOpts && typeof baseOpts === 'object' ? baseOpts : {}),
       ...(gameOpts ?? {}),
+      ...(game === 'chess' ? chessOptions(body?.options) : {}),
       ...roomOpts,
     };
 

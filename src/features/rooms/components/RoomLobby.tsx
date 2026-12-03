@@ -27,6 +27,7 @@ export default function RoomLobby({
   onName,
   onCreate,
   onJoin,
+  createFields,
   guide,
   entry,
   publicRoomsUrl,
@@ -45,6 +46,7 @@ export default function RoomLobby({
   onName: (name: string) => void;
   onCreate: (isPublic?: boolean) => void;
   onJoin: (code: string) => void;
+  createFields?: React.ReactNode;
   guide?: React.ReactNode;
   entry?: Pick<GameEntry, 'id' | 'title' | 'players'>;
   publicRoomsUrl?: string;
@@ -145,6 +147,7 @@ export default function RoomLobby({
       {/* an invite link fills the code in, so joining comes first then */}
       <div className={invited ? 'flex flex-col-reverse' : ''}>
         <div className='mt-5'>
+          {createFields}
           <button
             type='button'
             onClick={() => onCreate(isPublic)}
