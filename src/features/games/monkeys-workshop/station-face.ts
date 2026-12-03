@@ -15,6 +15,9 @@ export type Surface = 'machine' | 'instrument' | 'book';
 export type ControlShape =
   | 'key'
   | 'pad'
+  | 'cable'
+  | 'piano'
+  | 'counter'
   | 'ribbon'
   | 'switch'
   | 'block'
@@ -255,14 +258,22 @@ function moduleFace(p: StationProps, panel: Panel, live: boolean) {
             ? 'token'
             : kind === 'ribbons'
               ? 'ribbon'
-              : ['pads', 'rhythm', 'path'].includes(kind)
-                ? 'pad'
-                : 'key';
+              : kind === 'cables'
+                ? 'cable'
+                : kind === 'piano'
+                  ? 'piano'
+                  : kind === 'counters'
+                    ? 'counter'
+                    : ['pads', 'rhythm', 'path'].includes(kind)
+                      ? 'pad'
+                      : 'key';
     const rows = ['switches', 'balance', 'ribbons'].includes(kind)
       ? [face.rows.flat()]
       : face.rows;
     const height =
-      shape === 'ribbon' ? 0.56 : Math.min(0.27, 0.65 / rows.length);
+      shape === 'ribbon' || shape === 'cable' || shape === 'piano'
+        ? 0.56
+        : Math.min(0.27, 0.65 / rows.length);
     rows.forEach((items, row) => {
       const width = Math.min(0.48, 2.12 / items.length);
       items.forEach((item, column) => {

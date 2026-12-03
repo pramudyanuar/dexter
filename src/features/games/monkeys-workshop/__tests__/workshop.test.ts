@@ -30,6 +30,15 @@ function solution({
   extra,
 }: Puzzle): [string, number?, number?][] {
   switch (panel.control) {
+    case 'cables':
+      return [...target].reverse().map((index) => ['cut', index]);
+    case 'counters':
+      return [
+        ...target.flatMap((digit, index): [string, number][] =>
+          Array.from({ length: digit }, () => ['advance', index]),
+        ),
+        ['confirm'],
+      ];
     case 'dials':
     case 'gears':
     case 'rotor':

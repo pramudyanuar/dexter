@@ -23,6 +23,9 @@ export const FAMILIES = {
   M22: 'Logic gates',
   M23: 'Mixed memory',
   M24: 'Relay lock',
+  M25: 'Cable bank',
+  M26: 'Tone keys',
+  M27: 'Counter bank',
 } as const;
 
 export type Family = keyof typeof FAMILIES;
@@ -31,8 +34,8 @@ export const WORKSHOP_PROGRESS = 'monkeys-workshop-v2';
 
 export const MISSIONS: { kinds: Family[]; seconds: number; strikes: number }[] =
   [
-    { kinds: ['M01', 'M02'], seconds: 240, strikes: 4 },
-    { kinds: ['M03', 'M04'], seconds: 240, strikes: 4 },
+    { kinds: ['M25', 'M26'], seconds: 240, strikes: 4 },
+    { kinds: ['M27', 'M04'], seconds: 240, strikes: 4 },
     { kinds: ['M05', 'M06', 'M07'], seconds: 270, strikes: 4 },
     { kinds: ['M08', 'M09', 'M10'], seconds: 300, strikes: 4 },
     { kinds: ['M11', 'M12', 'M13'], seconds: 300, strikes: 4 },
@@ -88,6 +91,9 @@ export function workshopOptions(value: unknown): WorkshopOptions | null {
 }
 
 export type Control =
+  | 'cables'
+  | 'piano'
+  | 'counters'
   | 'ribbons'
   | 'keys'
   | 'dials'
@@ -109,6 +115,8 @@ export type Control =
   | 'order'
   | 'rotor'
   | 'relay';
+
+export const PIANO_NOTES = ['C', 'D', 'E', 'F', 'G', 'A', 'B'] as const;
 
 export interface Panel {
   id: number;

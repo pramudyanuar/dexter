@@ -1,4 +1,4 @@
-import type { Clue, Control, Family } from './shared';
+import { type Clue, type Control, type Family, PIANO_NOTES } from './shared';
 
 type Variant = [rule: string, target: number[]];
 export type Draft = [
@@ -45,6 +45,76 @@ export const expansion: Record<
   Expansion,
   (rng: () => number, d: number) => Draft
 > = {
+  M25(rng, d) {
+    const size = d + 3;
+    const ratings = shuffle(range(size), rng);
+    return [
+      'cables',
+      size,
+      2,
+      {
+        prompt: 'Cable ratings in order from left to right',
+        marks: numbers(ratings),
+      },
+      [
+        [
+          'Cut both cables with the lowest ratings. Either order works.',
+          [ratings.indexOf(0), ratings.indexOf(1)],
+        ],
+        [
+          'Cut both cables with the highest ratings. Either order works.',
+          [ratings.indexOf(size - 1), ratings.indexOf(size - 2)],
+        ],
+      ],
+    ];
+  },
+  M26(rng, d) {
+    const size = PIANO_NOTES.length;
+    const melody = shuffle(range(size), rng).slice(0, d + 2);
+    return [
+      'piano',
+      size,
+      melody.length,
+      {
+        prompt: 'Read the reference notes from left to right',
+        marks: melody.map((index) => PIANO_NOTES[index]),
+      },
+      [
+        [
+          'Play the key immediately to the right of each reference note, from left to right. Wrap from B to C.',
+          melody.map((index) => (index + 1) % size),
+        ],
+        [
+          'Play the key immediately to the left of each reference note, from left to right. Wrap from C to B.',
+          melody.map((index) => (index + size - 1) % size),
+        ],
+      ],
+    ];
+  },
+  M27(rng, d) {
+    const size = 4;
+    const limit = d * 2 + 4;
+    const references = shuffle(range(limit), rng).slice(0, size);
+    return [
+      'counters',
+      size,
+      limit,
+      {
+        prompt: 'Reference digits for counters 1–4, left to right',
+        marks: references.map(String),
+      },
+      [
+        [
+          `Set each counter to its reference digit plus one. Wrap from ${limit - 1} to 0, then confirm.`,
+          references.map((digit) => (digit + 1) % limit),
+        ],
+        [
+          `Set each counter to its reference digit minus one. Wrap from 0 to ${limit - 1}, then confirm.`,
+          references.map((digit) => (digit + limit - 1) % limit),
+        ],
+      ],
+    ];
+  },
   M09(rng, d) {
     const w = d === 1 ? 2 : 3;
     const size = w * w;

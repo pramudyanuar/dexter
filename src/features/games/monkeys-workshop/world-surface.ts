@@ -324,6 +324,66 @@ export function worldButton(
       lever.rotation.y = Math.PI / 4;
       break;
     }
+    case 'cable': {
+      for (const end of [-1, 1]) {
+        const jack = cylinder(root, dark, width * 0.32, 0.051, 0.031);
+        jack.position.z = end * depth * 0.43;
+      }
+      const span = depth * 0.43;
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0.058, -span),
+        new THREE.Vector3(width * 0.15, 0.117, -span / 2),
+        new THREE.Vector3(0, 0.14, 0),
+        new THREE.Vector3(-width * 0.15, 0.117, span / 2),
+        new THREE.Vector3(0, 0.058, span),
+      ]);
+      const ranges = on
+        ? [
+            [0, 0.38],
+            [0.62, 1],
+          ]
+        : [[0, 1]];
+      for (const [start, end] of ranges) {
+        const points = Array.from({ length: 13 }, (_, index) =>
+          curve.getPoint(start + ((end - start) * index) / 12),
+        );
+        const wire = new THREE.Mesh(
+          new THREE.TubeGeometry(
+            new THREE.CatmullRomCurve3(points),
+            12,
+            0.026,
+            8,
+          ),
+          material(0x52a595),
+        );
+        actuator.add(wire);
+        edge(wire);
+      }
+      const numeral = print(root, label, width * 0.6, 0.09, 0.038);
+      numeral.position.z = span + 0.075;
+      target = hit(width, 0.14, depth, 0.092);
+      break;
+    }
+    case 'piano': {
+      block(root, dark, width + 0.017, 0.036, depth + 0.024, 0.02);
+      target = block(actuator, 0xf8e6bc, width, 0.052, depth, 0.06);
+      const note = print(
+        actuator,
+        label,
+        width - 0.035,
+        0.085,
+        0.088,
+        '#263a40',
+      );
+      note.position.z = depth * 0.32;
+      break;
+    }
+    case 'counter': {
+      block(root, dark, width + 0.014, 0.038, depth + 0.014, 0.022);
+      target = block(actuator, brass, width, 0.055, depth, 0.06);
+      print(actuator, label, width * 0.55, depth * 0.66, 0.089, '#25363a');
+      break;
+    }
     case 'ribbon': {
       for (const end of [-1, 1]) {
         const clamp = block(root, dark, width, 0.063, 0.1, 0.031);
