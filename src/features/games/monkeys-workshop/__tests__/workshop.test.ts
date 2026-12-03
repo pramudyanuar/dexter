@@ -135,7 +135,7 @@ const view = (room: ReturnType<typeof newRoom>, seat: number) =>
   toView(room, seats[seat], now).state as WorkshopView;
 const state = (room: ReturnType<typeof newRoom>) => room.state as WorkshopState;
 
-function roomWith(...kinds: typeof FAMILY_IDS) {
+function briefingRoom(assist: boolean, kinds: typeof FAMILY_IDS) {
   let room = newRoom('monkeys', 'ABCDE', seats[0], now);
   for (const token of seats.slice(1)) room = join(room, null, token).room;
   room = setOptions(
@@ -144,11 +144,15 @@ function roomWith(...kinds: typeof FAMILY_IDS) {
     {
       mode: 'custom',
       roles: 'host',
-      workshop: { assist: true, kinds, count: kinds.length },
+      workshop: { assist, kinds, count: kinds.length },
     },
     now,
   );
-  room = start(room, seats[0], rng(517), now);
+  return start(room, seats[0], rng(517), now);
+}
+
+function roomWith(...kinds: typeof FAMILY_IDS) {
+  let room = briefingRoom(true, kinds);
   for (const [seat, token] of seats.entries())
     room = act(
       room,
@@ -160,6 +164,21 @@ function roomWith(...kinds: typeof FAMILY_IDS) {
   expect(view(room, 0).phase).toBe('countdown');
   return sweep(room, now + 3000);
 }
+
+it('starts a Strict round when all seats are ready without voice', () => {
+  let room = briefingRoom(false, ['M01']);
+  expect(view(room, 0).voice?.dir).toBe('receive');
+  expect(view(room, 2).voice?.dir).toBe('send');
+  const round = view(room, 0).round;
+  for (const token of seats.slice(0, 2)) {
+    room = act(room, token, { t: 'ready', round }, undefined, now);
+    expect(view(room, 0).phase).toBe('briefing');
+  }
+  room = act(room, seats[2], { t: 'ready', round }, undefined, now);
+  expect(view(room, 0).ready).toEqual([true, true, true]);
+  expect(view(room, 0).phase).toBe('countdown');
+  expect(view(sweep(room, now + 3000), 0).phase).toBe('playing');
+});
 
 describe.each(FAMILY_IDS)('%s', (family) => {
   it('generates 100 reproducible, solvable seeds per difficulty', () => {
