@@ -138,6 +138,13 @@ export const SCORE = {
   postmortem: 40,
 } as const;
 export const scoreCategories = Object.keys(SCORE) as Category[];
+
+export function scoreGate(scoring: ScoreRules | undefined, category: Category) {
+  return (
+    scoring?.gates?.[category] ??
+    (category === 'goal' || category === 'first' ? 'always' : 'mixedOnly')
+  );
+}
 export const MAX_CATEGORY_POINTS = 300;
 export const MAX_ITEM_WEIGHT = 8;
 export const defaultRoster = Array.from(
@@ -401,7 +408,8 @@ export function scoreRound(
         : 'mixed';
   const awards: Award[][] = results.map(() => []);
   const add = (seat: number, category: Category, count = 1) => {
-    if (outcome !== 'mixed' && scoring.gates?.[category] !== 'always') return;
+    if (outcome !== 'mixed' && scoreGate(scoring, category) !== 'always')
+      return;
     const points = (scoring.points?.[category] ?? SCORE[category]) * count;
     if (points > 0) awards[seat].push({ category, points, round });
   };

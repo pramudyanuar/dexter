@@ -207,20 +207,63 @@ test('two-player double draft repeats once, all phase deadlines resolve, and tie
   expect(newMatch(m.rules, 12).board).toEqual([]);
 });
 
-test.each([2, 3, 4] as const)(
-  'all-finish and all-fail score zero for %i seats',
+test.each([2, 3, 4, 5, 6] as const)(
+  'finish and first-place points still count when all %i runners finish',
   (count) => {
-    for (const finish of [null, 22]) {
-      const result = scoreRound(
-        Array.from({ length: count }, () => ({ finish, killer: 1, coins: 1 })),
-        Array(count).fill(2),
-        3,
-      );
-      expect(result.outcome).toBe(finish ? 'all' : 'none');
-      expect(result.awards.map(scoreTotal)).toEqual(Array(count).fill(0));
-    }
+    const runners = Array.from({ length: count }, (_, i) => ({
+      finish: 22 - i,
+      killer: 1,
+      coins: 1,
+    }));
+    const all = scoreRound(runners, Array(count).fill(2), 3);
+    expect(all.outcome).toBe('all');
+    expect(all.awards.map(scoreTotal)).toEqual([
+      ...Array(count - 1).fill(100),
+      120,
+    ]);
+
+    const none = scoreRound(
+      runners.map((runner) => ({ ...runner, finish: null })),
+      Array(count).fill(2),
+      3,
+    );
+    expect(none.outcome).toBe('none');
+    expect(none.awards.map(scoreTotal)).toEqual(Array(count).fill(0));
   },
 );
+
+test('an explicit mixed-only scoring override still applies to an all-finish round', () => {
+  const result = scoreRound(
+    [
+      { finish: 11, coins: 0 },
+      { finish: 12, coins: 0 },
+    ],
+    [0, 0],
+    1,
+    { gates: { goal: 'mixedOnly', first: 'mixedOnly' } },
+  );
+  expect(result.awards).toEqual([[], []]);
+});
+
+test('an all-finish round can reach the target and end the match early', () => {
+  const initial = newMatch({ ...rules, target: 110 }, 11);
+  const result = tickParty({
+    ...initial,
+    phase: 'race',
+    left: 1,
+    race: {
+      ...initial.race,
+      tick: 12,
+      finished: [11, 12],
+      players: initial.race.players.map((p) => ({ ...p, pose: 'finish' })),
+    },
+  });
+  expect(result.phase).toBe('result');
+  expect(result.scores.map(scoreTotal)).toEqual([120, 100]);
+  const victory = expire(expire(result));
+  expect(victory.phase).toBe('victory');
+  expect(victory.winners).toEqual([0]);
+});
 
 test('mixed, first, solo, distinct trap victims, coin and comeback score as one ledger', () => {
   const mixed = scoreRound(

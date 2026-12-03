@@ -104,8 +104,8 @@ export const categoryColor: Record<Category, string> = {
   postmortem: '#7c578e',
 };
 export const outcomeCopy: Record<Outcome, string> = {
-  all: 'Everyone finished (0 pts, too easy). Add traps so not everyone survives!',
-  none: 'Nobody finished (0 pts, too hard). Build a route so someone can finish!',
+  all: 'Everyone finished!',
+  none: 'Nobody finished. Build a route so someone can finish!',
   mixed: 'Round complete!',
 };
 export const errorCopy: Record<PlacementError, string> = {

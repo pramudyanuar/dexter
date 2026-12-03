@@ -1486,13 +1486,6 @@ export default function Party({
                   ? t.bonus
                   : outcomeCopy[m.outcome]}
               </p>
-              {!m.awards.some((awards) => awards.length > 0) && (
-                <p className={style.scoreHint}>
-                  Tip: Under default rules, points only count when at least one
-                  player finishes and one fails. Set Scoring Rules to Always in
-                  setup to score every round.
-                </p>
-              )}
               {m.scores.map((events, i) => {
                 const max = Math.max(
                   m.rules.target,

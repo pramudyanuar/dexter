@@ -6,6 +6,7 @@ import {
   MAX_CATEGORY_POINTS,
   SCORE,
   scoreCategories,
+  scoreGate,
   type ScoreRules,
 } from './match';
 import { categoryCopy } from './party-copy';
@@ -46,7 +47,7 @@ export default function ScoringRules({
             />
             <select
               aria-label={`When awarded · ${categoryCopy[category]}`}
-              value={value?.gates?.[category] ?? 'mixedOnly'}
+              value={scoreGate(value, category)}
               onChange={(event) =>
                 onChange({
                   ...value,

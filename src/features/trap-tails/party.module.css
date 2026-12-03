@@ -369,15 +369,6 @@
   font-size: 0.96em;
   font-weight: 650;
 }
-.scoreHint {
-  margin: -0.4em 0 1em !important;
-  border: 1.5px dashed #8b6a4a;
-  border-radius: 8px;
-  padding: 8px 12px;
-  background: #f8e9c8;
-  color: #3b281b !important;
-  font-size: 0.86em !important;
-}
 
 .paper input:not([type='checkbox']),
 .paper select {
