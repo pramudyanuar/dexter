@@ -7,6 +7,7 @@ import {
   FAMILIES,
   type Panel,
   type PanelProfile,
+  rulebookInstruction,
   type Signal,
 } from './shared';
 
@@ -411,34 +412,39 @@ export function stationFace(
       },
     });
     if (p.bookOpen) {
-      rules.forEach((rule, index) => {
-        const side = index === 0 ? -1 : 1;
-        text.push({
-          x: side * 0.587,
+      text.push(
+        {
+          x: -0.587,
           z: 0,
           width: 1.116,
           depth: 1.45,
-          heading: (index === 0 ? 'Sun' : 'Moon') + ' · ' + p.labels[p.active],
-          diagram:
-            index === 1 && profile
-              ? modules[p.active]?.buttons.filter(({ control }) => control)
-              : undefined,
-          text: rule,
+          heading: p.labels[p.active],
+          text: rulebookInstruction(rules),
           style: 'paper',
-        });
+        },
+        {
+          x: 0.587,
+          z: 0,
+          width: 1.116,
+          depth: 1.45,
+          diagram: modules[p.active]?.buttons.filter(({ control }) => control),
+          text: '',
+          style: 'paper',
+        },
+      );
+      for (const side of [-1, 1]) {
         add({
-          id: index === 0 ? 'book-prev' : 'book-next',
-          label: index === 0 ? 'Previous page' : 'Next page',
+          id: side === -1 ? 'book-prev' : 'book-next',
+          label: side === -1 ? 'Previous page' : 'Next page',
           shape: 'edge',
           x: side * 1.075,
           z: 0.25,
           width: 0.18,
           depth: 0.94,
-          disabled:
-            index === 0 ? p.active === 0 : p.active >= p.labels.length - 1,
+          disabled: p.active + side < 0 || p.active + side >= p.labels.length,
           press: () => p.focus(p.active + side),
         });
-      });
+      }
     }
   }
 
