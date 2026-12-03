@@ -34,8 +34,8 @@ export const WORKSHOP_PROGRESS = 'monkeys-workshop-v2';
 
 export const MISSIONS: { kinds: Family[]; seconds: number; strikes: number }[] =
   [
-    { kinds: ['M25', 'M26'], seconds: 240, strikes: 4 },
-    { kinds: ['M27', 'M04'], seconds: 240, strikes: 4 },
+    { kinds: ['M25', 'M26', 'M27'], seconds: 300, strikes: 4 },
+    { kinds: ['M03', 'M04'], seconds: 240, strikes: 4 },
     { kinds: ['M05', 'M06', 'M07'], seconds: 270, strikes: 4 },
     { kinds: ['M08', 'M09', 'M10'], seconds: 300, strikes: 4 },
     { kinds: ['M11', 'M12', 'M13'], seconds: 300, strikes: 4 },
