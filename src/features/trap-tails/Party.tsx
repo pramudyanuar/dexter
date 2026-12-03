@@ -93,8 +93,9 @@ const controls = [
     down: 'KeyS',
     sprint: 'ShiftLeft',
     confirm: 'KeyE',
-    label: 'A D · W · Left Shift',
-    place: 'E',
+    pass: 'KeyQ',
+    flip: 'KeyF',
+    reach: 'KeyR',
   },
   {
     left: 'ArrowLeft',
@@ -103,8 +104,9 @@ const controls = [
     down: 'ArrowDown',
     sprint: 'ShiftRight',
     confirm: 'Slash',
-    label: '← → · ↑ · Right Shift',
-    place: '/',
+    pass: 'Period',
+    flip: 'Comma',
+    reach: 'Semicolon',
   },
   {
     left: 'KeyJ',
@@ -113,20 +115,103 @@ const controls = [
     down: 'KeyK',
     sprint: 'KeyU',
     confirm: 'KeyO',
-    label: 'J L · I · U',
-    place: 'O',
+    pass: 'KeyP',
+    flip: 'KeyH',
+    reach: 'KeyY',
   },
   {
-    left: 'Numpad4',
-    right: 'Numpad6',
-    up: 'Numpad8',
-    down: 'Numpad2',
-    sprint: 'Numpad5',
-    confirm: 'NumpadEnter',
-    label: 'Num 4 6 · 8 · 5',
-    place: 'Num Enter',
+    left: 'Digit4',
+    right: 'Digit6',
+    up: 'Digit8',
+    down: 'Digit2',
+    sprint: 'Digit5',
+    confirm: 'Digit9',
+    pass: 'Digit7',
+    flip: 'Digit1',
+    reach: 'Digit0',
   },
 ];
+const numpadKeys: Record<string, string> = Object.fromEntries(
+  Object.values(controls[3]).map((code) => [
+    code.replace('Digit', 'Numpad'),
+    code,
+  ]),
+);
+numpadKeys.NumpadEnter = controls[3].confirm;
+
+const keyNames: Record<string, string> = {
+  ArrowLeft: '←',
+  ArrowRight: '→',
+  ArrowUp: '↑',
+  ArrowDown: '↓',
+  ShiftLeft: 'Left Shift',
+  ShiftRight: 'Right Shift',
+  Slash: '/',
+  Period: '.',
+  Comma: ',',
+  Semicolon: ';',
+};
+const keyName = (code: string) =>
+  keyNames[code] ?? code.replace(/^(Key|Digit)/, '');
+const raceKeyLabel = ({ left, right, up, sprint }: (typeof controls)[number]) =>
+  [keyName(left) + ' ' + keyName(right), keyName(up), keyName(sprint)].join(
+    ' · ',
+  );
+
+function KeyboardControls({
+  seats,
+  phase,
+}: {
+  seats: number;
+  phase?: 'draft' | 'build';
+}) {
+  return (
+    <details className={style.keyboardControls}>
+      <summary>Keyboard controls</summary>
+      <ul>
+        {controls
+          .slice(0, seats)
+          .map(
+            (
+              { left, right, up, down, sprint, confirm, flip, pass, reach },
+              i,
+            ) => (
+              <li key={i}>
+                <b>P{i + 1}</b>{' '}
+                {(phase === 'draft' ? [left, right] : [left, right, up, down])
+                  .map(keyName)
+                  .join(' / ')}
+                {phase === 'draft' ? ' Select' : ' Move'}
+                {' · '}
+                {keyName(confirm)}{' '}
+                {phase === 'draft'
+                  ? 'Claim'
+                  : phase === 'build'
+                    ? 'Place'
+                    : 'Claim / place'}
+                {' · '}
+                {keyName(pass)} Pass
+                {phase !== 'draft' && (
+                  <>
+                    {' '}
+                    · {keyName(sprint)} Rotate · {keyName(flip)} Flip ·{' '}
+                    {keyName(reach)} Portal reach
+                  </>
+                )}
+              </li>
+            ),
+          )}
+      </ul>
+      {!phase && (
+        <p>
+          In races, Up jumps and Rotate becomes sprint. P4 can also use the
+          numpad.
+        </p>
+      )}
+    </details>
+  );
+}
+
 const onlineKeys: Record<string, string> = {
   ArrowLeft: 'KeyA',
   ArrowRight: 'KeyD',
@@ -179,10 +264,6 @@ export default function Party({
   const [match, setMatch] = useState<Match | null>(null);
   const [cursors, setCursors] = useState(initialCursors);
   const [seat, setSeat] = useState(online?.session.seat ?? 0);
-  const activeSeat = useRef(seat);
-  useEffect(() => {
-    activeSeat.current = seat;
-  }, [seat]);
   const [focus, setFocus] = useState(initialFocus);
   const [paused, setPaused] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -265,6 +346,19 @@ export default function Party({
     if (next === state) return;
     write(next, true);
     if (next.serial === state.serial) {
+      if (state.phase === 'draft') {
+        const before = visibleDraft(state);
+        const after = visibleDraft(next);
+        updateChoice(
+          pointer.current.focus.map((n) => {
+            const selected = before[n % before.length]?.id;
+            const index = after.findIndex((offer) => offer.id === selected);
+            return index >= 0
+              ? index
+              : Math.min(n, Math.max(0, after.length - 1));
+          }),
+        );
+      }
       const eligible =
         state.phase === 'draft'
           ? next.picks.map((p) => p === 'pending')
@@ -329,14 +423,17 @@ export default function Party({
         return;
       }
       if (!state || live.current.paused || live.current.leaving) return;
-      const code = online ? (onlineKeys[event.code] ?? event.code) : event.code;
+      const { code } = event;
       if (
         state.phase === 'draft' &&
         state.picks[i] === 'pending' &&
         state.left <= CRATE_OPEN_TICK
       ) {
         const options = visibleDraft(state);
-        if (code === c.up && !event.repeat) {
+        if (
+          (code === c.up || (!online && code === c.confirm)) &&
+          !event.repeat
+        ) {
           const choice = options[pointer.current.focus[i] % options.length];
           if (choice)
             dispatch({
@@ -345,7 +442,10 @@ export default function Party({
               seat: i,
               token: choice.id,
             });
-        } else if (code === c.down && !event.repeat)
+        } else if (
+          (code === c.down || (!online && code === c.pass)) &&
+          !event.repeat
+        )
           dispatch({
             type: 'claim',
             serial: state.serial,
@@ -363,7 +463,10 @@ export default function Party({
           );
         }
       } else if (state.phase === 'build' && !state.done[i]) {
-        if (code === 'GamepadCancel') {
+        if (
+          (code === 'GamepadCancel' || (!online && code === c.pass)) &&
+          !event.repeat
+        ) {
           dispatch({
             type: 'place',
             serial: state.serial,
@@ -377,10 +480,29 @@ export default function Party({
             seat: i,
             position: pointer.current.cursors[i],
           });
-        else if ((code === c.sprint || code === 'KeyR') && !event.repeat)
-          rotate(i);
-        else if (code === 'KeyF' && !event.repeat) rotate(i, true);
         else if (
+          (code === c.sprint || (online && code === 'KeyR')) &&
+          !event.repeat
+        )
+          rotate(i);
+        else if (code === c.flip && !event.repeat) rotate(i, true);
+        else if (!online && code === c.reach && !event.repeat) {
+          const pick = state.picks[i];
+          if (pick && pick !== 'pending' && pick.item === 'portal')
+            updateCursors(
+              pointer.current.cursors.map((cursor, index) => {
+                if (index !== i) return cursor;
+                const current = portalDistances.indexOf(
+                  cursor.portalDistance ?? PORTAL_DISTANCE,
+                );
+                return {
+                  ...cursor,
+                  portalDistance:
+                    portalDistances[(current + 1) % portalDistances.length],
+                };
+              }),
+            );
+        } else if (
           code === c.left ||
           code === c.right ||
           code === c.up ||
@@ -418,6 +540,8 @@ export default function Party({
       setPaused(value);
       clear();
     };
+    const keyCode = (code: string) =>
+      (online ? onlineKeys : numpadKeys)[code] ?? code;
     function keyDown(event: KeyboardEvent) {
       if (
         shouldIgnoreGameKey(event) ||
@@ -434,27 +558,36 @@ export default function Party({
         return;
       }
       if (live.current.paused) return;
-      const code = online ? (onlineKeys[event.code] ?? event.code) : event.code;
-      if (m.phase === 'build' && (code === 'KeyR' || code === 'KeyF')) {
+      const code = keyCode(event.code);
+      if (
+        online &&
+        m.phase === 'build' &&
+        (code === 'KeyR' || code === 'KeyF')
+      ) {
         event.preventDefault();
-        onKey.current(event, online?.session.seat ?? activeSeat.current);
+        onKey.current({ code, repeat: event.repeat }, online.session.seat);
         return;
       }
-      const keySeat = controls.findIndex(
-        (c, index) =>
-          index < (online ? 1 : m.rules.seats) &&
-          [c.left, c.right, c.up, c.down, c.sprint, c.confirm].includes(code),
-      );
+      const keySeat = controls
+        .slice(0, online ? 1 : m.rules.seats)
+        .findIndex(
+          (c) =>
+            [c.left, c.right, c.up, c.down, c.sprint, c.confirm].includes(
+              code,
+            ) ||
+            (!online &&
+              m.phase !== 'race' &&
+              [c.pass, c.flip, c.reach].includes(code)),
+        );
       if (keySeat < 0) return;
       const i = online?.session.seat ?? keySeat;
       event.preventDefault();
       if (m.phase === 'race') {
         if (code === controls[keySeat].up && !event.repeat) jumps.add(i);
         keys.add(code);
-      } else onKey.current(event, i);
+      } else onKey.current({ code, repeat: event.repeat }, i);
     }
-    const keyUp = (event: KeyboardEvent) =>
-      keys.delete(online ? (onlineKeys[event.code] ?? event.code) : event.code);
+    const keyUp = (event: KeyboardEvent) => keys.delete(keyCode(event.code));
     const lose = (event: Event) => {
       event.preventDefault();
       cancelAnimationFrame(raf);
@@ -783,6 +916,7 @@ export default function Party({
         })
       : [];
   const activePreview = previews[seat];
+  const activeControls = controls[online ? 0 : seat];
   const mySeat = (i: number) => !online || i === online.session.seat;
   const isCrateOpen = (m?.left ?? 600) <= CRATE_OPEN_TICK;
   const timer = second(m?.left ?? 0);
@@ -1010,7 +1144,7 @@ export default function Party({
                   <li key={i}>
                     <Sprite name={portraits[i].face} />
                     <strong>{name}</strong>
-                    <kbd>{controls[i].label}</kbd>
+                    <kbd>{raceKeyLabel(controls[i])}</kbd>
                     <select
                       aria-label={`Player ${i + 1} character`}
                       value={roster[i].character}
@@ -1052,6 +1186,7 @@ export default function Party({
                   </li>
                 ))}
               </ul>
+              <KeyboardControls seats={rules.seats} />
               <button className={style.primary} type='button' onClick={begin}>
                 {t.begin}
               </button>
@@ -1065,6 +1200,12 @@ export default function Party({
               <span>{copy[m.rules.arena ?? 'orchard']}</span>
               <strong>{phaseCopy.intro}</strong>
             </div>
+          </div>
+        )}
+
+        {!online && (m?.phase === 'draft' || m?.phase === 'build') && (
+          <div className={style.matchKeyboard}>
+            <KeyboardControls seats={m.rules.seats} phase={m.phase} />
           </div>
         )}
 
@@ -1351,12 +1492,13 @@ export default function Party({
                   {activePreview?.error
                     ? errorCopy[activePreview.error]
                     : activePreview
-                      ? `${t.valid} (${controls[online ? 0 : seat].place})`
+                      ? `${t.valid} (${keyName(activeControls.confirm)})`
                       : t.buildHint}
                 </p>
                 {selectedPart === 'portal' && (
                   <label className={style.portalDistance}>
                     Portal reach
+                    {!online && ' (' + keyName(activeControls.reach) + ')'}
                     <select
                       value={cursors[seat].portalDistance ?? PORTAL_DISTANCE}
                       onChange={(e) => {
@@ -1384,7 +1526,8 @@ export default function Party({
                   }
                 >
                   {t.rotate}
-                  {' (R)'}
+                  {' ('}
+                  {online ? 'R' : keyName(activeControls.sprint)})
                 </button>
                 <button
                   type='button'
@@ -1397,7 +1540,8 @@ export default function Party({
                   }
                 >
                   {t.flip}
-                  {' (F)'}
+                  {' ('}
+                  {keyName(activeControls.flip)})
                 </button>
                 <button
                   type='button'
@@ -1405,6 +1549,7 @@ export default function Party({
                   disabled={!canBuild(seat)}
                 >
                   {t.pass}
+                  {!online && ' (' + keyName(activeControls.pass) + ')'}
                 </button>
                 <button
                   type='button'
@@ -1413,6 +1558,7 @@ export default function Party({
                   disabled={!activePreview || Boolean(activePreview.error)}
                 >
                   {t.place}
+                  {!online && ' (' + keyName(activeControls.confirm) + ')'}
                 </button>
               </div>
             </div>
@@ -1432,6 +1578,7 @@ export default function Party({
           <div className={style.raceSeats}>
             {m.race.active.map((i) => {
               const p = m.race.players[i];
+              const raceKeys = raceKeyLabel(controls[online ? 0 : i]);
               const coins = Object.values(m.race.collected).filter(
                 (value) => value === i,
               ).length;
@@ -1446,11 +1593,11 @@ export default function Party({
                       ? t.finish
                       : online
                         ? i === online.session.seat
-                          ? controls[0].label
+                          ? raceKeys
                           : onlineView?.connected.includes(i)
                             ? t.racer
                             : 'Disconnected'
-                        : controls[i].label}
+                        : raceKeys}
                   {coins > 0 && (
                     <small>
                       {t.coin} × {coins}

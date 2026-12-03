@@ -890,6 +890,41 @@
   background: #ffe2d4;
 }
 
+.keyboardControls {
+  margin-block: 5px;
+}
+.keyboardControls summary {
+  cursor: pointer;
+  font-weight: 800;
+}
+.keyboardControls ul {
+  display: grid;
+  gap: 5px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.keyboardControls b {
+  margin-inline-end: 4px;
+}
+.matchKeyboard {
+  position: absolute;
+  z-index: 5;
+  inset: auto auto 4% 3%;
+  max-width: 85%;
+}
+.matchKeyboard .keyboardControls {
+  margin: 0;
+  max-height: 50cqh;
+  overflow: auto;
+  padding: 5px 8px;
+  border: 1px solid #ad8a73;
+  border-radius: 5px;
+  color: #3b281b;
+  background: #fff8ea;
+  font-size: 12px;
+}
+
 .raceSeats {
   position: absolute;
   z-index: 2;
