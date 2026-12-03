@@ -343,6 +343,7 @@ export default function RoomGate<V>({
   blurb,
   barRight,
   guide,
+  createSettings,
   lobbyHeading,
   inlineNotice,
   children,
@@ -351,6 +352,7 @@ export default function RoomGate<V>({
   blurb: string;
   barRight?: React.ReactNode;
   guide?: React.ReactNode;
+  createSettings?: { fields: React.ReactNode; options: unknown };
   lobbyHeading?: string;
   inlineNotice?: boolean;
   children: (ctx: {
@@ -367,8 +369,13 @@ export default function RoomGate<V>({
         error={r.error}
         name={r.name}
         onName={r.setName}
-        onCreate={r.create}
+        onCreate={
+          createSettings
+            ? (isPublic) => r.create(isPublic, createSettings.options)
+            : r.create
+        }
         onJoin={r.join}
+        createFields={createSettings?.fields}
         guide={guide}
         compact={Boolean(lobbyHeading)}
         heading={lobbyHeading}

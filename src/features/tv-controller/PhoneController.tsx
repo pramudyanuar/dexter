@@ -101,7 +101,7 @@ export default function PhoneController() {
           setPhase(msg.phase);
           setError('');
         } else if (msg.type === 'full' && msg.clientId === clientId) {
-          setError('Room sudah penuh (maksimal 4 HP).');
+          setError('Room belum bisa menerima pemain lain.');
         } else if (msg.type === 'phase') {
           setPhase(msg.phase);
         }

@@ -3,9 +3,17 @@ import {
   ChessMove,
   ChessState,
   legalMoves,
+  materialAdvantage,
   Piece,
 } from '@/features/games/logic/chess';
-import { act, join, newRoom } from '@/features/rooms/engine';
+import {
+  act,
+  join,
+  newRoom,
+  rematch,
+  resolveMove,
+  toView,
+} from '@/features/rooms/engine';
 
 const start = () => chessGame.start(2) as ChessState;
 
@@ -53,6 +61,67 @@ function custom(pieces: Record<string, Piece>, turn: 0 | 1 = 0): ChessState {
 }
 
 describe('chess', () => {
+  it('runs a Blitz clock per seat, adds increment only to moves and swaps colors on rematch', () => {
+    const waiting = {
+      ...newRoom('chess', 'ABCDE', 'host', 1000),
+      options: { mode: 'blitz', hostColor: 'b', turnSeconds: 10 },
+    };
+    const room = join(waiting, null, 'guest', undefined, 'Guest', 1000).room;
+    const offer = act(room, 'host', { type: 'offer_draw' }, undefined, 4000);
+    const declined = act(
+      offer,
+      'guest',
+      { type: 'decline_draw' },
+      undefined,
+      5000,
+    );
+    const played = act(declined, 'guest', mv('e2', 'e4'), undefined, 7000);
+    expect(played.state).toMatchObject({
+      turn: 0,
+      clock: { remaining: [300000, 297000], startedAt: 7000 },
+    });
+    expect(toView(played, 'host', 14000).state).toMatchObject({
+      clock: { remaining: [293000, 297000] },
+    });
+    const expired = resolveMove(
+      played,
+      'host',
+      mv('e7', 'e5'),
+      undefined,
+      307000,
+    );
+    expect(expired.applied).toBe(false);
+    expect(expired.room.state).toMatchObject({
+      status: 'timeout',
+      winner: 1,
+      clock: { remaining: [0, 297000] },
+    });
+    const again = rematch(expired.room, 'host', undefined, 308000);
+    expect(again.state).toMatchObject({
+      starter: 0,
+      turn: 0,
+      clock: { mode: 'blitz', remaining: [300000, 300000] },
+    });
+  });
+
+  it('starts Rapid at ten minutes and scores the pieces still on the board', () => {
+    const state = chessGame.start(2, undefined, { mode: 'rapid' }, 1000);
+    const moved = chessGame.move(state, 0, mv('e2', 'e4'), undefined, {
+      host: 0,
+      now: 3000,
+    });
+    expect(moved.clock?.remaining).toEqual([598000, 600000]);
+    const { board } = custom({
+      a1: 'wK',
+      a2: 'wQ',
+      h8: 'bK',
+      h7: 'bR',
+      h6: 'bP',
+    });
+    expect(materialAdvantage(board, 'w')).toBe(3);
+    expect(materialAdvantage(board, 'b')).toBe(-3);
+  });
+
   it('offers remis without extending the turn, then ends the room only when the opponent accepts', () => {
     const room = join(
       newRoom('chess', 'ABCDE', 'white', 1000),

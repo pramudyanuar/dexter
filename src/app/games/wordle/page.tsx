@@ -44,6 +44,27 @@ const TILE: Record<LetterState, string> = {
     'bg-surface border-line-strong text-mute shadow-[0_2px_0_var(--craft-edge)]',
 };
 
+const KEY = {
+  ...TILE,
+  absent: 'border-line-strong bg-[#57534E] text-white',
+  unused: 'border-line-strong bg-card text-ink hover:bg-[#FFD666]/45',
+  enter: 'border-[#3B281B] bg-[#FFD666] text-[#3B281B]',
+};
+
+const DARK_KEY: typeof KEY = {
+  correct: 'border-[#0E3D30] bg-[#115341] text-white',
+  present: 'border-[#513400] bg-[#764F06] text-white',
+  absent: 'border-[#111318] bg-[#202329] text-white',
+  unused: 'border-[#262930] bg-[#3F4650] text-white hover:bg-[#4C5560]',
+  enter: 'border-[#30233F] bg-[#4C3D62] text-white hover:bg-[#5A4974]',
+};
+
+const KEY_LABEL: Record<LetterState, string> = {
+  correct: 'posisi tepat',
+  present: 'posisi berbeda',
+  absent: 'tidak ada dalam kata',
+};
+
 const LANGS: { id: WordleLang; label: string }[] = [
   { id: 'id', label: 'Indonesia' },
   { id: 'en', label: 'English' },
@@ -51,6 +72,7 @@ const LANGS: { id: WordleLang; label: string }[] = [
 
 function Wordle() {
   const [lang, setLang] = useStoredState<WordleLang>('wordle-lang', 'id');
+  const [darkKeys, setDarkKeys] = useStoredState('wordle-dark-keys', false);
   // each language has its own game in progress and its own record; Indonesian
   // keeps the original keys so nothing saved earlier is lost
   const suffix = lang === 'id' ? '' : `-${lang}`;
@@ -95,6 +117,7 @@ function Wordle() {
   const lost = !won && guesses.length >= MAX_GUESSES;
   const over = won || lost;
   const letters = keyboardStates(guesses, answer);
+  const keyStyle = darkKeys ? DARK_KEY : KEY;
 
   const flash = (text: string) => {
     setShake((n) => n + 1);
@@ -302,14 +325,19 @@ function Wordle() {
           )}
         </div>
 
-        <div className='mt-2 w-full max-w-[28rem] space-y-1.5'>
+        <div
+          role='group'
+          aria-label='Keyboard Wordle'
+          className='mt-2 w-full max-w-[28rem] space-y-1.5'
+        >
           {KEY_ROWS.map((row, r) => (
             <div key={row} className='flex justify-center gap-1'>
               {r === 2 && (
                 <button
                   type='button'
+                  aria-label='Kirim tebakan'
                   onClick={submit}
-                  className='rounded-lg border-2 border-b-3 border-[#3B281B] bg-[#FFD666] px-2.5 text-xs font-black text-[#3B281B]'
+                  className={`rounded-lg border-2 border-b-3 px-2.5 text-xs font-black ${keyStyle.enter}`}
                 >
                   ↵
                 </button>
@@ -318,12 +346,13 @@ function Wordle() {
                 <button
                   key={key}
                   type='button'
-                  onClick={() => type(key)}
-                  className={`h-11 min-w-0 flex-1 rounded-lg border-2 border-b-3 text-sm font-extrabold uppercase transition-transform active:translate-y-0.5 ${
+                  aria-label={
                     letters[key]
-                      ? TILE[letters[key]]
-                      : 'border-line-strong bg-card text-ink hover:bg-[#FFD666]/45'
-                  }`}
+                      ? `${key.toUpperCase()}, ${KEY_LABEL[letters[key]]}`
+                      : key.toUpperCase()
+                  }
+                  onClick={() => type(key)}
+                  className={`h-11 min-w-0 flex-1 rounded-lg border-2 border-b-3 text-sm font-extrabold uppercase transition-transform active:translate-y-0.5 ${keyStyle[letters[key] ?? 'unused']}`}
                 >
                   {key}
                 </button>
@@ -333,7 +362,7 @@ function Wordle() {
                   type='button'
                   aria-label='Hapus'
                   onClick={() => setCurrent((c) => c.slice(0, -1))}
-                  className='rounded-lg border-2 border-b-3 border-line-strong bg-card px-2.5 text-xs font-black text-ink'
+                  className={`rounded-lg border-2 border-b-3 px-2.5 text-xs font-black ${keyStyle.unused}`}
                 >
                   ⌫
                 </button>
@@ -341,6 +370,14 @@ function Wordle() {
             </div>
           ))}
         </div>
+        <label className='mt-1 flex min-h-11 cursor-pointer items-center gap-2 text-sm text-ink'>
+          <input
+            type='checkbox'
+            checked={darkKeys}
+            onChange={(event) => setDarkKeys(event.target.checked)}
+          />
+          Keyboard gelap
+        </label>
       </div>
 
       {/* Right panel: color legend, attempt counter & post-game dictionary */}
