@@ -121,6 +121,11 @@ export interface Panel {
   selected: number | null;
 }
 
+export type PanelProfile = Pick<
+  Panel,
+  'id' | 'family' | 'solved' | 'control' | 'size' | 'limit'
+>;
+
 export interface Clue {
   badge: 'Sun' | 'Moon';
   prompt: string;

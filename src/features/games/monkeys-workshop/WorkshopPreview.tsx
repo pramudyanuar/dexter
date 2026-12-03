@@ -103,9 +103,9 @@ export default function WorkshopPreview({
   const [active, setActive] = React.useState(0);
   const [entries, setEntries] = React.useState<number[][]>([[], []]);
   const choices = entries[active];
-  const setChoices = (next: number[]) =>
+  const setChoices = (module: number, next: number[]) =>
     setEntries((previous) =>
-      previous.map((entry, index) => (index === active ? next : entry)),
+      previous.map((entry, index) => (index === module ? next : entry)),
     );
   const [feedback, setFeedback] = React.useState('');
   const [bookOpen, setBookOpen] = React.useState(false);
@@ -127,21 +127,25 @@ export default function WorkshopPreview({
   };
   const sample = samples[active];
   const info = roles[role];
-  const solved = choices.length === solutions[active].length;
-  const panel = React.useMemo(
-    () => ({ ...sample.panel, selected: choices.at(-1) ?? null, solved }),
-    [sample, choices, solved],
-  );
-  const choose = (index: number) => {
-    if (solved) return;
-    if (solutions[active][choices.length] !== index) {
-      setChoices([]);
-      setFeedback(`Posisi ${index + 1} belum tepat. Coba lagi dari awal.`);
+  const panels = samples.map(({ panel }, module) => ({
+    ...panel,
+    solved: entries[module].length === solutions[module].length,
+    selected: entries[module].at(-1) ?? null,
+  }));
+  const solved = panels[active].solved;
+  const choose = (module: number, index: number) => {
+    const choices = entries[module];
+    if (panels[module].solved) return;
+    if (solutions[module][choices.length] !== index) {
+      setChoices(module, []);
+      setFeedback(
+        'Posisi ' + (index + 1) + ' belum tepat. Coba lagi dari awal.',
+      );
       return;
     }
-    setChoices([...choices, index]);
+    setChoices(module, [...choices, index]);
     setFeedback(
-      choices.length + 1 === solutions[active].length
+      choices.length + 1 === solutions[module].length
         ? 'Panel selesai.'
         : `Posisi ${index + 1} diterima. Pilih posisi berikutnya.`,
     );
@@ -190,6 +194,7 @@ export default function WorkshopPreview({
       <div className={styles.console}>
         <div
           className={styles.stage}
+          data-silhouette={role === 'blind'}
           style={{
             backgroundImage: `url(/games/monkeys/workshop-${info.poster}.webp)`,
           }}
@@ -202,13 +207,11 @@ export default function WorkshopPreview({
               active={active}
               labels={
                 role === 'mute'
-                  ? ['Panel 1 · Pita', 'Panel 2 · Tombol']
+                  ? ['Panel 1 · M01 Pita', 'Panel 2 · M02 Tombol']
                   : ['Panel 1', 'Panel 2']
               }
-              solved={entries.map(
-                (entry, index) => entry.length === solutions[index].length,
-              )}
-              panel={role === 'blind' ? panel : undefined}
+              layout={panels}
+              panels={role === 'blind' ? panels : undefined}
               clue={role === 'deaf' ? sample.clue : undefined}
               rules={role === 'mute' ? rules[active] : undefined}
               status={role === 'blind' ? feedback : undefined}
@@ -220,8 +223,8 @@ export default function WorkshopPreview({
               }
               bookOpen={bookOpen}
               setBookOpen={setBookOpen}
-              resetPanel={() => {
-                setChoices([]);
+              resetPanel={(module) => {
+                setChoices(module, []);
                 setFeedback('');
               }}
               phase='playing'
@@ -229,8 +232,9 @@ export default function WorkshopPreview({
               reduced={motion}
               onUnavailable={() => setUnavailable(true)}
               focus={focus}
-              operate={(action, index) => {
-                if (action === 'tap' && index !== undefined) choose(index);
+              operate={(module, action, index) => {
+                if (action === 'tap' && index !== undefined)
+                  choose(module, index);
               }}
             />
           )}
@@ -267,7 +271,7 @@ export default function WorkshopPreview({
                       aria-label={`Posisi ${index + 1}`}
                       aria-pressed={choices.includes(index)}
                       disabled={solved}
-                      onClick={() => choose(index)}
+                      onClick={() => choose(active, index)}
                     >
                       {index + 1}
                     </button>
@@ -278,7 +282,7 @@ export default function WorkshopPreview({
                   <button
                     type='button'
                     onClick={() => {
-                      setChoices([]);
+                      setChoices(active, []);
                       setFeedback('');
                     }}
                   >
@@ -291,7 +295,7 @@ export default function WorkshopPreview({
               <div className={styles.tools}>
                 <WorkshopBook
                   active={active}
-                  titles={['Panel 1 · Pita', 'Panel 2 · Tombol']}
+                  titles={['Panel 1 · M01 Pita', 'Panel 2 · M02 Tombol']}
                   rules={rules[active]}
                   open={bookOpen}
                   setOpen={setBookOpen}

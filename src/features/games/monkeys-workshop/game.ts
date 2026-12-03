@@ -435,11 +435,16 @@ export function viewWorkshop(
         : null,
     layout:
       role || over
-        ? s.puzzles.map(({ panel }) => ({
-            id: panel.id,
-            family: panel.family,
-            solved: panel.solved,
-          }))
+        ? s.puzzles.map(
+            ({ panel: { id, family, solved, control, size, limit } }) => ({
+              id,
+              family,
+              solved,
+              control,
+              size,
+              limit,
+            }),
+          )
         : [],
     panels:
       role === 'blind' && !over ? s.puzzles.map((p) => p.panel) : undefined,

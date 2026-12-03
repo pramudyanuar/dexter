@@ -87,6 +87,9 @@
 .room {
   width: min(100%, 96rem);
 }
+.room[data-silhouette='true'] {
+  filter: grayscale(1);
+}
 .scene {
   position: relative;
   height: clamp(31rem, 74svh, 54rem);

@@ -8,6 +8,7 @@ const props: StationProps = {
   role: 'blind',
   active: 0,
   labels: ['Panel 1', 'Panel 2'],
+  layout: [],
   signals: [],
   bookOpen: false,
   setBookOpen: jest.fn(),
@@ -20,7 +21,10 @@ it.each(FAMILY_IDS)(
   (family) => {
     const { panel } = generate(family, 0, 3, () => 0.41);
     const flat = panelFace(panel);
-    const scene = stationFace({ ...props, panel }, state);
+    const scene = stationFace(
+      { ...props, layout: [panel], panels: [panel] },
+      state,
+    );
     const controls = scene.buttons.filter((button) => button.control);
     expect(
       controls.map(({ control, disabled, selected }) => ({
@@ -52,16 +56,24 @@ it.each(FAMILY_IDS)(
 
 it('moves a relay from raised keys to physical slider detents', () => {
   const { panel } = generate('M24', 0, 2, () => 0.41);
-  expect(stationFace({ ...props, panel }, state).detents).toHaveLength(0);
+  expect(
+    stationFace({ ...props, layout: [panel], panels: [panel] }, state)
+      .modules[0].detents,
+  ).toHaveLength(0);
   const face = stationFace(
     {
       ...props,
-      panel: { ...panel, values: [0, 1, 2, 3, 0] },
+      layout: [panel],
+      panels: [{ ...panel, values: [0, 1, 2, 3, 0] }],
     },
     state,
   );
   expect(
-    face.detents.map(({ shape, count, value }) => [shape, count, value]),
+    face.modules[0].detents.map(({ shape, count, value }) => [
+      shape,
+      count,
+      value,
+    ]),
   ).toEqual([
     ['slider', 4, 3],
     ['slider', 4, 0],
@@ -71,7 +83,15 @@ it('moves a relay from raised keys to physical slider detents', () => {
 
 it('only lights the surface that can receive a role’s data', () => {
   const { panel, clue, rules } = generate('M18', 0, 3, () => 0.41);
-  const data = { ...props, panel, clue, rules, timer: '1:23', bookOpen: true };
+  const data = {
+    ...props,
+    layout: [panel],
+    panels: [panel],
+    clue,
+    rules,
+    timer: '1:23',
+    bookOpen: true,
+  };
   const hands = stationFace(data, state);
   expect(hands.timer).toBeUndefined();
   expect(
@@ -112,7 +132,7 @@ it('opens the book by its cover and turns pages at their outside edges', () => {
 it('keeps pending switch inputs in place and disables operation', () => {
   const { panel } = generate('M18', 0, 2, () => 0.41);
   const controls = (locked: boolean) =>
-    stationFace({ ...props, panel, locked }, state)
+    stationFace({ ...props, layout: [panel], panels: [panel], locked }, state)
       .buttons.filter(({ control }) => control)
       .map(({ id, x, z, disabled }) => ({ id, x, z, disabled }));
   const pending = controls(true);
@@ -120,3 +140,32 @@ it('keeps pending switch inputs in place and disables operation', () => {
     controls(false).map((item) => ({ ...item, disabled: true })),
   );
 });
+
+it.each([1, 2, 3, 4, 5, 6])(
+  'mounts %s separate sets of state and hit targets',
+  (count) => {
+    const layout = Array.from({ length: count }, (_, id) => ({
+      ...generate('M18', id, 2, () => 0.41).panel,
+      solved: id === 0 && count > 1,
+    }));
+    const operate = jest.fn();
+    const focus = jest.fn();
+    const face = stationFace(
+      { ...props, layout, panels: layout, operate, focus },
+      state,
+    );
+    const ids = face.buttons.map(({ id }) => id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(face.modules).toHaveLength(count);
+    expect(face.modules[0].buttons.at(-1)?.label).toBe(
+      count > 1 ? 'Panel 1  ✓' : 'Panel 1  •',
+    );
+    const last = face.modules
+      .at(-1)
+      ?.buttons.find(({ control }) => control?.action === 'toggle');
+    expect(last?.disabled).toBe(false);
+    last?.press();
+    expect(focus).toHaveBeenCalledWith(count - 1);
+    expect(operate).toHaveBeenCalledWith(count - 1, 'toggle', 0, undefined);
+  },
+);

@@ -50,6 +50,7 @@ export default function WorkshopStage(props: StageProps) {
   }>();
   const [flash, setFlash] = React.useState<{ active: number; index: number }>();
   const [focused, setFocused] = React.useState<string>();
+  const [focusModule, setFocusModule] = React.useState<number>();
   const [pressed, setPressed] = React.useState<string>();
   const stage = React.useRef<HTMLDivElement>(null);
   const trigger = React.useRef<HTMLButtonElement>(null);
@@ -67,13 +68,17 @@ export default function WorkshopStage(props: StageProps) {
     return () => clearTimeout(timer);
   }, [flash, marks, props.active, props.reduced]);
 
-  const look = (next: View) => setView(next);
+  const look = (next: View) => {
+    setFocusModule(undefined);
+    setView(next);
+  };
   const face = stationFace(props, {
     pulse:
       !props.reduced && flash?.active === props.active ? flash.index : null,
     inspect: look,
     replayClue: () => setFlash({ active: props.active, index: 0 }),
   });
+  const progress = face.modules[props.active]?.status;
   const channel = props.channels?.[channelIndex];
   const groups = channel ? signalGroups(channel.signs) : [];
   const group = groups.find(({ id }) => id === category) ?? groups[0];
@@ -146,6 +151,7 @@ export default function WorkshopStage(props: StageProps) {
         talking={props.talking}
         reduced={props.reduced}
         face={face}
+        inspectModule={focusModule ?? props.active}
         view={view}
         focused={focused}
         pressed={pressed}
@@ -162,19 +168,43 @@ export default function WorkshopStage(props: StageProps) {
             <ArrowLeft size={17} /> Back to seat
           </button>
         )}
-        {view === 'seat' && props.labels.length > 0 && (
-          <button
-            type='button'
-            onClick={() =>
-              face.book && !props.bookOpen
-                ? face.buttons.find(({ id }) => id === 'book-toggle')?.press()
-                : look(face.surface)
-            }
-          >
-            {face.book ? <BookOpen size={18} /> : <ScanEye size={18} />}
-            {face.book ? 'Read rulebook' : 'Inspect'}
-          </button>
-        )}
+        {view === 'seat' &&
+          (face.book || (props.role !== 'mute' && props.labels.length > 0)) && (
+            <button
+              type='button'
+              onClick={() =>
+                face.book && !props.bookOpen
+                  ? face.buttons.find(({ id }) => id === 'book-toggle')?.press()
+                  : look(face.surface)
+              }
+            >
+              {face.book ? <BookOpen size={18} /> : <ScanEye size={18} />}
+              {face.book ? 'Read rulebook' : 'Inspect'}
+            </button>
+          )}
+        {((view === 'book' && props.bookOpen && face.book) ||
+          view === 'machine' ||
+          view === 'instrument') &&
+          props.labels.length > 1 && (
+            <select
+              className={styles.moduleSelect}
+              aria-label={
+                view === 'book' ? 'Go to rulebook section' : 'Inspect panel'
+              }
+              value={props.active}
+              onChange={(event) => {
+                setFocusModule(undefined);
+                props.focus(Number(event.target.value));
+              }}
+            >
+              {props.labels.map((name, index) => (
+                <option value={index} key={name}>
+                  {name}
+                  {props.layout[index]?.solved ? ' ✓' : ''}
+                </option>
+              ))}
+            </select>
+          )}
         {view === 'seat' && (
           <details className={styles.look}>
             <summary aria-label='Look toward a teammate'>
@@ -213,6 +243,21 @@ export default function WorkshopStage(props: StageProps) {
           </button>
         )}
       </div>
+      {view === 'book' && props.bookOpen && face.book && (
+        <details className={styles.pageReader}>
+          <summary>Larger text</summary>
+          <div>
+            {face.text
+              .filter(({ style }) => style === 'paper')
+              .map(({ heading, text }) => (
+                <section key={heading}>
+                  <h2>{heading}</h2>
+                  <p>{text}</p>
+                </section>
+              ))}
+          </div>
+        </details>
+      )}
       {wheel && (
         <div
           className={styles.wheelShade}
@@ -390,8 +435,12 @@ export default function WorkshopStage(props: StageProps) {
             aria-expanded={button.expanded}
             onFocus={() => {
               setFocused(button.id);
-              if (view !== 'seat' && view !== button.surface)
+              if (button.control && button.module !== undefined) {
+                setView('machine');
+                setFocusModule(button.module);
+              } else if (view !== 'seat' && view !== button.surface) {
                 look(button.surface);
+              }
               lastFocused.current = null;
               const rect = stage.current?.getBoundingClientRect();
               if (rect && (rect.bottom < 0 || rect.top >= window.innerHeight)) {
@@ -417,16 +466,33 @@ export default function WorkshopStage(props: StageProps) {
           </button>
         ))}
         <div aria-live='polite' aria-atomic='true'>
+          {progress && (
+            <p>
+              Panel {props.active + 1} · {progress}
+            </p>
+          )}
           {face.book && props.bookOpen && <p>{props.labels[props.active]}</p>}
           {face.text
             .filter(({ style }) => style === 'paper')
-            .map(({ heading, text }, index) => (
+            .map(({ heading, text }) => (
               <p key={heading}>
-                <strong>{index === 0 ? 'Sun' : 'Moon'}</strong> {text}
+                <strong>{heading}</strong> {text}
               </p>
             ))}
         </div>
         {face.timer && <p>Time remaining {face.timer}</p>}
+        {props.role === 'blind' &&
+          face.modules.map((mount, module) =>
+            mount.text
+              .filter(
+                ({ text }) => module !== props.active || text !== progress,
+              )
+              .map(({ text, x, z }) => (
+                <p key={module + ':' + x + ':' + z}>
+                  Panel {module + 1} · {text}
+                </p>
+              )),
+          )}
         {face.text
           .filter(({ style }) => style !== 'paper')
           .map(({ text, x, z }) => (

@@ -25,7 +25,7 @@ import {
 } from '@/features/games/monkeys-workshop/shared';
 import type { useRoom } from '@/features/rooms/useRoom';
 
-import { type Channel, stationNames } from './station-face';
+import { type Channel, moduleName, stationNames } from './station-face';
 import WorkshopStage from './WorkshopStage';
 import { WorkshopBook, WorkshopSignals } from './WorkshopTools';
 
@@ -216,11 +216,15 @@ export default function WorkshopTable({
     }
   };
 
-  const operate: Operate = (action, index, value) => {
+  const operateModule = (
+    module: number,
+    ...[action, index, value]: Parameters<Operate>
+  ) => {
     if (!disabled && !inFlight.current) {
-      void send({ t: 'panel', module: active, action, index, value });
+      void send({ t: 'panel', module, action, index, value });
     }
   };
+  const operate: Operate = (...action) => operateModule(active, ...action);
   const sign = (sign: string, to?: Role) =>
     void send({ t: 'signal', module: active, sign, to });
 
@@ -245,14 +249,9 @@ export default function WorkshopTable({
                 ]
               : []),
           ];
-  const panelLabels = playing
-    ? view.layout.map(
-        (item, i) =>
-          'Panel ' +
-          (i + 1) +
-          (role === 'blind' ? '' : ' · ' + FAMILIES[item.family]),
-      )
-    : [];
+  const panelLabels = view.layout.map((item) =>
+    role === 'blind' ? 'Panel ' + (item.id + 1) : moduleName(item),
+  );
   const eventStatus =
     view.event && view.event.type !== 'touch'
       ? 'Panel ' +
@@ -265,6 +264,7 @@ export default function WorkshopTable({
       className={
         hasScene ? styles.workshop + ' ' + styles.room : styles.workshop
       }
+      data-silhouette={hasScene && role === 'blind'}
       aria-label='Three Monkeys Workshop'
     >
       <header className={styles.hud}>
@@ -389,9 +389,9 @@ export default function WorkshopTable({
             role={role}
             active={active}
             labels={panelLabels}
-            solved={view.layout.map((item) => item.solved)}
+            layout={view.layout}
             clue={role === 'deaf' && playing ? clue : undefined}
-            panel={role === 'blind' && playing ? panel : undefined}
+            panels={role === 'blind' && playing ? view.panels : undefined}
             rules={role === 'mute' && playing ? manual : undefined}
             timer={
               role === 'deaf' && view.remaining !== null
@@ -415,7 +415,7 @@ export default function WorkshopTable({
             reduced={reduced || motionPreference}
             onUnavailable={() => setFallback(true)}
             focus={setActive}
-            operate={operate}
+            operate={operateModule}
           />
           {view.phase === 'countdown' && (
             <p className={styles.countdown} aria-live='polite'>
@@ -610,9 +610,7 @@ export default function WorkshopTable({
           {manual && (
             <WorkshopBook
               active={active}
-              titles={view.layout.map(
-                (m, i) => `Panel ${i + 1} · ${FAMILIES[m.family]}`,
-              )}
+              titles={panelLabels}
               rules={manual}
               open={bookOpen}
               setOpen={setBookOpen}
