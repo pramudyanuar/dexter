@@ -2,7 +2,64 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import * as React from 'react';
 
 import { gestureWeight, handPose } from '../gestures';
+import WorkshopStage from '../WorkshopStage';
 import { WorkshopBook, WorkshopSignals } from '../WorkshopTools';
+
+jest.mock('../WorkshopViewport', () => ({
+  __esModule: true,
+  default: () => <canvas aria-label='First-person view' tabIndex={0} />,
+}));
+
+it('supports Manual shortcuts on the canvas and leaves the panel selector alone', () => {
+  function Scene() {
+    const [active, setActive] = React.useState(0);
+    const [bookOpen, setBookOpen] = React.useState(false);
+    return (
+      <WorkshopStage
+        role='mute'
+        active={active}
+        labels={['Panel 1', 'Panel 2']}
+        layout={[]}
+        rules={[`Instruction ${active + 1}`]}
+        bookOpen={bookOpen}
+        setBookOpen={setBookOpen}
+        focus={setActive}
+        operate={jest.fn()}
+        channels={[
+          { label: 'Gestures to Eyes', signs: ['Point'], send: jest.fn() },
+        ]}
+        signals={[]}
+        reduced
+        phase='playing'
+        talking={false}
+        onUnavailable={jest.fn()}
+      />
+    );
+  }
+
+  render(<Scene />);
+  const canvas = screen.getByLabelText('First-person view');
+  fireEvent.keyDown(canvas, { key: 'f' });
+  expect(
+    screen.getByRole('combobox', { name: 'Go to rulebook section' }),
+  ).toHaveValue('0');
+  fireEvent.keyDown(canvas, { key: 'd' });
+  const picker = screen.getByRole('combobox', {
+    name: 'Go to rulebook section',
+  });
+  expect(picker).toHaveValue('1');
+  fireEvent.keyDown(picker, { key: 'a' });
+  expect(picker).toHaveValue('1');
+  fireEvent.keyDown(canvas, { key: 'a' });
+  expect(picker).toHaveValue('0');
+  fireEvent.keyDown(canvas, { key: 'f' });
+  expect(screen.queryByRole('combobox')).toBeNull();
+  const wheel = screen.getByRole('button', { name: 'Gestures' });
+  fireEvent.keyDown(canvas, { key: 'g' });
+  expect(wheel).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.keyDown(canvas, { key: 'Escape' });
+  expect(wheel).toHaveAttribute('aria-expanded', 'false');
+});
 
 it('keeps rules hidden until the book opens and turns pages from the keyboard', () => {
   function Book() {

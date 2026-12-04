@@ -120,6 +120,7 @@ export default function WorkshopStage(props: StageProps) {
       data-role={props.role}
       data-reduced={props.reduced}
       onKeyDown={(event) => {
+        if (event.defaultPrevented) return;
         if (event.key === 'Escape') {
           if (wheel) closeWheel();
           else if (view !== 'seat') {
@@ -127,16 +128,36 @@ export default function WorkshopStage(props: StageProps) {
             lastFocused.current?.focus({ preventScroll: true });
           } else return;
           event.preventDefault();
+          return;
+        }
+        if (
+          event.ctrlKey ||
+          event.altKey ||
+          event.metaKey ||
+          (event.target instanceof HTMLElement &&
+            event.target.closest('input, select, textarea, [contenteditable]'))
+        )
+          return;
+        const key = event.key.toLowerCase();
+        if (key === 'g' && canSignal && !event.repeat) {
+          event.preventDefault();
+          toggleWheel();
+          return;
+        }
+        if (key === 'f' && !wheel && face.book && !event.repeat) {
+          event.preventDefault();
+          face.buttons.find(({ id }) => id === 'book-toggle')?.press();
+          return;
         }
         if (
           !wheel &&
           face.book &&
           props.bookOpen &&
-          (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
+          ['a', 'd', 'arrowleft', 'arrowright'].includes(key)
         ) {
           event.preventDefault();
           if (view !== 'book') look('book');
-          turn(event.key === 'ArrowLeft' ? -1 : 1);
+          turn(key === 'a' || key === 'arrowleft' ? -1 : 1);
         }
       }}
     >

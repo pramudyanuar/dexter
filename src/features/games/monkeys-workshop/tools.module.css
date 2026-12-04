@@ -11,6 +11,9 @@
 .canvas canvas {
   touch-action: pan-y pinch-zoom;
 }
+.stage[data-view='seat'] .canvas canvas {
+  touch-action: pinch-zoom;
+}
 .stage {
   position: absolute;
   inset: 0;
