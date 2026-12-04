@@ -720,6 +720,7 @@ export default function WorkshopScene(props: Props) {
     camera.lookAt(cameraLook);
     let hovered: string | undefined;
     let held: string | undefined;
+    let sliding: SceneButton | undefined;
     let pointer:
       | { id: number; x: number; y: number; yaw: number; pitch: number }
       | undefined;
@@ -836,6 +837,16 @@ export default function WorkshopScene(props: Props) {
       const target = hit(e)?.object;
       pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, yaw, pitch };
       held = target?.userData.id ?? target?.userData.seat;
+      const start = held ? keysByPanel.get(held) : undefined;
+      const { face, view, inspectModule } = live.current;
+      if (
+        view === 'machine' &&
+        start?.module === inspectModule &&
+        start.control?.value === 1 &&
+        start.selected &&
+        face.modules[inspectModule]?.panel?.family === 'M30'
+      )
+        sliding = start;
       canvas.setPointerCapture(e.pointerId);
     };
     const onMove = (e: PointerEvent) => {
@@ -879,6 +890,7 @@ export default function WorkshopScene(props: Props) {
     const onCancel = () => {
       pointer = undefined;
       held = undefined;
+      sliding = undefined;
     };
     const onUp = (e: PointerEvent) => {
       if (pointer?.id !== e.pointerId) return;
@@ -886,14 +898,18 @@ export default function WorkshopScene(props: Props) {
       const target = intersection?.object;
       const id = target?.userData.id as string | undefined;
       const seat = target?.userData.seat as Role | undefined;
-      const same = held && (held === id || held === seat);
+      const button = live.current.face.buttons.find((entry) => entry.id === id);
+      const same =
+        (held && (held === id || held === seat)) ||
+        (sliding &&
+          button?.module === sliding.module &&
+          button?.control?.index === sliding.control?.index);
       onCancel();
       if (!same) return;
       if (seat) {
         live.current.onLook(seat);
         return;
       }
-      const button = live.current.face.buttons.find((entry) => entry.id === id);
       if (!button || !intersection) return;
       if (
         e.pointerType === 'touch' &&
@@ -936,6 +952,7 @@ export default function WorkshopScene(props: Props) {
             ? radius * ((2 * Math.max(0, v)) / (count - 1) - 1)
             : (-2 * Math.PI * Math.max(0, v)) / count;
         const frame = group(surface, x, 0, z);
+        if (track.vertical) frame.rotation.y = -Math.PI / 2;
         const moving = group(frame, 0, 0, 0);
         const rest = measure(old?.value ?? value);
         const target = measure(value);

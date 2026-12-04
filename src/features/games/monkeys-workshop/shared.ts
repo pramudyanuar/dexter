@@ -26,15 +26,20 @@ export const FAMILIES = {
   M25: 'Cable bank',
   M26: 'Tone keys',
   M27: 'Counter bank',
+  M28: 'Cable',
+  M29: 'Piano',
+  M30: 'Color Slider',
 } as const;
 
 export type Family = keyof typeof FAMILIES;
+export const AUTHORED_FAMILIES = ['M28', 'M29', 'M30'] as const;
+export type AuthoredFamily = (typeof AUTHORED_FAMILIES)[number];
 export const FAMILY_IDS = Object.keys(FAMILIES) as Family[];
 export const WORKSHOP_PROGRESS = 'monkeys-workshop-v2';
 
 export const MISSIONS: { kinds: Family[]; seconds: number; strikes: number }[] =
   [
-    { kinds: ['M25', 'M26', 'M27'], seconds: 300, strikes: 4 },
+    { kinds: [...AUTHORED_FAMILIES], seconds: 300, strikes: 4 },
     { kinds: ['M03', 'M04'], seconds: 240, strikes: 4 },
     { kinds: ['M05', 'M06', 'M07'], seconds: 270, strikes: 4 },
     { kinds: ['M08', 'M09', 'M10'], seconds: 300, strikes: 4 },

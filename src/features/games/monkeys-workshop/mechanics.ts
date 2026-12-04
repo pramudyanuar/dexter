@@ -60,6 +60,18 @@ export function operateExtra(
 ): ExtraResult {
   const { panel, target, extra } = puzzle;
   const { control, size, limit, values, selected } = panel;
+  if (panel.family === 'M30') {
+    if (
+      action !== 'set' ||
+      !valid(index, size) ||
+      (value !== 0 && value !== 2) ||
+      values[index] !== 1
+    )
+      return null;
+    if (target[index] !== value) return update(values, false, true);
+    const next = values.map((previous, i) => (i === index ? value : previous));
+    return update(next, equal(next, target));
+  }
   if (control === 'cables') {
     if (action !== 'cut' || !valid(index, size) || values.includes(index))
       return null;

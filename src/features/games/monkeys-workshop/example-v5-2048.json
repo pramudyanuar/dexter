@@ -1,0 +1,67 @@
+{
+  "edition": "example-v5-2048",
+  "cable": {
+    "3": {
+      "red": "blue",
+      "green": "yellow",
+      "blue": "yellow",
+      "yellow": "blue"
+    },
+    "4": {
+      "red": "green",
+      "green": "blue",
+      "blue": "red",
+      "yellow": "red"
+    }
+  },
+  "piano": {
+    "1": {
+      "red": ["E", "F", "A", "D"],
+      "green": ["G", "A", "E", "C"],
+      "blue": ["G", "E", "C", "F"],
+      "yellow": ["G", "G", "B", "C"]
+    },
+    "2": {
+      "red": ["D", "D", "E", "F"],
+      "green": ["G", "A", "F", "C"],
+      "blue": ["C", "E", "D", "E"],
+      "yellow": ["C", "E", "D", "G"]
+    },
+    "3": {
+      "red": ["D", "D", "B", "E"],
+      "green": ["C", "C", "F", "G"],
+      "blue": ["C", "B", "D", "A"],
+      "yellow": ["G", "C", "D", "D"]
+    },
+    "4": {
+      "red": ["B", "D", "F", "E"],
+      "green": ["D", "G", "B", "B"],
+      "blue": ["C", "F", "F", "F"],
+      "yellow": ["F", "E", "E", "E"]
+    },
+    "5": {
+      "red": ["C", "B", "A", "C"],
+      "green": ["A", "E", "D", "E"],
+      "blue": ["E", "B", "A", "A"],
+      "yellow": ["A", "D", "G", "B"]
+    },
+    "6": {
+      "red": ["F", "E", "B", "D"],
+      "green": ["F", "C", "B", "F"],
+      "blue": ["C", "G", "D", "B"],
+      "yellow": ["E", "B", "E", "C"]
+    },
+    "7": {
+      "red": ["B", "C", "A", "B"],
+      "green": ["G", "F", "C", "A"],
+      "blue": ["E", "D", "F", "C"],
+      "yellow": ["B", "B", "C", "F"]
+    }
+  },
+  "colorSlider": {
+    "red": "up",
+    "green": "down",
+    "blue": "up",
+    "yellow": "down"
+  }
+}

@@ -108,6 +108,7 @@ export const stationNames: Record<Role, string> = {
 
 interface Detent {
   shape: 'slider' | 'wheel' | 'gear' | 'rotor';
+  vertical?: boolean;
   x: number;
   z: number;
   radius: number;
@@ -186,22 +187,28 @@ function moduleFace(p: StationProps, panel: Panel, live: boolean) {
             : 'wheel';
     face.rows.forEach((items, index) => {
       const slider = shape === 'slider';
+      const vertical = panel.family === 'M30';
       const compact = face.rows.length === 4 && !slider;
-      const x = slider
-        ? 0
-        : compact
-          ? ((index % 2) - 0.5) * 0.91 + (index < 2 ? -0.09 : 0.09)
-          : (index - (face.rows.length - 1) / 2) * 0.72;
-      const z = slider
-        ? (index - (face.rows.length - 1) / 2) * 0.215 - 0.035
-        : compact
-          ? index < 2
-            ? -0.24
-            : 0.2
-          : -0.025;
-      const radius = slider ? 0.74 : compact ? 0.177 : 0.267;
+      const x = vertical
+        ? (index - (face.rows.length - 1) / 2) * 0.5
+        : slider
+          ? 0
+          : compact
+            ? ((index % 2) - 0.5) * 0.91 + (index < 2 ? -0.09 : 0.09)
+            : (index - (face.rows.length - 1) / 2) * 0.72;
+      const z = vertical
+        ? -0.04
+        : slider
+          ? (index - (face.rows.length - 1) / 2) * 0.215 - 0.035
+          : compact
+            ? index < 2
+              ? -0.24
+              : 0.2
+            : -0.025;
+      const radius = vertical ? 0.37 : slider ? 0.74 : compact ? 0.177 : 0.267;
       detents.push({
         shape,
+        vertical,
         x,
         z,
         radius,
@@ -211,14 +218,12 @@ function moduleFace(p: StationProps, panel: Panel, live: boolean) {
       });
       items.forEach((item, i) => {
         const angle = (2 * Math.PI * i) / items.length;
+        const offset = radius * ((2 * i) / (items.length - 1) - 1);
         action(
           item,
           'detent',
-          x +
-            (slider
-              ? radius * ((2 * i) / (items.length - 1) - 1)
-              : Math.sin(angle) * radius),
-          z + (slider ? 0 : -Math.cos(angle) * radius),
+          x + (vertical ? 0 : slider ? offset : Math.sin(angle) * radius),
+          z + (vertical ? offset : slider ? 0 : -Math.cos(angle) * radius),
           slider ? 0.26 : 0.15,
           slider ? 0.18 : 0.15,
         );

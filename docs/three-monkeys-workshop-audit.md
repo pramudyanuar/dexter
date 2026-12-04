@@ -28,6 +28,8 @@ The V8 lobby layout stages the crew behind one table. Roster changes fill the se
 
 Manual starts with the rulebook open. Hands renders the case and reachable controls without drawing the book in its outline view.
 
+The opening campaign case and Practice use Cable, Piano, and Color Slider from the supplied Dexter-authored `example-v5-2048` edition. The ZIP's `fixtures/manual_examples.json` supplies their lookup values. Their boards and printed instructions use those same values. The rule fixture is an independent demonstration edition. The rest of the ZIP catalogue still needs integration.
+
 The scene checks use a single Strict room with three Chromium clients. Camera and control checks cover pitch, cursor-directed zoom, zoom release, gesture-wheel access, and book navigation. Rulebook isolation must hold in both the role-filtered payload and the in-scene controls.
 
 An exploratory SwiftShader run measured 30 browser frame intervals per foreground seat at a 1130 × 786 viewport. Median intervals were 150–167 ms on the opening-case baseline and 217–250 ms on the initial camera build. Both runs used software rendering and three connected tabs. These samples show that the environment was slow and do not establish the cause or represent hardware-accelerated performance. The final camera code calculates the seat direction on pointer movement instead of in the render loop.

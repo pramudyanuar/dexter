@@ -80,6 +80,7 @@ export function panelFace(panel: Panel): PanelFace {
     };
   }
   const relaySliders = control === 'relay' && values.length >= limit;
+  const colorSliders = panel.family === 'M30';
   if (
     ['dials', 'sliders', 'gears', 'rotor'].includes(control) ||
     relaySliders
@@ -94,15 +95,22 @@ export function panelFace(panel: Panel): PanelFace {
       rowLabels: tracks.map((i) => 'Track ' + (i + 1)),
       rows: tracks.map((i) =>
         detents.map((v) => ({
-          label: String(v + 1),
-          name: 'Track ' + (i + 1) + ', detent ' + (v + 1),
+          label: colorSliders ? ['Up', 'Center', 'Down'][v] : String(v + 1),
+          name:
+            'Track ' +
+            (i + 1) +
+            ', ' +
+            (colorSliders
+              ? ['upper end', 'center', 'lower end'][v]
+              : 'detent ' + (v + 1)),
           action: 'set',
           index: i,
           value: v,
           selected: values[(relaySliders ? limit : 0) + i] === v,
+          disabled: colorSliders && (v === 1 || values[i] !== 1),
         })),
       ),
-      commands: [confirm],
+      commands: colorSliders ? [] : [confirm],
     };
   }
   if (control === 'maze' || control === 'cursor') {

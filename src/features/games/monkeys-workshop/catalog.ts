@@ -1,4 +1,10 @@
-import { type Clue, type Control, type Family, PIANO_NOTES } from './shared';
+import {
+  type AuthoredFamily,
+  type Clue,
+  type Control,
+  type Family,
+  PIANO_NOTES,
+} from './shared';
 
 type Variant = [rule: string, target: number[]];
 export type Draft = [
@@ -6,7 +12,7 @@ export type Draft = [
   size: number,
   limit: number,
   clue: Omit<Clue, 'badge'>,
-  alternatives: [Variant, Variant],
+  alternatives: [Variant, Variant?],
   extra?: { walls?: number[]; links?: [number, number][]; origin?: number },
 ];
 
@@ -38,7 +44,7 @@ const numbers = (items: number[]) => items.map((i) => String(i + 1));
 
 type Expansion = Exclude<
   Family,
-  'M01' | 'M02' | 'M03' | 'M04' | 'M05' | 'M06' | 'M07' | 'M08'
+  AuthoredFamily | 'M01' | 'M02' | 'M03' | 'M04' | 'M05' | 'M06' | 'M07' | 'M08'
 >;
 
 export const expansion: Record<
