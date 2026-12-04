@@ -253,7 +253,7 @@ export function worldButton(
   const rust = 0xa33c2c;
   switch (shape) {
     case 'cover': {
-      target = block(actuator, 0x813f30, width, 0.095, depth, 0.08);
+      target = block(actuator, 0x285062, width, 0.095, depth, 0.08);
       block(actuator, 0xd3ad73, width - 0.055, 0.05, depth - 0.036, 0.026);
       const title = print(
         actuator,

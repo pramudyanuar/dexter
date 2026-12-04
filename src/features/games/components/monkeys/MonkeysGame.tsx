@@ -3,6 +3,7 @@
 import * as React from 'react';
 
 import styles from '@/features/games/monkeys-workshop/preview.module.css';
+import workshopStyles from '@/features/games/monkeys-workshop/workshop.module.css';
 
 import useMounted from '@/hooks/useMounted';
 
@@ -18,9 +19,13 @@ import RoomLobby from '@/features/rooms/components/RoomLobby';
 import RoomNotice from '@/features/rooms/components/RoomNotice';
 import { useRoom } from '@/features/rooms/useRoom';
 
-function Monkeys() {
-  const r = useRoom<MonkeyView | WorkshopView>('monkeys');
-
+function Monkeys({
+  r,
+  live,
+}: {
+  r: ReturnType<typeof useRoom<MonkeyView | WorkshopView>>;
+  live: boolean;
+}) {
   if (!r.session) {
     return (
       <section
@@ -74,17 +79,27 @@ function Monkeys() {
   };
   return (
     <>
-      <RoomNotice
-        room={r.room}
-        you={r.session.you}
-        receivedAt={r.receivedAt}
-        onKick={r.kick}
-        busy={r.busy}
-        code={r.session.code}
-        onLeave={leave}
-      />
+      <div className={live ? workshopStyles.roomControls : undefined}>
+        <RoomNotice
+          room={r.room}
+          you={r.session.you}
+          receivedAt={r.receivedAt}
+          onKick={r.kick}
+          busy={r.busy}
+          code={r.session.code}
+          onLeave={live ? undefined : leave}
+          quiet={live}
+          inline={live}
+        />
+      </div>
       {'round' in view ? (
-        <WorkshopTable key={view.round} r={r} view={view} />
+        <WorkshopTable
+          key={view.round}
+          r={r}
+          view={view}
+          live={live}
+          onLeave={leave}
+        />
       ) : (
         <MonkeyTable
           r={r as ReturnType<typeof useRoom<MonkeyView>>}
@@ -97,11 +112,21 @@ function Monkeys() {
 
 export default function MonkeysGame() {
   const mounted = useMounted();
+  const r = useRoom<MonkeyView | WorkshopView>('monkeys');
+  const view = r.room?.state;
+  const live = Boolean(
+    mounted &&
+    r.session &&
+    r.room?.seat !== null &&
+    view &&
+    'round' in view &&
+    (view.phase === 'countdown' || view.phase === 'playing'),
+  );
   return (
-    <GameShell name='monkeys' fluid>
+    <GameShell name='monkeys' fluid fullscreen={live}>
       {mounted ? (
         <LangProvider value='en'>
-          <Monkeys />
+          <Monkeys r={r} live={live} />
         </LangProvider>
       ) : null}
     </GameShell>

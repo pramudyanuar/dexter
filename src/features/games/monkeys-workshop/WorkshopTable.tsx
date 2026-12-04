@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import * as React from 'react';
 
 import styles from './workshop.module.css';
@@ -134,9 +135,13 @@ function ClueDisplay({ clue, reduced }: { clue: Clue; reduced: boolean }) {
 export default function WorkshopTable({
   r,
   view,
+  live,
+  onLeave,
 }: {
   r: Api;
   view: WorkshopView;
+  live: boolean;
+  onLeave: () => void;
 }) {
   const [selection, setActive] = React.useState(0);
   const active = Math.min(selection, Math.max(0, view.layout.length - 1));
@@ -302,14 +307,30 @@ export default function WorkshopTable({
         hasScene ? styles.workshop + ' ' + styles.room : styles.workshop
       }
       data-silhouette={hasScene && role === 'blind'}
+      data-live={live}
+      data-immersive={live && hasScene}
       aria-label='Three Monkeys Workshop'
     >
       <header className={styles.hud}>
+        {live && (
+          <nav className={styles.gameNav} aria-label='Round navigation'>
+            <Link href='/games'>Back</Link>
+            <details className={styles.menu}>
+              <summary>Leave</summary>
+              <div>
+                <p>Leaving ends this round.</p>
+                <button type='button' onClick={onLeave} disabled={r.busy}>
+                  Leave round
+                </button>
+              </div>
+            </details>
+          </nav>
+        )}
         <div>
           <p className={styles.station}>
             {stationNames[role]} · {view.assist ? 'Assist' : 'Strict'}
           </p>
-          <h1>
+          <h1 className={live && hasScene ? 'sr-only' : undefined}>
             {view.mode === 'campaign'
               ? `Mission ${view.mission}`
               : view.mode === 'endless'
@@ -319,49 +340,51 @@ export default function WorkshopTable({
                   : 'Custom case'}
           </h1>
         </div>
-        <p>
+        <p className={live && hasScene ? 'sr-only' : undefined}>
           {modulesSolved}/{view.layout.length} panels
         </p>
         {view.mode !== 'practice' && (
-          <p>
+          <p className={live && hasScene ? 'sr-only' : undefined}>
             {view.strikes}/{view.strikeLimit} strikes
           </p>
         )}
         {view.remaining !== null && (!hasScene || over) && (
           <time className={styles.clock}>{clockText(clock)}</time>
         )}
-        <details className={styles.settings}>
+        <details className={styles.settings + ' ' + styles.menu}>
           <summary>Settings</summary>
-          {view.voice?.dir === 'receive' && (
+          <div>
+            {view.voice?.dir === 'receive' && (
+              <label>
+                Voice volume{' '}
+                <input
+                  type='range'
+                  min='0'
+                  max='1'
+                  step='.05'
+                  value={volume}
+                  onChange={(event) => setVolume(Number(event.target.value))}
+                />
+              </label>
+            )}
             <label>
-              Voice volume{' '}
               <input
-                type='range'
-                min='0'
-                max='1'
-                step='.05'
-                value={volume}
-                onChange={(event) => setVolume(Number(event.target.value))}
-              />
+                type='checkbox'
+                checked={flat}
+                onChange={(e) => setFlat(e.target.checked)}
+              />{' '}
+              2D view
             </label>
-          )}
-          <label>
-            <input
-              type='checkbox'
-              checked={flat}
-              onChange={(e) => setFlat(e.target.checked)}
-            />{' '}
-            2D view
-          </label>
-          <label>
-            <input
-              type='checkbox'
-              checked={reduced || motionPreference}
-              disabled={motionPreference}
-              onChange={(e) => setReduced(e.target.checked)}
-            />{' '}
-            Reduced motion
-          </label>
+            <label>
+              <input
+                type='checkbox'
+                checked={reduced || motionPreference}
+                disabled={motionPreference}
+                onChange={(e) => setReduced(e.target.checked)}
+              />{' '}
+              Reduced motion
+            </label>
+          </div>
         </details>
       </header>
 

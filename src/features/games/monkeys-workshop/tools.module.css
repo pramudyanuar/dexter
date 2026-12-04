@@ -394,6 +394,9 @@
   inset: 0.75rem 0.75rem auto auto;
   max-width: calc(100% - 1.5rem);
 }
+[data-immersive='true'] .pageReader {
+  top: 4.25rem;
+}
 .pageReader > summary {
   width: max-content;
   min-height: 44px;

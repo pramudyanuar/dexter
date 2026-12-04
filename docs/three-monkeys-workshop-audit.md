@@ -22,6 +22,8 @@ The audit starts from Dexter's existing Workshop and the opening-case changes in
 
 ## Verification
 
+The live Workshop uses a coastal field station as its original art direction. The shared room has three physical seats, a suitcase with an inset timer, and a bound manual facing the reader. The live round fills the browser viewport and retains a 2D control layout for browsers without WebGL.
+
 The scene checks use a single Strict room with three Chromium clients. Camera and control checks cover pitch, cursor-directed zoom, zoom release, gesture-wheel access, and book navigation. Rulebook isolation must hold in both the role-filtered payload and the in-scene controls.
 
 An exploratory SwiftShader run measured 30 browser frame intervals per foreground seat at a 1130 × 786 viewport. Median intervals were 150–167 ms on the opening-case baseline and 217–250 ms on the initial camera build. Both runs used software rendering and three connected tabs. These samples show that the environment was slow and do not establish the cause or represent hardware-accelerated performance. The final camera code calculates the seat direction on pointer movement instead of in the render loop.

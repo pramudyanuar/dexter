@@ -270,8 +270,8 @@ export default function WorkshopStage(props: StageProps) {
           <div>
             {face.text
               .filter(({ style, text }) => style === 'paper' && text)
-              .map(({ heading, text }) => (
-                <section key={heading}>
+              .map(({ heading, text, x, z }) => (
+                <section key={x + ':' + z}>
                   <h2>{heading}</h2>
                   <p>{text}</p>
                 </section>
@@ -495,8 +495,8 @@ export default function WorkshopStage(props: StageProps) {
           {face.book && props.bookOpen && <p>{props.labels[props.active]}</p>}
           {face.text
             .filter(({ style }) => style === 'paper')
-            .map(({ heading, text }) => (
-              <p key={heading}>
+            .map(({ heading, text, x, z }) => (
+              <p key={x + ':' + z}>
                 <strong>{heading}</strong> {text}
               </p>
             ))}
