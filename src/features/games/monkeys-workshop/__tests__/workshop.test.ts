@@ -4,7 +4,11 @@ import {
   operate,
   type Puzzle,
 } from '@/features/games/monkeys-workshop/puzzles';
-import { FAMILY_IDS } from '@/features/games/monkeys-workshop/shared';
+import {
+  AUTHORED_FAMILIES,
+  FAMILY_IDS,
+  PIANO_NOTES,
+} from '@/features/games/monkeys-workshop/shared';
 import {
   act,
   join,
@@ -17,6 +21,7 @@ import {
   toView,
 } from '@/features/rooms/engine';
 
+import edition from '../example-v5-2048.json';
 import type { WorkshopState, WorkshopView } from '../game';
 import { cellAt } from '../mechanics';
 
@@ -30,6 +35,15 @@ function solution({
   extra,
 }: Puzzle): [string, number?, number?][] {
   switch (panel.control) {
+    case 'cables':
+      return [...target].reverse().map((index) => ['cut', index]);
+    case 'counters':
+      return [
+        ...target.flatMap((digit, index): [string, number][] =>
+          Array.from({ length: digit }, () => ['advance', index]),
+        ),
+        ['confirm'],
+      ];
     case 'dials':
     case 'gears':
     case 'rotor':
@@ -40,7 +54,7 @@ function solution({
           i,
           value,
         ]),
-        ['confirm'],
+        ...(panel.family === 'M30' ? [] : [['confirm'] as [string]]),
       ];
     case 'sort':
       return target.flatMap((slot, i): [string, number][] => [
@@ -180,6 +194,38 @@ it('starts a Strict round when all seats are ready without voice', () => {
   expect(view(sweep(room, now + 3000), 0).phase).toBe('playing');
 });
 
+it('keeps the authored edition instructions single and role-private', () => {
+  const room = roomWith(...AUTHORED_FAMILIES);
+  const hands = view(room, 0);
+  const manual = view(room, 1);
+  const eyes = view(room, 2);
+  expect(hands.panels?.map(({ control }) => control)).toEqual(
+    expect.arrayContaining(['cables', 'piano', 'sliders']),
+  );
+  expect(manual.manual?.every((rules) => rules.length === 1)).toBe(true);
+  expect(eyes.clues?.every((clue) => clue.badge === undefined)).toBe(true);
+  expect(hands.manual).toBeUndefined();
+  expect(eyes.manual).toBeUndefined();
+});
+
+it('leaves a wrong cable intact and rejects duplicate cuts', () => {
+  const cable = generate('M25', 0, 2, rng(38));
+  expect(operate(cable, 'cut', -1, undefined)).toBeNull();
+  const wrong = Array.from({ length: cable.panel.size }, (_, i) => i).find(
+    (i) => !cable.target.includes(i),
+  );
+  expect(operate(cable, 'cut', wrong, undefined)).toMatchObject({
+    panel: { values: [], solved: false },
+    strike: true,
+  });
+  const first = cable.target[0];
+  const cut = operate(cable, 'cut', first, undefined)!;
+  expect(cut.panel.values).toEqual([first]);
+  expect(
+    operate({ ...cable, panel: cut.panel }, 'cut', first, undefined),
+  ).toBeNull();
+});
+
 describe.each(FAMILY_IDS)('%s', (family) => {
   it('generates 100 reproducible, solvable seeds per difficulty', () => {
     for (const difficulty of [1, 2, 3]) {
@@ -200,7 +246,11 @@ describe.each(FAMILY_IDS)('%s', (family) => {
       }
     }
   });
+});
 
+describe.each(
+  FAMILY_IDS.filter((family) => !AUTHORED_FAMILIES.some((id) => id === family)),
+)('%s', (family) => {
   it('has an alternative answer for each isolated initial projection', () => {
     const entropy = rng(45781);
     const samples = Array.from({ length: 128 }, () =>
@@ -223,6 +273,47 @@ describe.each(FAMILY_IDS)('%s', (family) => {
       );
     }
   });
+});
+
+it('derives targets from the authored tables and requires four physical slider endpoints', () => {
+  const entropy = rng(907);
+  for (let seed = 0; seed < 100; seed++) {
+    const cable = generate('M28', 0, 1, entropy);
+    const [lamp, ...wires] = cable.clue.marks;
+    const cableRow =
+      edition.cable[String(cable.panel.size) as keyof typeof edition.cable];
+    expect(new Set(wires).size).toBe(wires.length);
+    expect(wires[cable.target[0]]).toBe(
+      cableRow[lamp.slice(6) as keyof typeof cableRow],
+    );
+    expect(cable.target).toHaveLength(1);
+
+    const piano = generate('M29', 1, 1, entropy);
+    const [row, pianoLamp] = piano.clue.marks;
+    const pianoRow = edition.piano[row.slice(4) as keyof typeof edition.piano];
+    expect(piano.target.map((key) => PIANO_NOTES[key])).toEqual(
+      pianoRow[pianoLamp.slice(6) as keyof typeof pianoRow],
+    );
+    expect(piano.target).toHaveLength(4);
+
+    const slider = generate('M30', 2, 1, entropy);
+    const endpoint = (color: string) =>
+      edition.colorSlider[color as keyof typeof edition.colorSlider] === 'up'
+        ? 0
+        : 2;
+    expect(slider.panel.values).toEqual([1, 1, 1, 1]);
+    expect(slider.target).toEqual(slider.clue.marks.map(endpoint));
+    expect(operate(slider, 'confirm', undefined, undefined)).toBeNull();
+    expect(operate(slider, 'set', 0, 2 - slider.target[0])).toMatchObject({
+      strike: true,
+      panel: { values: [1, 1, 1, 1] },
+    });
+    const updated = operate(slider, 'set', 0, slider.target[0])!;
+    expect(updated.panel.solved).toBe(false);
+    expect(
+      operate({ ...slider, panel: updated.panel }, 'set', 0, slider.target[0]),
+    ).toBeNull();
+  }
 });
 
 it('projects only role-safe payloads and uses all case panels for victory', () => {

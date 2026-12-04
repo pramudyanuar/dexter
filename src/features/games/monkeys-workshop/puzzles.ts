@@ -2,15 +2,17 @@ import type {
   Clue,
   Family,
   Panel,
+  Rules,
 } from '@/features/games/monkeys-workshop/shared';
 
+import { authoredPuzzles } from './authored-puzzles';
 import { type Draft, expansion, range, shuffle } from './catalog';
 import { initialValues, operateExtra } from './mechanics';
 
 export interface Puzzle {
   panel: Panel;
   clue: Clue;
-  rules: [string, string];
+  rules: Rules;
   target: number[];
   extra?: Draft[5];
 }
@@ -22,6 +24,7 @@ const shapes = ['Triangle', 'Circle', 'Square', 'Diamond', 'Star'];
 
 const registry: Record<Family, (rng: () => number, d: number) => Draft> = {
   ...expansion,
+  ...authoredPuzzles,
   M01(rng, d) {
     const size = d + 3;
     const ribbons = shuffle(patterns.slice(0, size), rng);
@@ -232,8 +235,15 @@ export function generate(
     difficulty,
   );
   const badge = rng() < 0.5 ? 'Sun' : 'Moon';
-  const rules = rng() < 0.5 ? variants : [variants[1], variants[0]];
-  const [sun, moon] = rules;
+  const [first, other] = variants;
+  const [sun, moon] =
+    other && rng() >= 0.5 ? [other, first] : [first, other ?? first];
+  const [instruction, target] = badge === 'Sun' ? sun : moon;
+  const singleRule =
+    !other ||
+    control === 'cables' ||
+    control === 'piano' ||
+    control === 'counters';
   return {
     panel: {
       id,
@@ -243,12 +253,15 @@ export function generate(
       limit,
       solved: false,
       selected: null,
-      values: initialValues(control, size, extra?.origin),
+      values:
+        family === 'M30'
+          ? Array<number>(size).fill(1)
+          : initialValues(control, size, extra?.origin),
     },
     extra,
-    clue: { ...clue, badge },
-    rules: [sun[0], moon[0]],
-    target: (badge === 'Sun' ? sun : moon)[1],
+    clue: singleRule ? clue : { ...clue, badge },
+    rules: singleRule ? [instruction] : [sun[0], moon[0]],
+    target,
   };
 }
 

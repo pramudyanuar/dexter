@@ -2,7 +2,6 @@ import { Stepper } from '@/features/games/components/LobbyControls';
 import {
   FAMILIES,
   FAMILY_IDS,
-  MISSIONS,
   type WorkshopOptions,
 } from '@/features/games/monkeys-workshop/shared';
 
@@ -11,15 +10,12 @@ export default function WorkshopSettings({
   onChange,
   disabled,
   mode,
-  cleared,
 }: {
   value: WorkshopOptions;
   onChange: (patch: Partial<WorkshopOptions>) => void;
   disabled: boolean;
   mode: string;
-  cleared: number;
 }) {
-  const mission = MISSIONS[value.mission - 1];
   return (
     <fieldset disabled={disabled} className='my-3 grid gap-2'>
       <legend className='font-semibold'>Workshop settings</legend>
@@ -49,32 +45,13 @@ export default function WorkshopSettings({
           Maintenance interruptions
         </label>
       )}
-      {mode === 'campaign' && (
-        <>
-          <label className='flex items-center gap-2'>
-            Mission
-            <select
-              className='min-h-11 rounded bg-surface text-ink'
-              value={value.mission}
-              onChange={(event) =>
-                onChange({ mission: Number(event.target.value) })
-              }
-            >
-              {MISSIONS.map((m, i) => (
-                <option key={i} disabled={i > cleared} value={i + 1}>
-                  Mission {i + 1} · {m.kinds.length} panels
-                </option>
-              ))}
-            </select>
-          </label>
-          <p>{mission.kinds.map((kind) => FAMILIES[kind]).join(' · ')}</p>
-        </>
-      )}
       {mode === 'endless' && (
         <p>Start with two panels. Add one every two clears, up to six.</p>
       )}
       {mode === 'practice' && (
-        <p>Try two panels with your team and no timer or strike limit.</p>
+        <p>
+          Try the opening panels with your team and no timer or strike limit.
+        </p>
       )}
       {mode === 'custom' && (
         <>

@@ -7,6 +7,8 @@ import {
   FAMILIES,
   type Panel,
   type PanelProfile,
+  rulebookInstruction,
+  type Rules,
   type Signal,
 } from './shared';
 
@@ -14,6 +16,9 @@ export type Surface = 'machine' | 'instrument' | 'book';
 export type ControlShape =
   | 'key'
   | 'pad'
+  | 'cable'
+  | 'piano'
+  | 'counter'
   | 'ribbon'
   | 'switch'
   | 'block'
@@ -80,7 +85,7 @@ export interface StationProps {
   layout: readonly PanelProfile[];
   panels?: readonly Panel[];
   clue?: Clue;
-  rules?: readonly [string, string];
+  rules?: Rules;
   bookOpen: boolean;
   setBookOpen: (open: boolean) => void;
   locked?: boolean;
@@ -103,6 +108,7 @@ export const stationNames: Record<Role, string> = {
 
 interface Detent {
   shape: 'slider' | 'wheel' | 'gear' | 'rotor';
+  vertical?: boolean;
   x: number;
   z: number;
   radius: number;
@@ -181,22 +187,28 @@ function moduleFace(p: StationProps, panel: Panel, live: boolean) {
             : 'wheel';
     face.rows.forEach((items, index) => {
       const slider = shape === 'slider';
+      const vertical = panel.family === 'M30';
       const compact = face.rows.length === 4 && !slider;
-      const x = slider
-        ? 0
-        : compact
-          ? ((index % 2) - 0.5) * 0.91 + (index < 2 ? -0.09 : 0.09)
-          : (index - (face.rows.length - 1) / 2) * 0.72;
-      const z = slider
-        ? (index - (face.rows.length - 1) / 2) * 0.215 - 0.035
-        : compact
-          ? index < 2
-            ? -0.24
-            : 0.2
-          : -0.025;
-      const radius = slider ? 0.74 : compact ? 0.177 : 0.267;
+      const x = vertical
+        ? (index - (face.rows.length - 1) / 2) * 0.5
+        : slider
+          ? 0
+          : compact
+            ? ((index % 2) - 0.5) * 0.91 + (index < 2 ? -0.09 : 0.09)
+            : (index - (face.rows.length - 1) / 2) * 0.72;
+      const z = vertical
+        ? -0.04
+        : slider
+          ? (index - (face.rows.length - 1) / 2) * 0.215 - 0.035
+          : compact
+            ? index < 2
+              ? -0.24
+              : 0.2
+            : -0.025;
+      const radius = vertical ? 0.37 : slider ? 0.74 : compact ? 0.177 : 0.267;
       detents.push({
         shape,
+        vertical,
         x,
         z,
         radius,
@@ -206,14 +218,12 @@ function moduleFace(p: StationProps, panel: Panel, live: boolean) {
       });
       items.forEach((item, i) => {
         const angle = (2 * Math.PI * i) / items.length;
+        const offset = radius * ((2 * i) / (items.length - 1) - 1);
         action(
           item,
           'detent',
-          x +
-            (slider
-              ? radius * ((2 * i) / (items.length - 1) - 1)
-              : Math.sin(angle) * radius),
-          z + (slider ? 0 : -Math.cos(angle) * radius),
+          x + (vertical ? 0 : slider ? offset : Math.sin(angle) * radius),
+          z + (vertical ? offset : slider ? 0 : -Math.cos(angle) * radius),
           slider ? 0.26 : 0.15,
           slider ? 0.18 : 0.15,
         );
@@ -254,14 +264,22 @@ function moduleFace(p: StationProps, panel: Panel, live: boolean) {
             ? 'token'
             : kind === 'ribbons'
               ? 'ribbon'
-              : ['pads', 'rhythm', 'path'].includes(kind)
-                ? 'pad'
-                : 'key';
+              : kind === 'cables'
+                ? 'cable'
+                : kind === 'piano'
+                  ? 'piano'
+                  : kind === 'counters'
+                    ? 'counter'
+                    : ['pads', 'rhythm', 'path'].includes(kind)
+                      ? 'pad'
+                      : 'key';
     const rows = ['switches', 'balance', 'ribbons'].includes(kind)
       ? [face.rows.flat()]
       : face.rows;
     const height =
-      shape === 'ribbon' ? 0.56 : Math.min(0.27, 0.65 / rows.length);
+      shape === 'ribbon' || shape === 'cable' || shape === 'piano'
+        ? 0.56
+        : Math.min(0.27, 0.65 / rows.length);
     rows.forEach((items, row) => {
       const width = Math.min(0.48, 2.12 / items.length);
       items.forEach((item, column) => {
@@ -411,41 +429,46 @@ export function stationFace(
       },
     });
     if (p.bookOpen) {
-      rules.forEach((rule, index) => {
-        const side = index === 0 ? -1 : 1;
-        text.push({
-          x: side * 0.587,
+      text.push(
+        {
+          x: -0.587,
           z: 0,
           width: 1.116,
           depth: 1.45,
-          heading: (index === 0 ? 'Sun' : 'Moon') + ' · ' + p.labels[p.active],
-          diagram:
-            index === 1 && profile
-              ? modules[p.active]?.buttons.filter(({ control }) => control)
-              : undefined,
-          text: rule,
+          heading: p.labels[p.active],
+          text: rulebookInstruction(rules),
           style: 'paper',
-        });
+        },
+        {
+          x: 0.587,
+          z: 0,
+          width: 1.116,
+          depth: 1.45,
+          diagram: modules[p.active]?.buttons.filter(({ control }) => control),
+          text: '',
+          style: 'paper',
+        },
+      );
+      for (const side of [-1, 1]) {
         add({
-          id: index === 0 ? 'book-prev' : 'book-next',
-          label: index === 0 ? 'Previous page' : 'Next page',
+          id: side === -1 ? 'book-prev' : 'book-next',
+          label: side === -1 ? 'Previous page' : 'Next page',
           shape: 'edge',
           x: side * 1.075,
           z: 0.25,
           width: 0.18,
           depth: 0.94,
-          disabled:
-            index === 0 ? p.active === 0 : p.active >= p.labels.length - 1,
+          disabled: p.active + side < 0 || p.active + side >= p.labels.length,
           press: () => p.focus(p.active + side),
         });
-      });
+      }
     }
   }
 
   if (clue) {
     label(
-      clue.badge +
-        ' · Panel ' +
+      (clue.badge ? clue.badge + ' · ' : '') +
+        'Panel ' +
         (p.active + 1) +
         (profile ? ' · ' + profile.family : ''),
       -0.52,

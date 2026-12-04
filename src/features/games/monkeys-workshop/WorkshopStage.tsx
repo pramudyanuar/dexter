@@ -37,7 +37,13 @@ interface StageProps extends StationProps {
 const seats = Object.keys(stationNames) as Role[];
 
 export default function WorkshopStage(props: StageProps) {
-  const [view, setView] = React.useState<View>('seat');
+  const [view, setView] = React.useState<View>(
+    props.role === 'mute' &&
+      !props.demo &&
+      (props.phase === 'countdown' || props.phase === 'playing')
+      ? 'book'
+      : 'seat',
+  );
   const [wheel, setWheel] = React.useState(false);
   const [channelIndex, setChannel] = React.useState(0);
   const [category, setCategory] = React.useState('');
@@ -120,6 +126,7 @@ export default function WorkshopStage(props: StageProps) {
       data-role={props.role}
       data-reduced={props.reduced}
       onKeyDown={(event) => {
+        if (event.defaultPrevented) return;
         if (event.key === 'Escape') {
           if (wheel) closeWheel();
           else if (view !== 'seat') {
@@ -127,16 +134,36 @@ export default function WorkshopStage(props: StageProps) {
             lastFocused.current?.focus({ preventScroll: true });
           } else return;
           event.preventDefault();
+          return;
+        }
+        if (
+          event.ctrlKey ||
+          event.altKey ||
+          event.metaKey ||
+          (event.target instanceof HTMLElement &&
+            event.target.closest('input, select, textarea, [contenteditable]'))
+        )
+          return;
+        const key = event.key.toLowerCase();
+        if (key === 'g' && canSignal && !event.repeat) {
+          event.preventDefault();
+          toggleWheel();
+          return;
+        }
+        if (key === 'f' && !wheel && face.book && !event.repeat) {
+          event.preventDefault();
+          face.buttons.find(({ id }) => id === 'book-toggle')?.press();
+          return;
         }
         if (
           !wheel &&
           face.book &&
           props.bookOpen &&
-          (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
+          ['a', 'd', 'arrowleft', 'arrowright'].includes(key)
         ) {
           event.preventDefault();
           if (view !== 'book') look('book');
-          turn(event.key === 'ArrowLeft' ? -1 : 1);
+          turn(key === 'a' || key === 'arrowleft' ? -1 : 1);
         }
       }}
     >
@@ -248,9 +275,9 @@ export default function WorkshopStage(props: StageProps) {
           <summary>Larger text</summary>
           <div>
             {face.text
-              .filter(({ style }) => style === 'paper')
-              .map(({ heading, text }) => (
-                <section key={heading}>
+              .filter(({ style, text }) => style === 'paper' && text)
+              .map(({ heading, text, x, z }) => (
+                <section key={x + ':' + z}>
                   <h2>{heading}</h2>
                   <p>{text}</p>
                 </section>
@@ -474,8 +501,8 @@ export default function WorkshopStage(props: StageProps) {
           {face.book && props.bookOpen && <p>{props.labels[props.active]}</p>}
           {face.text
             .filter(({ style }) => style === 'paper')
-            .map(({ heading, text }) => (
-              <p key={heading}>
+            .map(({ heading, text, x, z }) => (
+              <p key={x + ':' + z}>
                 <strong>{heading}</strong> {text}
               </p>
             ))}

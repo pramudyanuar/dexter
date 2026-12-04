@@ -104,10 +104,17 @@ it('only lights the surface that can receive a role’s data', () => {
   expect(eyes.buttons.some(({ control }) => control)).toBe(false);
   const manual = stationFace({ ...data, role: 'mute' }, state);
   expect(manual.timer).toBeUndefined();
-  expect(manual.text.map(({ text }) => text)).toEqual(rules);
+  const [instruction, diagram] = manual.text;
+  expect(instruction.heading).toBe('Panel 1');
+  expect(instruction.text).toBe(
+    `When the panel shows Sun: ${rules[0]}\nWhen the panel shows Moon: ${rules[1]}`,
+  );
+  expect(diagram.heading).toBeUndefined();
+  expect(diagram.text).toBe('');
+  expect(diagram.diagram?.length).toBeGreaterThan(0);
 });
 
-it('opens the book by its cover and turns pages at their outside edges', () => {
+it('opens the book by its cover and advances to the next panel at the outside edge', () => {
   const { rules } = generate('M01', 0, 3, () => 0.41);
   const manual: StationProps = { ...props, role: 'mute', rules };
   const cover = stationFace(manual, state).buttons.find(

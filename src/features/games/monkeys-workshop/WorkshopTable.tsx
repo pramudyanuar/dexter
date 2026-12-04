@@ -1,11 +1,13 @@
 'use client';
 
+import Link from 'next/link';
 import * as React from 'react';
 
 import styles from './workshop.module.css';
 
 import useStoredState from '@/hooks/useStoredState';
 
+import GameBugReport from '@/features/game-bugs/components/GameBugReport';
 import { clockText, useClock } from '@/features/games/components/monkeys/parts';
 import useVoice from '@/features/games/components/monkeys/useVoice';
 import type { Role } from '@/features/games/logic/monkeys-config';
@@ -35,6 +37,24 @@ const GUIDE: Record<Role, string> = {
   mute: 'Look up the panel in your rulebook and use gestures to share the rule.',
   deaf: 'Read the panel, ask Manual for its rule, and guide Hands.',
 };
+
+const pianoSemitones = [0, 2, 4, 5, 7, 9, 11];
+
+function playPianoNote(context: AudioContext, index: number) {
+  const pitch = pianoSemitones[index];
+  if (pitch === undefined) return;
+  const note = context.createOscillator();
+  const envelope = context.createGain();
+  const start = context.currentTime;
+  note.type = 'triangle';
+  note.frequency.value = 261.63 * 2 ** (pitch / 12);
+  envelope.gain.setValueAtTime(0.001, start);
+  envelope.gain.exponentialRampToValueAtTime(0.08, start + 0.008);
+  envelope.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
+  note.connect(envelope).connect(context.destination);
+  note.start(start);
+  note.stop(start + 0.3);
+}
 
 function ClueDisplay({ clue, reduced }: { clue: Clue; reduced: boolean }) {
   const [pulse, setPulse] = React.useState<number | null>(null);
@@ -116,13 +136,17 @@ function ClueDisplay({ clue, reduced }: { clue: Clue; reduced: boolean }) {
 export default function WorkshopTable({
   r,
   view,
+  live,
+  onLeave,
 }: {
   r: Api;
   view: WorkshopView;
+  live: boolean;
+  onLeave: () => void;
 }) {
   const [selection, setActive] = React.useState(0);
   const active = Math.min(selection, Math.max(0, view.layout.length - 1));
-  const [bookOpen, setBookOpen] = React.useState(false);
+  const [bookOpen, setBookOpen] = React.useState(view.role === 'mute');
   const [volume, setVolume] = useStoredState('monkeys-workshop-volume', 1);
   const [flat, setFlat] = useStoredState('monkeys-workshop-flat', false);
   const [fallback, setFallback] = React.useState(false);
@@ -135,6 +159,14 @@ export default function WorkshopTable({
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState('');
   const inFlight = React.useRef(false);
+  const pianoAudio = React.useRef<AudioContext | null>(null);
+  React.useEffect(
+    () => () => {
+      void pianoAudio.current?.close().catch(() => {});
+      pianoAudio.current = null;
+    },
+    [],
+  );
   const [progress, setProgress] = useStoredState(WORKSHOP_PROGRESS, {
     cleared: 0,
     endless: 0,
@@ -216,6 +248,22 @@ export default function WorkshopTable({
     ...[action, index, value]: Parameters<Operate>
   ) => {
     if (!disabled && !inFlight.current) {
+      if (
+        action === 'tap' &&
+        view.panels?.[module]?.control === 'piano' &&
+        index !== undefined &&
+        typeof AudioContext !== 'undefined'
+      ) {
+        try {
+          const audio = (pianoAudio.current ??= new AudioContext());
+          void audio
+            .resume()
+            .then(() => playPianoNote(audio, index))
+            .catch(() => {});
+        } catch {
+          // Audio is optional, so the key still plays in the case.
+        }
+      }
       void send({ t: 'panel', module, action, index, value });
     }
   };
@@ -260,14 +308,30 @@ export default function WorkshopTable({
         hasScene ? styles.workshop + ' ' + styles.room : styles.workshop
       }
       data-silhouette={hasScene && role === 'blind'}
+      data-live={live}
+      data-immersive={live && hasScene}
       aria-label='Three Monkeys Workshop'
     >
       <header className={styles.hud}>
+        {live && (
+          <nav className={styles.gameNav} aria-label='Round navigation'>
+            <Link href='/games'>Back</Link>
+            <details className={styles.menu}>
+              <summary>Leave</summary>
+              <div>
+                <p>Leaving ends this round.</p>
+                <button type='button' onClick={onLeave} disabled={r.busy}>
+                  Leave round
+                </button>
+              </div>
+            </details>
+          </nav>
+        )}
         <div>
           <p className={styles.station}>
             {stationNames[role]} · {view.assist ? 'Assist' : 'Strict'}
           </p>
-          <h1>
+          <h1 className={live && hasScene ? 'sr-only' : undefined}>
             {view.mode === 'campaign'
               ? `Mission ${view.mission}`
               : view.mode === 'endless'
@@ -277,49 +341,52 @@ export default function WorkshopTable({
                   : 'Custom case'}
           </h1>
         </div>
-        <p>
+        <p className={live && hasScene ? 'sr-only' : undefined}>
           {modulesSolved}/{view.layout.length} panels
         </p>
         {view.mode !== 'practice' && (
-          <p>
+          <p className={live && hasScene ? 'sr-only' : undefined}>
             {view.strikes}/{view.strikeLimit} strikes
           </p>
         )}
         {view.remaining !== null && (!hasScene || over) && (
           <time className={styles.clock}>{clockText(clock)}</time>
         )}
-        <details className={styles.settings}>
+        <details className={styles.settings + ' ' + styles.menu}>
           <summary>Settings</summary>
-          {view.voice?.dir === 'receive' && (
+          <div>
+            {view.voice?.dir === 'receive' && (
+              <label>
+                Voice volume{' '}
+                <input
+                  type='range'
+                  min='0'
+                  max='1'
+                  step='.05'
+                  value={volume}
+                  onChange={(event) => setVolume(Number(event.target.value))}
+                />
+              </label>
+            )}
             <label>
-              Voice volume{' '}
               <input
-                type='range'
-                min='0'
-                max='1'
-                step='.05'
-                value={volume}
-                onChange={(event) => setVolume(Number(event.target.value))}
-              />
+                type='checkbox'
+                checked={flat}
+                onChange={(e) => setFlat(e.target.checked)}
+              />{' '}
+              2D view
             </label>
-          )}
-          <label>
-            <input
-              type='checkbox'
-              checked={flat}
-              onChange={(e) => setFlat(e.target.checked)}
-            />{' '}
-            2D view
-          </label>
-          <label>
-            <input
-              type='checkbox'
-              checked={reduced || motionPreference}
-              disabled={motionPreference}
-              onChange={(e) => setReduced(e.target.checked)}
-            />{' '}
-            Reduced motion
-          </label>
+            <label>
+              <input
+                type='checkbox'
+                checked={reduced || motionPreference}
+                disabled={motionPreference}
+                onChange={(e) => setReduced(e.target.checked)}
+              />{' '}
+              Reduced motion
+            </label>
+            {live && <GameBugReport game='monkeys' inline />}
+          </div>
         </details>
       </header>
 
@@ -507,7 +574,7 @@ export default function WorkshopTable({
           )}
           {clue && (
             <div className={styles.clue}>
-              <strong>{clue.badge} badge</strong>
+              {clue.badge && <strong>{clue.badge} badge</strong>}
               <ClueDisplay
                 key={active}
                 clue={clue}

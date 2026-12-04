@@ -84,6 +84,117 @@
 .settings label {
   display: block;
 }
+.roomControls {
+  position: fixed;
+  z-index: 12;
+  inset: 0.75rem 0.6rem auto auto;
+}
+.gameNav {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.gameNav a,
+[data-live='true'] .menu > summary {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0.4rem 0.65rem;
+  color: #fff2db;
+  background: #152c40ed;
+  border: 1px solid #ad8c69;
+  border-radius: 0.45rem;
+  font-size: 0.86rem;
+  font-weight: 750;
+  list-style: none;
+}
+.gameNav a:focus-visible {
+  outline: 3px solid var(--gold);
+}
+.menu {
+  position: relative;
+}
+.menu > div {
+  display: grid;
+  gap: 0.45rem;
+}
+[data-live='true'] .menu > div {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 0.45rem);
+  width: min(15rem, 78vw);
+  padding: 0.75rem;
+  color: #fff2db;
+  background: #152c40;
+  border: 1px solid #ad8c69;
+  border-radius: 0.5rem;
+}
+[data-live='true'] .settings {
+  margin-left: auto;
+}
+[data-live='true'] .settings > div {
+  right: 0;
+}
+.workshop[data-live='true'] {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  overflow: auto;
+}
+.workshop[data-live='true'] .hud {
+  padding-right: 3.7rem;
+}
+.workshop[data-immersive='true'] {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.workshop[data-immersive='true'] .hud {
+  position: absolute;
+  z-index: 5;
+  inset: 0 0 auto;
+  gap: 0.35rem 0.65rem;
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  pointer-events: none;
+}
+.workshop[data-immersive='true'] :is(.gameNav, .settings, .voice) {
+  pointer-events: auto;
+}
+.workshop[data-immersive='true'] .station {
+  padding: 0.22rem 0.46rem;
+  border-radius: 0.3rem;
+  background: #152c40ed;
+  color: #fff2db;
+}
+.workshop[data-immersive='true'] .scene {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+}
+.workshop[data-immersive='true'] .voice {
+  position: absolute;
+  z-index: 4;
+  inset: auto auto 4.6rem 0.85rem;
+  max-width: calc(100% - 1.7rem);
+  padding: 0.35rem;
+  background: #152c40ed;
+  border: 1px solid #ad8c69;
+  border-radius: 0.48rem;
+}
+.workshop[data-immersive='true'] .notice {
+  position: absolute;
+  z-index: 4;
+  inset: auto 0.85rem 8.6rem auto;
+  max-width: calc(100% - 1.7rem);
+  border-radius: 0.42rem;
+}
+@media (max-width: 35rem) {
+  .workshop[data-immersive='true'] .station {
+    display: none;
+  }
+}
 .room {
   width: min(100%, 96rem);
 }
