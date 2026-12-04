@@ -114,6 +114,8 @@ export default function MonkeysGame() {
   const mounted = useMounted();
   const r = useRoom<MonkeyView | WorkshopView>('monkeys');
   const view = r.room?.state;
+  const inLobby =
+    r.session && r.room?.status === 'waiting' && r.room.seat !== null;
   const live = Boolean(
     mounted &&
     r.session &&
@@ -123,7 +125,12 @@ export default function MonkeysGame() {
     (view.phase === 'countdown' || view.phase === 'playing'),
   );
   return (
-    <GameShell name='monkeys' fluid fullscreen={live} showBugReport={!live}>
+    <GameShell
+      name='monkeys'
+      fluid
+      fullscreen={live}
+      showBugReport={!live && !inLobby}
+    >
       {mounted ? (
         <LangProvider value='en'>
           <Monkeys r={r} live={live} />

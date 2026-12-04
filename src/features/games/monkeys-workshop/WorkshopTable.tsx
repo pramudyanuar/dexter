@@ -146,7 +146,7 @@ export default function WorkshopTable({
 }) {
   const [selection, setActive] = React.useState(0);
   const active = Math.min(selection, Math.max(0, view.layout.length - 1));
-  const [bookOpen, setBookOpen] = React.useState(false);
+  const [bookOpen, setBookOpen] = React.useState(view.role === 'mute');
   const [volume, setVolume] = useStoredState('monkeys-workshop-volume', 1);
   const [flat, setFlat] = useStoredState('monkeys-workshop-flat', false);
   const [fallback, setFallback] = React.useState(false);

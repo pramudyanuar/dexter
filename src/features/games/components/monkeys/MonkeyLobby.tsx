@@ -1,78 +1,96 @@
 'use client';
 
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import * as React from 'react';
+
+import styles from './monkey-lobby.module.css';
 
 import useStoredState from '@/hooks/useStoredState';
 
+import GameBugReport from '@/features/game-bugs/components/GameBugReport';
 import { seatName } from '@/features/games/components/lang';
 import { Stepper } from '@/features/games/components/LobbyControls';
-import { seatColor } from '@/features/games/components/sekata/labels';
 import {
   CAMPAIGN,
   CAMPAIGN_KEY,
-  Mode,
   MODE_INFO,
   MODES,
   MODULE_INFO,
   MODULE_KINDS,
   MONKEY_CUSTOM_LIMITS,
-  MonkeyConfig,
-  Role,
+  type MonkeyConfig,
+  type Role,
   ROLE_INFO,
   ROLES,
   sanitizeMonkeys,
-  Spec,
+  type Spec,
 } from '@/features/games/logic/monkeys-config';
 import {
+  MISSIONS,
   WORKSHOP_PROGRESS,
   workshopOptions,
 } from '@/features/games/monkeys-workshop/shared';
-import WorkshopPreview from '@/features/games/monkeys-workshop/WorkshopPreview';
+import type { stationFace } from '@/features/games/monkeys-workshop/station-face';
 import WorkshopSettings from '@/features/games/monkeys-workshop/WorkshopSettings';
+import WorkshopViewport from '@/features/games/monkeys-workshop/WorkshopViewport';
 import { inviteLink, useCopy } from '@/features/rooms/components/RoomBar';
 import { NameEditor } from '@/features/rooms/components/RoomGate';
 import RoomInviteQr from '@/features/rooms/components/RoomInviteQr';
-import type { RoomView } from '@/features/rooms/types';
 import type { useRoom } from '@/features/rooms/useRoom';
 
 type Api = ReturnType<typeof useRoom>;
 
-const outline =
-  'rounded-lg border border-line-strong px-3 py-1.5 text-sm text-[var(--mute)] transition-colors hover:border-[var(--mute)] hover:text-ink disabled:opacity-40';
+const seats = [0, 1, 2];
+const emptyFace = {
+  buttons: [],
+  modules: [],
+  text: [],
+  station: { buttons: [], text: [] },
+  surface: 'instrument',
+  timer: undefined,
+  book: false,
+  status: '',
+} satisfies ReturnType<typeof stationFace>;
+const noop = () => undefined;
 
-/** The waiting room: three seats, the bomb to build, and who plays which monkey. */
 export default function MonkeyLobby({ r }: { r: Api }) {
   const { copied, copy } = useCopy();
-  const [progress] = useStoredState<{ cleared: number; endless: number }>(
-    CAMPAIGN_KEY,
-    { cleared: 0, endless: 0 },
-  );
+  const [unavailable, setUnavailable] = React.useState(false);
+  const onUnavailable = React.useCallback(() => setUnavailable(true), []);
+  const [progress] = useStoredState(CAMPAIGN_KEY, { cleared: 0, endless: 0 });
   const [workshopProgress] = useStoredState(WORKSHOP_PROGRESS, {
     cleared: 0,
     endless: 0,
   });
   if (!r.session || !r.room) return null;
   const { code, you } = r.session;
-  const room = r.room as RoomView;
+  const room = r.room;
   const cfg = sanitizeMonkeys(room.options);
   const workshop = workshopOptions(
     (room.options as { workshop?: unknown } | null)?.workshop,
   );
   const isHost = room.host === you;
   const locked = !isHost || r.busy;
-  const seats = [0, 1, 2];
   const taken = room.joined.filter(Boolean).length;
-  const full = taken === 3;
+  const full = taken === seats.length;
 
   const set = (patch: Partial<MonkeyConfig>) =>
     void r.setOptions({ ...cfg, workshop, ...patch });
   const setSpec = (patch: Partial<Spec>) =>
     set({ custom: { ...cfg.custom, ...patch } });
-  const unlocked = Math.min(CAMPAIGN.length, progress.cleared + 1);
+  const setWorkshop = (patch: Partial<NonNullable<typeof workshop>>) =>
+    void r.setOptions({ ...cfg, workshop: { ...workshop, ...patch } });
+  const level = workshop?.mission ?? cfg.level;
+  const levelCount = workshop ? MISSIONS.length : CAMPAIGN.length;
+  const cleared = workshop ? workshopProgress.cleared : progress.cleared;
+  const unlocked = Math.min(levelCount, cleared + 1);
+  const levelLabel = workshop ? 'Mission' : 'Level';
+  const setLevel = (next: number) =>
+    workshop ? setWorkshop({ mission: next }) : set({ level: next });
   const spec = cfg.mode === 'campaign' ? CAMPAIGN[cfg.level - 1] : cfg.custom;
 
   const setRole = (seat: number, role: Role) => {
-    // swap with whoever has it, so the three roles stay one each
+    // Swap with whoever has it, so the three roles stay one each.
     const next = [...cfg.assign];
     const other = next.indexOf(role);
     next[other] = next[seat];
@@ -81,138 +99,218 @@ export default function MonkeyLobby({ r }: { r: Api }) {
   };
 
   return (
-    <div className='mx-auto w-full max-w-3xl'>
-      <div className='mb-6'>
-        <WorkshopPreview waiting />
+    <section className={styles.lobby} aria-labelledby='monkeys-lobby-title'>
+      <header className={styles.header}>
+        <div>
+          <h1 id='monkeys-lobby-title'>Three Monkeys</h1>
+          <p aria-live='polite'>{taken} of 3 seats filled</p>
+        </div>
+        <div className={styles.headerActions}>
+          <details className={styles.invite}>
+            <summary>Invite</summary>
+            <div className={styles.invitePanel}>
+              <button
+                type='button'
+                onClick={() => copy('code', code)}
+                aria-label={`Copy room code ${code}`}
+              >
+                {code}
+              </button>
+              <button
+                type='button'
+                onClick={() => copy('link', inviteLink(code))}
+              >
+                {copied === 'link' ? 'Link copied' : 'Copy invite link'}
+              </button>
+              <span className='sr-only' aria-live='polite'>
+                {copied === 'code' ? 'Room code copied' : ''}
+              </span>
+              <RoomInviteQr code={code} />
+            </div>
+          </details>
+          <button type='button' onClick={r.leave}>
+            Leave
+          </button>
+        </div>
+      </header>
+
+      <div className={styles.lineup}>
+        {!unavailable && (
+          <div className={styles.crewScene} aria-hidden='true' inert>
+            <WorkshopViewport
+              role='deaf'
+              active={0}
+              inspectModule={0}
+              bookOpen={false}
+              signals={[]}
+              face={emptyFace}
+              view='seat'
+              onLook={noop}
+              phase='waiting'
+              talking={false}
+              reduced
+              lobby={{ roles: cfg.assign, joined: room.joined }}
+              onUnavailable={onUnavailable}
+            />
+          </div>
+        )}
+        <ul className={styles.seats} aria-label='Crew seats'>
+          {seats.map((seat) => {
+            const label = room.joined[seat]
+              ? seatName('en', seat, you, room.names)
+              : 'Open seat';
+            return (
+              <li
+                key={seat}
+                className={styles.seat}
+                data-joined={room.joined[seat]}
+              >
+                <strong>{label}</strong>
+                <span>
+                  {!room.joined[seat]
+                    ? 'Waiting for player'
+                    : room.host === seat
+                      ? 'Host'
+                      : 'Joined'}
+                </span>
+                {cfg.roles === 'host' && room.joined[seat] ? (
+                  <select
+                    aria-label={`Role for ${label}`}
+                    value={cfg.assign[seat]}
+                    disabled={locked}
+                    onChange={(event) =>
+                      setRole(seat, event.target.value as Role)
+                    }
+                  >
+                    {ROLES.map((role) => (
+                      <option key={role} value={role}>
+                        {ROLE_INFO[role].title}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className={styles.role}>
+                    {cfg.roles === 'random'
+                      ? 'Random role'
+                      : ROLE_INFO[cfg.assign[seat]].title}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       </div>
 
-      <div className='grid gap-5 md:grid-cols-[1fr_1.3fr]'>
-        <div className='space-y-5'>
-          <section className='rounded-2xl border border-line bg-surface/50 p-5 text-center'>
-            <p className='text-xs text-[var(--mute)]'>Room code</p>
+      <div className={styles.controls}>
+        <div className={styles.mode} aria-label='Game mode'>
+          {MODES.map((mode) => (
             <button
+              key={mode}
               type='button'
-              onClick={() => copy('code', code)}
-              aria-label={`Copy room code ${code}`}
-              className='mt-1 font-mono text-4xl font-medium tracking-[0.3em] transition-opacity hover:opacity-80'
+              disabled={locked}
+              aria-pressed={cfg.mode === mode}
+              onClick={() => set({ mode })}
             >
-              {code}
+              {MODE_INFO[mode].title}
             </button>
-            <p
-              className='mt-1 h-4 text-xs text-[var(--mute)]'
-              aria-live='polite'
-            >
-              {copied === 'code' ? 'Copied' : 'Tap to copy'}
-            </p>
-            <button
-              type='button'
-              onClick={() => copy('link', inviteLink(code))}
-              className={`${outline} mt-2`}
-            >
-              {copied === 'link' ? 'Link copied' : 'Copy invite link'}
-            </button>
-            <RoomInviteQr code={code} />
-          </section>
-
-          <section>
-            <div className='mb-2 flex items-baseline justify-between'>
-              <h2 className='text-sm font-semibold'>Players</h2>
-              <span className='text-xs text-[var(--mute)]' aria-live='polite'>
-                {taken} of 3
-              </span>
-            </div>
-            <ul className='space-y-2'>
-              {seats.map((seat) => {
-                if (!room.joined[seat])
-                  return (
-                    <li
-                      key={seat}
-                      className='rounded-xl border border-dashed border-line px-3 py-3 text-sm text-[var(--mute)]'
-                    >
-                      Waiting for a player…
-                    </li>
-                  );
-                const label = seatName('en', seat, you, room.names);
-                return (
-                  <li
-                    key={seat}
-                    className='a-pop flex items-center gap-3 rounded-xl border border-line bg-surface/50 px-3 py-2'
-                  >
-                    <span
-                      aria-hidden
-                      className='flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-bold text-[#17181c] uppercase'
-                      style={{ background: seatColor(seat) }}
-                    >
-                      {(room.names[seat] || 'P').charAt(0)}
-                    </span>
-                    <span className='min-w-0 flex-1 truncate text-sm'>
-                      {label}
-                      {room.host === seat && (
-                        <span className='ml-2 rounded-full bg-[#e0b84c]/20 px-2 py-0.5 text-[10px] font-bold tracking-wide text-[#e0b84c] uppercase'>
-                          Host
-                        </span>
-                      )}
-                    </span>
-                    {cfg.roles === 'host' && (
-                      <select
-                        aria-label={`Role for ${label}`}
-                        value={cfg.assign[seat]}
-                        disabled={locked}
-                        onChange={(e) => setRole(seat, e.target.value as Role)}
-                        className='rounded-md border border-line bg-card px-1.5 py-1 text-xs'
-                      >
-                        {ROLES.map((role) => (
-                          <option key={role} value={role}>
-                            {ROLE_INFO[role].title}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                    {isHost && seat !== you && (
-                      <button
-                        type='button'
-                        onClick={() => r.kick(seat)}
-                        disabled={r.busy}
-                        aria-label={`Remove ${label}`}
-                        className='text-xs text-[var(--mute)] hover:text-err'
-                      >
-                        remove
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-            <NameEditor r={r} />
-          </section>
+          ))}
         </div>
+        <div className={styles.actions}>
+          {cfg.mode === 'campaign' ? (
+            <div className={styles.level}>
+              <button
+                type='button'
+                aria-label={`Previous ${levelLabel.toLowerCase()}`}
+                disabled={locked || level <= 1}
+                onClick={() => setLevel(Math.min(level - 1, unlocked))}
+              >
+                <ChevronLeft aria-hidden />
+              </button>
+              <div aria-live='polite'>
+                <span>{levelLabel}</span>
+                <strong>
+                  {level}
+                  <small> / {levelCount}</small>
+                </strong>
+              </div>
+              <button
+                type='button'
+                aria-label={`Next ${levelLabel.toLowerCase()}`}
+                disabled={locked || level >= unlocked}
+                onClick={() => setLevel(level + 1)}
+              >
+                <ChevronRight aria-hidden />
+              </button>
+            </div>
+          ) : (
+            <p className={styles.modeDescription}>
+              {MODE_INFO[cfg.mode].blurb}
+            </p>
+          )}
+          {isHost ? (
+            <button
+              type='button'
+              onClick={r.start}
+              disabled={r.busy || !full}
+              className={styles.start}
+            >
+              {full ? 'Start' : `Need ${seats.length - taken} more`}
+            </button>
+          ) : (
+            <p className={styles.modeDescription} role='status'>
+              {full ? 'Waiting for host' : 'Waiting for crew'}
+            </p>
+          )}
+        </div>
+        {r.error && <p role='alert'>{r.error}</p>}
+      </div>
 
-        <div className='space-y-4'>
-          <section className='rounded-2xl border border-line bg-surface/50 p-4'>
-            <h2 className='mb-2 text-sm font-semibold'>Mode</h2>
-            <div className='grid grid-cols-2 gap-2'>
-              {MODES.map((m: Mode) => (
+      <details className={styles.options}>
+        <summary>{isHost ? 'Room settings' : 'View room settings'}</summary>
+        <div className={styles.settings}>
+          <section aria-labelledby='monkeys-lobby-roles'>
+            <h2 id='monkeys-lobby-roles'>Crew</h2>
+            <div className={styles.mode} aria-label='Role assignment'>
+              {(['random', 'host'] as const).map((assignment) => (
                 <button
-                  key={m}
+                  key={assignment}
                   type='button'
                   disabled={locked}
-                  aria-pressed={cfg.mode === m}
-                  onClick={() => set({ mode: m })}
-                  className={`rounded-xl border px-3 py-2 text-left text-sm font-semibold transition-colors disabled:opacity-60 ${
-                    cfg.mode === m
-                      ? 'border-[#e0b84c] bg-[#e0b84c]/10'
-                      : 'border-line hover:border-line-strong'
-                  }`}
+                  aria-pressed={cfg.roles === assignment}
+                  onClick={() => set({ roles: assignment })}
                 >
-                  {MODE_INFO[m].title}
+                  {assignment === 'random' ? 'Random roles' : 'Host chooses'}
                 </button>
               ))}
             </div>
-            <p className='mt-3 text-sm text-[var(--mute)]' aria-live='polite'>
-              {MODE_INFO[cfg.mode].blurb}
-            </p>
+            <ul className='my-3 grid gap-2 text-sm'>
+              {ROLES.map((role) => (
+                <li key={role}>
+                  <strong>{ROLE_INFO[role].title}</strong> ·{' '}
+                  {ROLE_INFO[role].can}
+                </li>
+              ))}
+            </ul>
+            <NameEditor r={r} />
+            <GameBugReport game='monkeys' inline />
+            {isHost &&
+              seats
+                .filter((seat) => seat !== you && room.joined[seat])
+                .map((seat) => (
+                  <button
+                    key={seat}
+                    type='button'
+                    disabled={r.busy}
+                    onClick={() => r.kick(seat)}
+                  >
+                    Remove {seatName('en', seat, you, room.names)}
+                  </button>
+                ))}
+          </section>
 
-            <label className='mt-3 flex min-h-11 items-center gap-2'>
+          <section aria-labelledby='monkeys-lobby-case'>
+            <h2 id='monkeys-lobby-case'>Case</h2>
+            <label className='flex min-h-11 items-center gap-2'>
               <input
                 type='checkbox'
                 checked={!!workshop}
@@ -230,64 +328,22 @@ export default function MonkeyLobby({ r }: { r: Api }) {
               <WorkshopSettings
                 value={workshop}
                 mode={cfg.mode}
-                cleared={workshopProgress.cleared}
                 disabled={locked}
-                onChange={(patch) =>
-                  void r.setOptions({
-                    ...cfg,
-                    workshop: { ...workshop, ...patch },
-                  })
-                }
+                onChange={setWorkshop}
               />
             )}
-
-            {!workshop && cfg.mode === 'campaign' && (
-              <div className='mt-3'>
-                <p className='mb-1.5 text-xs text-[var(--mute)]'>
-                  Level (you have cleared {progress.cleared} of{' '}
-                  {CAMPAIGN.length})
-                </p>
-                <div className='grid grid-cols-5 gap-1.5'>
-                  {CAMPAIGN.map((_, i) => {
-                    const n = i + 1;
-                    const open = n <= unlocked;
-                    return (
-                      <button
-                        key={n}
-                        type='button'
-                        disabled={locked || !open}
-                        aria-pressed={cfg.level === n}
-                        aria-label={open ? `Level ${n}` : `Level ${n}, locked`}
-                        onClick={() => set({ level: n })}
-                        className={`h-9 rounded-lg border text-sm font-bold transition-colors disabled:opacity-40 ${
-                          cfg.level === n
-                            ? 'border-[#e0b84c] bg-[#e0b84c]/10'
-                            : 'border-line'
-                        }`}
-                      >
-                        {open ? n : '🔒'}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
             {!workshop && cfg.mode === 'endless' && (
-              <p className='mt-2 text-xs text-[var(--mute)]'>
-                Your best on this device: {progress.endless} bombs.
-              </p>
+              <p>Your best on this device: {progress.endless} bombs.</p>
             )}
-
             {!workshop &&
               (cfg.mode === 'campaign' || cfg.mode === 'custom') &&
               spec && (
-                <p className='mt-3 text-xs text-[var(--mute)]'>
+                <p>
                   {spec.modules} modules · {Math.floor(spec.seconds / 60)}:
                   {String(spec.seconds % 60).padStart(2, '0')} · {spec.mistakes}{' '}
                   mistakes allowed
                 </p>
               )}
-
             {!workshop && cfg.mode === 'custom' && (
               <div className='mt-2 divide-y divide-line'>
                 <Stepper
@@ -364,75 +420,8 @@ export default function MonkeyLobby({ r }: { r: Api }) {
               </div>
             )}
           </section>
-
-          <section className='rounded-2xl border border-line bg-surface/50 p-4'>
-            <h2 className='mb-2 text-sm font-semibold'>Roles</h2>
-            <div className='flex gap-2'>
-              {(['random', 'host'] as const).map((v) => (
-                <button
-                  key={v}
-                  type='button'
-                  disabled={locked}
-                  aria-pressed={cfg.roles === v}
-                  onClick={() => set({ roles: v })}
-                  className={`flex-1 rounded-xl border px-3 py-2 text-sm font-semibold disabled:opacity-60 ${
-                    cfg.roles === v
-                      ? 'border-[#e0b84c] bg-[#e0b84c]/10'
-                      : 'border-line'
-                  }`}
-                >
-                  {v === 'random' ? 'Random' : 'Host chooses'}
-                </button>
-              ))}
-            </div>
-            <ul className='mt-3 space-y-1.5 text-xs text-[var(--mute)]'>
-              {ROLES.map((role) => (
-                <li key={role}>
-                  <strong className='text-ink'>{ROLE_INFO[role].title}:</strong>{' '}
-                  {ROLE_INFO[role].can}
-                </li>
-              ))}
-            </ul>
-          </section>
-          {!isHost && (
-            <p className='text-center text-xs text-[var(--mute)]'>
-              Only the host can change the settings.
-            </p>
-          )}
         </div>
-      </div>
-
-      {r.error && (
-        <p className='mt-4 text-center text-sm text-err' role='alert'>
-          {r.error}
-        </p>
-      )}
-
-      <div className='mt-6 flex flex-col items-center gap-3'>
-        {isHost ? (
-          <button
-            type='button'
-            onClick={r.start}
-            disabled={r.busy || !full}
-            className='rounded-full bg-[#e0b84c] px-10 py-3 text-base font-black tracking-wider text-[#2a1f00] shadow-[0_4px_0_#9c7d2e] transition-[transform,box-shadow,opacity] hover:-translate-y-0.5 active:translate-y-1 active:shadow-none disabled:opacity-40 disabled:shadow-none'
-          >
-            {full ? 'START' : `NEED ${3 - taken} MORE`}
-          </button>
-        ) : (
-          <p className='text-sm text-[var(--mute)]' aria-live='polite'>
-            {full
-              ? 'Waiting for the host to start…'
-              : 'Waiting for the third monkey…'}
-          </p>
-        )}
-        <button
-          type='button'
-          onClick={r.leave}
-          className={`${outline} hover:border-err hover:text-err`}
-        >
-          Leave
-        </button>
-      </div>
-    </div>
+      </details>
+    </section>
   );
 }

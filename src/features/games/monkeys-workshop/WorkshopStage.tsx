@@ -37,7 +37,13 @@ interface StageProps extends StationProps {
 const seats = Object.keys(stationNames) as Role[];
 
 export default function WorkshopStage(props: StageProps) {
-  const [view, setView] = React.useState<View>('seat');
+  const [view, setView] = React.useState<View>(
+    props.role === 'mute' &&
+      !props.demo &&
+      (props.phase === 'countdown' || props.phase === 'playing')
+      ? 'book'
+      : 'seat',
+  );
   const [wheel, setWheel] = React.useState(false);
   const [channelIndex, setChannel] = React.useState(0);
   const [category, setCategory] = React.useState('');

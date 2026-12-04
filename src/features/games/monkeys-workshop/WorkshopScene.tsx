@@ -36,11 +36,13 @@ interface Props {
   phase: string;
   talking: boolean;
   reduced: boolean;
+  lobby?: { roles: readonly Role[]; joined: readonly boolean[] };
   onUnavailable: () => void;
 }
 
 export default function WorkshopScene(props: Props) {
   const host = React.useRef<HTMLDivElement>(null);
+  const lobbyMode = Boolean(props.lobby);
   const live = React.useRef(props);
   React.useEffect(() => {
     live.current = props;
@@ -277,12 +279,13 @@ export default function WorkshopScene(props: Props) {
       box(scene, 0xffdc9b, x, 2.695, -0.1, 0.94, 0.04, 0.43);
     }
 
-    box(scene, 0x9d653e, 0, -0.159, 0, 8.84, 0.32, 5.12);
-    box(scene, 0x254b51, 0, -0.043, 0, 8.5, 0.091, 4.88);
-    box(scene, 0x3b6763, 0, -0.011, 0, 8.24, 0.023, 4.61);
+    const table = lobbyMode ? group(scene, 0, 0.53, 1.55) : scene;
+    box(table, 0x9d653e, 0, -0.159, 0, 8.84, 0.32, 5.12);
+    box(table, 0x254b51, 0, -0.043, 0, 8.5, 0.091, 4.88);
+    box(table, 0x3b6763, 0, -0.011, 0, 8.24, 0.023, 4.61);
     for (const x of [-3.25, 3.25]) {
-      box(scene, 0x5b5b57, x, -0.835, 0, 0.22, 1.35, 2.54);
-      box(scene, 0x263949, x, -1.442, 0, 0.39, 0.13, 3.23);
+      box(table, 0x5b5b57, x, -0.835, 0, 0.22, 1.35, 2.54);
+      box(table, 0x263949, x, -1.442, 0, 0.39, 0.13, 3.23);
     }
     // Bake static props by material to keep the seated views responsive.
     scene.updateMatrixWorld(true);
@@ -338,6 +341,7 @@ export default function WorkshopScene(props: Props) {
     const caseWidth = pitchX * columns + 0.2;
     const caseDepth = pitchZ * rows + 0.19;
     const machine = group(scene, -0.28, 0, 0.27);
+    machine.visible = !lobbyMode;
     box(machine, 0xa85032, 0, 0.083, 0, caseWidth, 0.166, caseDepth);
     box(
       machine,
@@ -454,6 +458,7 @@ export default function WorkshopScene(props: Props) {
     });
 
     const console = group(scene, 3.12, 0, -0.18);
+    console.visible = !lobbyMode;
     console.rotation.y = 0.48;
     console.scale.setScalar(0.7);
     box(console, 0x403f30, 0, 0.105, -0.07, 2.4, 0.21, 0.87);
@@ -467,10 +472,13 @@ export default function WorkshopScene(props: Props) {
       for (const z of [-0.66, 0.61])
         ball(instrument, 0xddb468, x, 0.035, z, 0.043, 0.02, 0.043);
     const book = group(scene, -0.38, 0.37, -1.83);
+    book.visible = !lobbyMode && !monochrome;
     book.rotation.set(0.36, Math.PI, 0, 'YXZ');
     box(book, 0x233c4e, 0, -0.055, 0, 2.48, 0.11, 1.58);
-    box(scene, 0x2b4f57, -0.38, 0.094, -1.83, 2.42, 0.19, 1.1);
-    box(scene, 0x263c4a, -0.38, 0.213, -1.49, 2.42, 0.43, 0.35);
+    if (!lobbyMode) {
+      box(scene, 0x2b4f57, -0.38, 0.094, -1.83, 2.42, 0.19, 1.1);
+      box(scene, 0x263c4a, -0.38, 0.213, -1.49, 2.42, 0.43, 0.35);
+    }
     const closed = group(book, 0.58, 0, 0);
     box(closed, 0x653f32, 0, 0.039, 0, 1.18, 0.075, 1.47);
     box(closed, 0xd0aa75, 0, 0.067, 0, 1.105, 0.066, 1.408);
@@ -504,10 +512,12 @@ export default function WorkshopScene(props: Props) {
       deaf: { fur: 0x54473d, suit: 0xd89b59, trim: 0x264b69 },
       mute: { fur: 0x996349, suit: 0x724b58, trim: 0xe5b47f },
     } as const;
-    for (const role of stations) {
+    for (const [index, role] of stations.entries()) {
       const [x, , z] = seats[role];
-      const chair = group(scene, x, -1.42, z);
-      chair.rotation.y = Math.atan2(-x, -z);
+      const chair = lobbyMode
+        ? group(scene, (index - 1) * 2.66, -1.01, -2.0)
+        : group(scene, x, -1.42, z);
+      chair.rotation.y = lobbyMode ? 0 : Math.atan2(-x, -z);
       box(chair, 0x213546, 0, 0.7, 0, 1.1, 0.21, 0.96);
       box(chair, 0x3d6474, 0, 0.82, 0, 1.06, 0.13, 0.9);
       box(chair, 0x2e4e60, 0, 1.33, -0.43, 1.02, 0.87, 0.18);
@@ -518,7 +528,7 @@ export default function WorkshopScene(props: Props) {
       }
     }
     const avatars = stations
-      .filter((role) => role !== initial.role)
+      .filter((role) => lobbyMode || role !== initial.role)
       .map((role) => {
         const { fur: skin, suit, trim } = crew[role];
         const [x, , z] = seats[role];
@@ -739,7 +749,7 @@ export default function WorkshopScene(props: Props) {
     let pitch = 0;
     let lastView = initial.view;
     const canvas = renderer.domElement;
-    canvas.tabIndex = 0;
+    canvas.tabIndex = lobbyMode ? -1 : 0;
     canvas.setAttribute(
       'aria-label',
       'First-person view. Drag to look. Hold S to zoom at the cursor.',
@@ -1079,6 +1089,7 @@ export default function WorkshopScene(props: Props) {
       event.preventDefault();
       live.current.onUnavailable();
     };
+    let lobbyFrame = '';
     const resize = () => {
       const { clientWidth: w, clientHeight: h } = node;
       if (!w || !h) return;
@@ -1108,6 +1119,31 @@ export default function WorkshopScene(props: Props) {
       if (document.visibilityState === 'hidden') {
         stopZoom();
         lastFrame = 0;
+        return;
+      }
+      const lobby = live.current.lobby;
+      if (lobby) {
+        const nextFrame = [
+          viewWidth,
+          viewHeight,
+          ...lobby.roles,
+          ...lobby.joined,
+        ].join();
+        if (lobbyFrame === nextFrame) return;
+        lobbyFrame = nextFrame;
+        for (const { role, root } of avatars) {
+          const index = lobby.roles.indexOf(role);
+          root.visible = Boolean(lobby.joined[index]);
+          root.position.set((index - 1) * 2.66, 0.13, -1.75);
+          root.rotation.y = (1 - index) * 0.11;
+        }
+        camera.position.set(0, 1.54, 4.7);
+        camera.lookAt(0, 1.04, -1.75);
+        camera.fov = THREE.MathUtils.radToDeg(
+          2 * Math.atan(4 / (6.45 * camera.aspect)),
+        );
+        camera.updateProjectionMatrix();
+        renderer.render(scene, camera);
         return;
       }
       const dt = lastFrame ? Math.min(0.12, (frame - lastFrame) / 1000) : 0;
@@ -1542,6 +1578,6 @@ export default function WorkshopScene(props: Props) {
       materials.forEach((mat) => mat.dispose());
       renderer.dispose();
     };
-  }, [props.role]);
+  }, [lobbyMode, props.role]);
   return <div ref={host} aria-hidden='true' className={styles.canvas} />;
 }
