@@ -123,7 +123,7 @@ export default function MonkeysGame() {
     (view.phase === 'countdown' || view.phase === 'playing'),
   );
   return (
-    <GameShell name='monkeys' fluid fullscreen={live}>
+    <GameShell name='monkeys' fluid fullscreen={live} showBugReport={!live}>
       {mounted ? (
         <LangProvider value='en'>
           <Monkeys r={r} live={live} />

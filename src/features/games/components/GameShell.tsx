@@ -22,6 +22,7 @@ export default function GameShell({
   fit,
   fullscreen,
   bugReportFooter,
+  showBugReport = true,
   className = '',
   showBack = true,
 }: {
@@ -46,6 +47,7 @@ export default function GameShell({
   /** Edge to edge with no back button: the game supplies its own chrome. */
   fullscreen?: boolean;
   bugReportFooter?: boolean;
+  showBugReport?: boolean;
   className?: string;
   showBack?: boolean;
 }) {
@@ -82,7 +84,9 @@ export default function GameShell({
       )}
 
       {game && <RememberGame id={game.id} />}
-      {name && !bugReportFooter && <GameBugReport game={name} />}
+      {name && showBugReport && !bugReportFooter && (
+        <GameBugReport game={name} />
+      )}
       <DocumentTitle title={title ?? game?.title ?? 'Games'} />
       {game && <Splash id={game.id} title={game.title} />}
       {!fullscreen && !menu && !fluid && (
@@ -112,7 +116,7 @@ export default function GameShell({
       >
         {fit || menu || fullscreen ? children : <FitBox>{children}</FitBox>}
       </main>
-      {name && bugReportFooter && (
+      {name && showBugReport && bugReportFooter && (
         <footer className='flex shrink-0 justify-end bg-paper px-3 py-1'>
           <GameBugReport game={name} inline />
         </footer>

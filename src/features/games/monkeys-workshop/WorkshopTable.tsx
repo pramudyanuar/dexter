@@ -5,6 +5,8 @@ import * as React from 'react';
 
 import styles from './workshop.module.css';
 
+import GameBugReport from '@/features/game-bugs/components/GameBugReport';
+
 import useStoredState from '@/hooks/useStoredState';
 
 import { clockText, useClock } from '@/features/games/components/monkeys/parts';
@@ -384,6 +386,7 @@ export default function WorkshopTable({
               />{' '}
               Reduced motion
             </label>
+            {live && <GameBugReport game='monkeys' inline />}
           </div>
         </details>
       </header>
