@@ -5,10 +5,9 @@ import * as React from 'react';
 
 import styles from './workshop.module.css';
 
-import GameBugReport from '@/features/game-bugs/components/GameBugReport';
-
 import useStoredState from '@/hooks/useStoredState';
 
+import GameBugReport from '@/features/game-bugs/components/GameBugReport';
 import { clockText, useClock } from '@/features/games/components/monkeys/parts';
 import useVoice from '@/features/games/components/monkeys/useVoice';
 import type { Role } from '@/features/games/logic/monkeys-config';
