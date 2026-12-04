@@ -1,4 +1,4 @@
-import type { Panel } from './shared';
+import { type Panel, PIANO_NOTES } from './shared';
 
 export type Operate = (action: string, index?: number, value?: number) => void;
 
@@ -28,6 +28,57 @@ export function panelFace(panel: Panel): PanelFace {
   const ids = indices(size);
   const confirm: PanelAction = { label: 'Confirm', action: 'confirm' };
   const clear: PanelAction = { label: 'Clear', action: 'clear' };
+  if (control === 'cables') {
+    return {
+      title: 'Cut the matching cables',
+      rows: [
+        ids.map((index) => {
+          const cut = values.includes(index);
+          return {
+            label: String(index + 1),
+            name: (cut ? 'Cut cable ' : 'Cut cable at position ') + (index + 1),
+            action: 'cut',
+            index,
+            selected: cut,
+            disabled: cut,
+          };
+        }),
+      ],
+      commands: [],
+      status: values.length + ' / ' + limit + ' cut',
+    };
+  }
+  if (control === 'piano') {
+    return {
+      title: 'Play the notes in order',
+      rows: [
+        PIANO_NOTES.map((note, index) => ({
+          label: note,
+          name: 'Play ' + note,
+          action: 'tap',
+          index,
+        })),
+      ],
+      commands: [clear],
+      status:
+        values.map((index) => PIANO_NOTES[index]).join(' ') ||
+        'No notes played',
+    };
+  }
+  if (control === 'counters') {
+    return {
+      title: 'Advance each counter, then confirm',
+      rows: [
+        ids.map((index) => ({
+          label: String(values[index] ?? 0),
+          name: 'Advance counter ' + (index + 1) + ' · ' + (values[index] ?? 0),
+          action: 'advance',
+          index,
+        })),
+      ],
+      commands: [confirm],
+    };
+  }
   const relaySliders = control === 'relay' && values.length >= limit;
   if (
     ['dials', 'sliders', 'gears', 'rotor'].includes(control) ||

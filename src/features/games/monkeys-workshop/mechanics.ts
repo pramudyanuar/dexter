@@ -9,6 +9,7 @@ export function initialValues(
     case 'sort':
       return Array<number>(size).fill(-1);
     case 'dials':
+    case 'counters':
     case 'sliders':
     case 'gears':
     case 'rotor':
@@ -59,6 +60,22 @@ export function operateExtra(
 ): ExtraResult {
   const { panel, target, extra } = puzzle;
   const { control, size, limit, values, selected } = panel;
+  if (control === 'cables') {
+    if (action !== 'cut' || !valid(index, size) || values.includes(index))
+      return null;
+    if (!target.includes(index)) return update(values, false, true);
+    const next = [...values, index];
+    return update(next, next.length === target.length);
+  }
+  if (control === 'counters') {
+    if (action === 'advance' && valid(index, size))
+      return update(
+        values.map((digit, i) => (i === index ? (digit + 1) % limit : digit)),
+      );
+    if (action !== 'confirm') return null;
+    const solved = equal(values, target);
+    return update(values, solved, !solved);
+  }
   if (control === 'switches' || control === 'balance') {
     if (action === 'toggle' && valid(index, size))
       return update(values.map((v, i) => (i === index ? 1 - v : v)));

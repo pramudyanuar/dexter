@@ -700,7 +700,11 @@ export default function WorkshopScene(props: Props) {
     const desiredEye = new THREE.Vector3();
     const desiredLook = lookFromSeat[initial.role].clone();
     const cameraLook = desiredLook.clone();
-    const up = new THREE.Vector3(0, 1, 0);
+    const seatLook = desiredLook.clone();
+    const seatAngles = new THREE.Spherical().setFromVector3(
+      seatLook.clone().sub(seated),
+    );
+    const lookAngles = seatAngles.clone();
     const cameraWide = new THREE.Vector3();
     const handInView = localHands[1].wrist;
     const sleeve = ball(scene, 0x956f46, 0, 0, 0, 0.095, 0.09, 0.3);
@@ -709,7 +713,9 @@ export default function WorkshopScene(props: Props) {
     camera.lookAt(cameraLook);
     let hovered: string | undefined;
     let held: string | undefined;
-    let pointer: { id: number; x: number; y: number; yaw: number } | undefined;
+    let pointer:
+      | { id: number; x: number; y: number; yaw: number; pitch: number }
+      | undefined;
     let previousProps: Props | undefined;
     let timerText: string | undefined;
     let controlAt = -10;
@@ -733,11 +739,38 @@ export default function WorkshopScene(props: Props) {
     let pageDirection = 1;
     let t = 0;
     let yaw = 0;
+    let pitch = 0;
     let lastView = initial.view;
     const canvas = renderer.domElement;
+    canvas.tabIndex = 0;
+    canvas.setAttribute(
+      'aria-label',
+      'First-person view. Drag to look. Hold S to zoom at the cursor.',
+    );
+    canvas.setAttribute('aria-keyshortcuts', 'S');
+    const cursor = new THREE.Vector2(0.5, 0.5);
+    let zoomAt: THREE.Vector2 | undefined;
+    let viewWidth = 1;
+    let viewHeight = 1;
+    const stopZoom = () => {
+      zoomAt = undefined;
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 's' || e.ctrlKey || e.altKey || e.metaKey)
+        return;
+      e.preventDefault();
+      zoomAt ??= cursor.clone();
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 's') stopZoom();
+    };
 
     const hit = (e: PointerEvent) => {
       const rect = canvas.getBoundingClientRect();
+      cursor.set(
+        THREE.MathUtils.clamp((e.clientX - rect.left) / rect.width, 0, 1),
+        THREE.MathUtils.clamp((e.clientY - rect.top) / rect.height, 0, 1),
+      );
       point.set(
         ((e.clientX - rect.left) / rect.width) * 2 - 1,
         1 - ((e.clientY - rect.top) / rect.height) * 2,
@@ -792,8 +825,9 @@ export default function WorkshopScene(props: Props) {
     };
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0 || !e.isPrimary) return;
+      canvas.focus({ preventScroll: true });
       const target = hit(e)?.object;
-      pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, yaw };
+      pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, yaw, pitch };
       held = target?.userData.id ?? target?.userData.seat;
       canvas.setPointerCapture(e.pointerId);
     };
@@ -804,11 +838,19 @@ export default function WorkshopScene(props: Props) {
       ) {
         held = undefined;
         if (live.current.view === 'seat') {
-          yaw = THREE.MathUtils.clamp(
-            pointer.yaw - (e.clientX - pointer.x) * 0.007,
-            -1.65,
-            1.65,
+          yaw = pointer.yaw - (e.clientX - pointer.x) * 0.007;
+          pitch = THREE.MathUtils.clamp(
+            pointer.pitch + (e.clientY - pointer.y) * 0.007,
+            -1.6,
+            1.6,
           );
+          lookAngles.theta = seatAngles.theta + yaw;
+          lookAngles.phi = THREE.MathUtils.clamp(
+            seatAngles.phi + pitch,
+            0.17,
+            Math.PI - 0.17,
+          );
+          seatLook.setFromSpherical(lookAngles).add(seated);
         }
       }
       if (e.pointerType === 'mouse') {
@@ -825,6 +867,7 @@ export default function WorkshopScene(props: Props) {
     };
     const onLeave = () => {
       hovered = undefined;
+      cursor.set(0.5, 0.5);
     };
     const onCancel = () => {
       pointer = undefined;
@@ -1042,11 +1085,16 @@ export default function WorkshopScene(props: Props) {
     const resize = () => {
       const { clientWidth: w, clientHeight: h } = node;
       if (!w || !h) return;
+      viewWidth = w;
+      viewHeight = h;
       camera.aspect = w / h;
       renderer.setSize(w, h, false);
     };
     const observer = new ResizeObserver(resize);
     node.append(canvas);
+    canvas.addEventListener('keydown', onKeyDown);
+    canvas.addEventListener('keyup', onKeyUp);
+    canvas.addEventListener('blur', stopZoom);
     canvas.addEventListener('pointerdown', onDown);
     canvas.addEventListener('pointermove', onMove);
     canvas.addEventListener('pointerup', onUp);
@@ -1061,6 +1109,7 @@ export default function WorkshopScene(props: Props) {
     let samples = 0;
     renderer.setAnimationLoop((frame) => {
       if (document.visibilityState === 'hidden') {
+        stopZoom();
         lastFrame = 0;
         return;
       }
@@ -1225,6 +1274,9 @@ export default function WorkshopScene(props: Props) {
       }
       if (p.view !== lastView) {
         yaw = 0;
+        pitch = 0;
+        seatLook.copy(lookFromSeat[p.role]);
+        stopZoom();
         lastView = p.view;
       }
       const reaction = p.phase === 'won' ? 1 : 0;
@@ -1258,8 +1310,7 @@ export default function WorkshopScene(props: Props) {
         desiredLook.copy(companion.root.position);
         desiredLook.y = 1.17;
       } else {
-        desiredLook.copy(lookFromSeat[p.role]).sub(seated);
-        desiredLook.applyAxisAngle(up, yaw).add(seated);
+        desiredLook.copy(seatLook);
       }
       const cameraEase = p.reduced ? 1 : 1 - Math.exp(-dt * 8);
       camera.position.lerp(desiredEye, cameraEase);
@@ -1290,7 +1341,21 @@ export default function WorkshopScene(props: Props) {
       );
       const targetFov = Math.max(fov, Math.min(114, fitted));
       camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, cameraEase);
-      camera.updateProjectionMatrix();
+      if (zoomAt) {
+        const crop = 0.625;
+        camera.setViewOffset(
+          viewWidth,
+          viewHeight,
+          (1 - crop) * viewWidth * zoomAt.x,
+          (1 - crop) * viewHeight * zoomAt.y,
+          viewWidth * crop,
+          viewHeight * crop,
+        );
+      } else if (camera.view?.enabled) {
+        camera.clearViewOffset();
+      } else {
+        camera.updateProjectionMatrix();
+      }
       camera.updateMatrixWorld();
 
       for (const { knobs } of mounting)
@@ -1454,6 +1519,9 @@ export default function WorkshopScene(props: Props) {
     return () => {
       renderer.setAnimationLoop(null);
       observer.disconnect();
+      canvas.removeEventListener('keydown', onKeyDown);
+      canvas.removeEventListener('keyup', onKeyUp);
+      canvas.removeEventListener('blur', stopZoom);
       renderer.domElement.removeEventListener('pointerdown', onDown);
       renderer.domElement.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerup', onUp);

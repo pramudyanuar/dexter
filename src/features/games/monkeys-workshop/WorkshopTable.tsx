@@ -36,6 +36,24 @@ const GUIDE: Record<Role, string> = {
   deaf: 'Read the panel, ask Manual for its rule, and guide Hands.',
 };
 
+const pianoSemitones = [0, 2, 4, 5, 7, 9, 11];
+
+function playPianoNote(context: AudioContext, index: number) {
+  const pitch = pianoSemitones[index];
+  if (pitch === undefined) return;
+  const note = context.createOscillator();
+  const envelope = context.createGain();
+  const start = context.currentTime;
+  note.type = 'triangle';
+  note.frequency.value = 261.63 * 2 ** (pitch / 12);
+  envelope.gain.setValueAtTime(0.001, start);
+  envelope.gain.exponentialRampToValueAtTime(0.08, start + 0.008);
+  envelope.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
+  note.connect(envelope).connect(context.destination);
+  note.start(start);
+  note.stop(start + 0.3);
+}
+
 function ClueDisplay({ clue, reduced }: { clue: Clue; reduced: boolean }) {
   const [pulse, setPulse] = React.useState<number | null>(null);
   const timer = React.useRef<ReturnType<typeof setInterval> | undefined>(
@@ -135,6 +153,14 @@ export default function WorkshopTable({
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState('');
   const inFlight = React.useRef(false);
+  const pianoAudio = React.useRef<AudioContext | null>(null);
+  React.useEffect(
+    () => () => {
+      void pianoAudio.current?.close().catch(() => {});
+      pianoAudio.current = null;
+    },
+    [],
+  );
   const [progress, setProgress] = useStoredState(WORKSHOP_PROGRESS, {
     cleared: 0,
     endless: 0,
@@ -216,6 +242,22 @@ export default function WorkshopTable({
     ...[action, index, value]: Parameters<Operate>
   ) => {
     if (!disabled && !inFlight.current) {
+      if (
+        action === 'tap' &&
+        view.panels?.[module]?.control === 'piano' &&
+        index !== undefined &&
+        typeof AudioContext !== 'undefined'
+      ) {
+        try {
+          const audio = (pianoAudio.current ??= new AudioContext());
+          void audio
+            .resume()
+            .then(() => playPianoNote(audio, index))
+            .catch(() => {});
+        } catch {
+          // Audio is optional, so the key still plays in the case.
+        }
+      }
       void send({ t: 'panel', module, action, index, value });
     }
   };
@@ -507,7 +549,7 @@ export default function WorkshopTable({
           )}
           {clue && (
             <div className={styles.clue}>
-              <strong>{clue.badge} badge</strong>
+              {clue.badge && <strong>{clue.badge} badge</strong>}
               <ClueDisplay
                 key={active}
                 clue={clue}

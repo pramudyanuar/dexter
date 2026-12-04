@@ -20,6 +20,7 @@ import * as React from 'react';
 import styles from './tools.module.css';
 
 import { handPose } from './gestures';
+import { rulebookInstruction, type Rules } from './shared';
 
 const glyphs = {
   count: Hash,
@@ -140,7 +141,7 @@ export function WorkshopBook({
 }: {
   active: number;
   titles: string[];
-  rules: readonly [string, string];
+  rules: Rules;
   open: boolean;
   setOpen: (open: boolean) => void;
   turnTo: (index: number) => void;
@@ -226,16 +227,10 @@ export function WorkshopBook({
         <p className={styles.pageCount} role='status'>
           {demo ? 'Halaman' : 'Page'} {active + 1} / {titles.length}
         </p>
-        <div className={styles.pages} key={active}>
-          {([Sun, Moon] as const).map((Icon, index) => (
-            <div key={index} className={styles.page}>
-              <h3>
-                <Icon size={20} aria-hidden='true' /> {index ? 'Moon' : 'Sun'}
-              </h3>
-              <p>{rules[index]}</p>
-            </div>
-          ))}
-        </div>
+        <article className={styles.page} key={active}>
+          <h3>{titles[active]}</h3>
+          <p>{rulebookInstruction(rules)}</p>
+        </article>
       </div>
     </section>
   );

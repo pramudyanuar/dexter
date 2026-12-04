@@ -74,7 +74,9 @@ export default function WorkshopSettings({
         <p>Start with two panels. Add one every two clears, up to six.</p>
       )}
       {mode === 'practice' && (
-        <p>Try two panels with your team and no timer or strike limit.</p>
+        <p>
+          Try the opening panels with your team and no timer or strike limit.
+        </p>
       )}
       {mode === 'custom' && (
         <>

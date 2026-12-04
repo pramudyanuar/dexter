@@ -2,6 +2,7 @@ import type {
   Clue,
   Family,
   Panel,
+  Rules,
 } from '@/features/games/monkeys-workshop/shared';
 
 import { type Draft, expansion, range, shuffle } from './catalog';
@@ -10,7 +11,7 @@ import { initialValues, operateExtra } from './mechanics';
 export interface Puzzle {
   panel: Panel;
   clue: Clue;
-  rules: [string, string];
+  rules: Rules;
   target: number[];
   extra?: Draft[5];
 }
@@ -234,6 +235,9 @@ export function generate(
   const badge = rng() < 0.5 ? 'Sun' : 'Moon';
   const rules = rng() < 0.5 ? variants : [variants[1], variants[0]];
   const [sun, moon] = rules;
+  const [instruction, target] = badge === 'Sun' ? sun : moon;
+  const singleRule =
+    control === 'cables' || control === 'piano' || control === 'counters';
   return {
     panel: {
       id,
@@ -246,9 +250,9 @@ export function generate(
       values: initialValues(control, size, extra?.origin),
     },
     extra,
-    clue: { ...clue, badge },
-    rules: [sun[0], moon[0]],
-    target: (badge === 'Sun' ? sun : moon)[1],
+    clue: singleRule ? clue : { ...clue, badge },
+    rules: singleRule ? [instruction] : [sun[0], moon[0]],
+    target,
   };
 }
 

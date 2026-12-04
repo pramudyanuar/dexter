@@ -23,6 +23,9 @@ export const FAMILIES = {
   M22: 'Logic gates',
   M23: 'Mixed memory',
   M24: 'Relay lock',
+  M25: 'Cable bank',
+  M26: 'Tone keys',
+  M27: 'Counter bank',
 } as const;
 
 export type Family = keyof typeof FAMILIES;
@@ -31,7 +34,7 @@ export const WORKSHOP_PROGRESS = 'monkeys-workshop-v2';
 
 export const MISSIONS: { kinds: Family[]; seconds: number; strikes: number }[] =
   [
-    { kinds: ['M01', 'M02'], seconds: 240, strikes: 4 },
+    { kinds: ['M25', 'M26', 'M27'], seconds: 300, strikes: 4 },
     { kinds: ['M03', 'M04'], seconds: 240, strikes: 4 },
     { kinds: ['M05', 'M06', 'M07'], seconds: 270, strikes: 4 },
     { kinds: ['M08', 'M09', 'M10'], seconds: 300, strikes: 4 },
@@ -88,6 +91,9 @@ export function workshopOptions(value: unknown): WorkshopOptions | null {
 }
 
 export type Control =
+  | 'cables'
+  | 'piano'
+  | 'counters'
   | 'ribbons'
   | 'keys'
   | 'dials'
@@ -110,6 +116,8 @@ export type Control =
   | 'rotor'
   | 'relay';
 
+export const PIANO_NOTES = ['C', 'D', 'E', 'F', 'G', 'A', 'B'] as const;
+
 export interface Panel {
   id: number;
   family: Family;
@@ -127,12 +135,20 @@ export type PanelProfile = Pick<
 >;
 
 export interface Clue {
-  badge: 'Sun' | 'Moon';
+  badge?: 'Sun' | 'Moon';
   prompt: string;
   marks: string[];
   grid?: number;
   key?: string[];
   replay?: boolean;
+}
+
+export type Rules = readonly [string, string?];
+
+export function rulebookInstruction([sun, moon]: Rules) {
+  return moon
+    ? `When the panel shows Sun: ${sun}\nWhen the panel shows Moon: ${moon}`
+    : sun;
 }
 
 export const SIGNS = [
@@ -149,6 +165,7 @@ export const SIGNS = [
   'Double',
   'Set',
   'Tap',
+  'Cut',
   'Place',
   'Confirm',
   'Clear',
@@ -164,6 +181,7 @@ export const SIGNS = [
   'Right',
   'Oldest',
   'Smallest',
+  'Largest',
   'Yes',
   'No',
   'Repeat',
@@ -184,6 +202,7 @@ export const ACK = ['Point', 'Yes', 'No', 'Repeat'] as const;
 export const ASSIST = [
   'Set',
   'Tap',
+  'Cut',
   'Place',
   'Confirm',
   'Clear',
