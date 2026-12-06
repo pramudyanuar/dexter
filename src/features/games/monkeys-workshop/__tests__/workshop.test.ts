@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import { sanitizeMonkeys } from '@/features/games/logic/monkeys-config';
 import {
   generate,
   operate,
@@ -7,7 +8,10 @@ import {
 import {
   AUTHORED_FAMILIES,
   FAMILY_IDS,
+  HAZARD_FAMILIES,
+  MISSIONS,
   PIANO_NOTES,
+  workshopOptions,
 } from '@/features/games/monkeys-workshop/shared';
 import {
   act,
@@ -21,9 +25,20 @@ import {
   toView,
 } from '@/features/rooms/engine';
 
+import { hazardDeadline, maintainHazard, viewHazard } from '../chaos';
 import edition from '../example-v5-2048.json';
-import type { WorkshopState, WorkshopView } from '../game';
+import {
+  armWorkshop,
+  beginWorkshop,
+  moveWorkshop,
+  restartWorkshop,
+  tickWorkshop,
+  viewWorkshop,
+  type WorkshopState,
+  type WorkshopView,
+} from '../game';
 import { cellAt } from '../mechanics';
+import { caseSlots, stageLayout } from '../scene-layout';
 
 function rng(seed: number) {
   return () => (seed = (1664525 * seed + 1013904223) >>> 0) / 2 ** 32;
@@ -37,12 +52,26 @@ function solution({
   switch (panel.control) {
     case 'cables':
       return [...target].reverse().map((index) => ['cut', index]);
+    case 'symbol-wheel': {
+      const probe = extra?.stages?.[panel.stage ?? 0]?.probe ?? 0;
+      return [
+        ...Array.from({ length: probe }, (): [string] => ['rotate']),
+        ['tap', target[0]],
+      ];
+    }
+    case 'soundboard':
+      return [
+        ['probe', extra?.stages?.[0].probe],
+        ...target.map((index): [string, number] => ['toggle', index]),
+        ['confirm'],
+      ];
+    case 'morse':
     case 'counters':
       return [
         ...target.flatMap((digit, index): [string, number][] =>
           Array.from({ length: digit }, () => ['advance', index]),
         ),
-        ['confirm'],
+        ...(panel.family === 'M36' ? [] : [['confirm'] as [string]]),
       ];
     case 'dials':
     case 'gears':
@@ -124,6 +153,11 @@ function solution({
               cell === null ||
               visited.has(cell) ||
               extra?.walls?.includes(cell) ||
+              (panel.family === 'M42' &&
+                !extra?.links?.some(
+                  ([a, b]) =>
+                    (a === next && b === cell) || (b === next && a === cell),
+                )) ||
               (panel.control === 'maze' &&
                 to !== target[1] &&
                 cell === target[1])
@@ -148,6 +182,251 @@ const now = 1_000_000;
 const view = (room: ReturnType<typeof newRoom>, seat: number) =>
   toView(room, seats[seat], now).state as WorkshopView;
 const state = (room: ReturnType<typeof newRoom>) => room.state as WorkshopState;
+
+it('fits every case layout and puts the opaque lid between Blind and the book', () => {
+  const { suitcase, seats, book } = stageLayout;
+  for (let count = 1; count <= 6; count++)
+    for (const { x, z, scale } of caseSlots(count)) {
+      expect(Math.abs(x) + (2.43 * scale) / 2).toBeLessThan(suitcase.width / 2);
+      expect(Math.abs(z) + (1.43 * scale) / 2).toBeLessThan(suitcase.depth / 2);
+    }
+  const eye = seats.blind.eye;
+  for (const dx of [-1.24, 0, 1.24])
+    for (const dz of [-0.79, 0, 0.79]) {
+      const pageZ = book.center[2] + dz * book.scale;
+      const t = (suitcase.hinge[2] - eye[2]) / (pageZ - eye[2]);
+      const intersectX = t * dx * book.scale;
+      const intersectY = eye[1] + t * (book.center[1] - eye[1]);
+      expect(Math.abs(intersectX)).toBeLessThan(suitcase.width / 2);
+      expect(intersectY).toBeGreaterThan(suitcase.hinge[1]);
+      expect(intersectY).toBeLessThan(suitcase.hinge[1] + suitcase.lidHeight);
+    }
+});
+
+it('gives Manual the full V8 book without adding bays or leaking rules to other roles', () => {
+  const config = sanitizeMonkeys({ mode: 'custom', roles: 'host' });
+  const settings = workshopOptions({ count: 1, kinds: ['M28'] })!;
+  const state = armWorkshop(
+    {
+      ...beginWorkshop(3, config, settings, rng(48), now),
+      lobbyStarted: true,
+    },
+    now,
+  );
+  const guide = viewWorkshop(state, state.roles.indexOf('mute'), now);
+  expect(guide.layout).toHaveLength(1);
+  expect(guide.manual).toHaveLength(1);
+  expect(guide.reference).toHaveLength(18);
+  expect(guide.reference?.some(({ profile }) => profile.family === 'M28')).toBe(
+    false,
+  );
+  expect(
+    viewWorkshop(state, state.roles.indexOf('blind'), now).reference,
+  ).toBeUndefined();
+  expect(
+    viewWorkshop(state, state.roles.indexOf('deaf'), now).manual,
+  ).toBeUndefined();
+});
+
+it('keeps the V8 clock moving on reconnect and restores a cabin disruption without a strike', () => {
+  const config = sanitizeMonkeys({ mode: 'custom', roles: 'host' });
+  const settings = workshopOptions({ maintenance: true })!;
+  const start = armWorkshop(
+    {
+      ...beginWorkshop(3, config, settings, rng(52), now),
+      lobbyStarted: true,
+    },
+    now,
+  );
+  const playing = tickWorkshop(start, start.startsAt, [])!;
+  const away = tickWorkshop(playing, start.startsAt + 1000, [1])!;
+  const back = tickWorkshop(away, start.startsAt + 5000, [])!;
+  expect(back.endsAt).toBe(playing.endsAt);
+  const disrupted = tickWorkshop(back, back.maintenanceDue, [])!;
+  expect(disrupted.disruption).toBe('lamp');
+  expect(
+    viewWorkshop(disrupted, disrupted.roles.indexOf('blind'), now)
+      .powerInterrupted,
+  ).toBe(false);
+  expect(
+    viewWorkshop(disrupted, disrupted.roles.indexOf('deaf'), now)
+      .powerInterrupted,
+  ).toBe(true);
+  const restored = tickWorkshop(disrupted, disrupted.maintenanceDue, [])!;
+  expect(restored).toMatchObject({ maintenanceWarned: false, strikes: 0 });
+});
+
+it('rotates all roles atomically and invalidates actions from the prior assignment', () => {
+  const config = sanitizeMonkeys({ mode: 'custom', roles: 'host' });
+  const options = workshopOptions({ roleSwap: true })!;
+  const state = armWorkshop(
+    beginWorkshop(3, config, options, rng(93), now),
+    now,
+  );
+  const playing = tickWorkshop(state, state.startsAt, [])!;
+  const swapped = tickWorkshop(playing, state.startsAt + state.swapAt!, [])!;
+  expect(swapped.roleEpoch).toBe(1);
+  expect(swapped.roles).toHaveLength(3);
+  expect(new Set(swapped.roles).size).toBe(3);
+  expect(swapped.roles.every((role, seat) => role !== state.roles[seat])).toBe(
+    true,
+  );
+  expect(swapped.puzzles).toBe(state.puzzles);
+  expect(swapped.endsAt).toBe(state.endsAt);
+  expect(() =>
+    moveWorkshop(
+      swapped,
+      0,
+      { t: 'emote', round: state.round },
+      state.startsAt + state.swapAt!,
+    ),
+  ).toThrow('different round');
+  const blind = viewWorkshop(swapped, swapped.roles.indexOf('blind'), now);
+  expect(blind.strikes).toBeNull();
+  expect(blind.observed).toBeUndefined();
+});
+
+it('opens the next Endless case immediately and carries the remaining clock', () => {
+  const config = sanitizeMonkeys({ mode: 'endless', roles: 'host' });
+  const initial = armWorkshop(
+    beginWorkshop(3, config, workshopOptions({})!, rng(1), now),
+    now,
+  );
+  const puzzle = generate('M28', 0, 1, rng(41));
+  const active: WorkshopState = {
+    ...initial,
+    phase: 'playing',
+    puzzles: [puzzle],
+  };
+  const next = moveWorkshop(
+    active,
+    active.roles.indexOf('blind'),
+    {
+      t: 'panel',
+      round: active.round,
+      revision: active.revision,
+      id: 'clear',
+      module: 0,
+      action: 'cut',
+      index: puzzle.target[0],
+    },
+    active.startsAt + 1_000,
+    rng(243),
+  );
+  expect(next).toMatchObject({
+    wave: 1,
+    phase: 'countdown',
+    endsAt: active.endsAt + 25_000,
+    ready: [true, true, true],
+  });
+  expect(next.round).not.toBe(active.round);
+  expect(next.puzzles).toHaveLength(2);
+});
+
+it('carries the saved Endless time through the next case briefing', () => {
+  const config = sanitizeMonkeys({ mode: 'endless' });
+  const previous = beginWorkshop(3, config, workshopOptions({})!, rng(47), now);
+  let next = restartWorkshop(
+    {
+      ...previous,
+      phase: 'won',
+      endsAt: now + 179_000,
+      finishedAt: now + 50_000,
+    },
+    3,
+    config,
+    rng(351),
+    now + 60_000,
+  );
+  for (let seat = 0; seat < 3; seat++)
+    next = moveWorkshop(
+      next,
+      seat,
+      { t: 'ready', round: next.round },
+      now + 60_000,
+    );
+  expect(next.wave).toBe(1);
+  expect(next.endsAt - next.startsAt).toBe(129_000);
+});
+
+it('loads all V8 campaign rows without exceeding the six physical slots', () => {
+  expect(MISSIONS).toHaveLength(35);
+  for (const [i, mission] of MISSIONS.entries()) {
+    const round = beginWorkshop(
+      3,
+      sanitizeMonkeys({ mode: 'campaign' }),
+      workshopOptions({ mission: i + 1 })!,
+      rng(i),
+      now,
+    );
+    expect(round.puzzles).toHaveLength(
+      mission.kinds.length + mission.hazards.length,
+    );
+    expect(round.puzzles.length).toBeLessThanOrEqual(6);
+    expect(round.strikeLimit).toBe(mission.strikes);
+    expect(
+      round.puzzles.filter((p) => p.hazard).map((p) => p.panel.family),
+    ).toEqual(mission.hazards);
+    expect(viewWorkshop(round, 0, now).cabin).toBe(mission.map);
+  }
+});
+
+it('applies CHAOS actions and makes a fatal threshold win the final-action race', () => {
+  const slider = generate('M43', 0, 1, rng(31));
+  const pressure = generate('M44', 0, 1, rng(31));
+  const alarm = generate('M45', 0, 1, rng(31));
+  const balance = generate('M46', 0, 1, rng(31));
+  expect(hazardDeadline(slider)).toBe(25_000);
+  expect(hazardDeadline(maintainHazard(slider, 20_000, 'maintain', 0)!)).toBe(
+    45_000,
+  );
+  expect(
+    hazardDeadline(maintainHazard(pressure, 20_000, 'maintain', 0)!),
+  ).toBeCloseTo(26_250);
+  expect(maintainHazard(alarm, 24_999, 'maintain', alarm.target[0])).toBeNull();
+  let quiet = alarm;
+  for (const pad of alarm.target)
+    quiet = maintainHazard(quiet, 26_000, 'maintain', pad)!;
+  expect(viewHazard(quiet, 27_000).marks).toEqual(['Idle']);
+  expect(
+    hazardDeadline(
+      maintainHazard(
+        balance,
+        5000,
+        'maintain',
+        balance.target[0] === 1 ? 0 : 1,
+      )!,
+    ),
+  ).toBeCloseTo(19_800);
+  const round = beginWorkshop(
+    3,
+    sanitizeMonkeys({ mode: 'custom', roles: 'host' }),
+    workshopOptions({ kinds: ['M28'], count: 1, hazards: ['M43'] })!,
+    rng(156),
+    now,
+  );
+  const active: WorkshopState = {
+    ...round,
+    phase: 'playing',
+    startsAt: now,
+    endsAt: now + 90_000,
+  };
+  const packet = {
+    t: 'panel',
+    id: 'final-cut',
+    round: active.round,
+    revision: active.revision,
+    module: 0,
+    action: 'cut',
+    index: active.puzzles[0].target[0],
+  };
+  expect(moveWorkshop(active, 0, packet, now + 24_999).phase).toBe('won');
+  expect(moveWorkshop(active, 0, packet, now + 25_000)).toMatchObject({
+    phase: 'lost',
+    cause: 'hazard',
+  });
+  expect(tickWorkshop(active, now + 26_000, [])?.finishedAt).toBe(now + 25_000);
+});
 
 function briefingRoom(assist: boolean, kinds: typeof FAMILY_IDS) {
   let room = newRoom('monkeys', 'ABCDE', seats[0], now);
@@ -195,7 +474,7 @@ it('starts a Strict round when all seats are ready without voice', () => {
 });
 
 it('keeps the authored edition instructions single and role-private', () => {
-  const room = roomWith(...AUTHORED_FAMILIES);
+  const room = roomWith('M28', 'M29', 'M30');
   const hands = view(room, 0);
   const manual = view(room, 1);
   const eyes = view(room, 2);
@@ -226,7 +505,11 @@ it('leaves a wrong cable intact and rejects duplicate cuts', () => {
   ).toBeNull();
 });
 
-describe.each(FAMILY_IDS)('%s', (family) => {
+const standardFamilies = FAMILY_IDS.filter(
+  (family) => !HAZARD_FAMILIES.some((id) => id === family),
+);
+
+describe.each(standardFamilies)('%s', (family) => {
   it('generates 100 reproducible, solvable seeds per difficulty', () => {
     for (const difficulty of [1, 2, 3]) {
       for (let seed = 0; seed < 100; seed++) {
@@ -235,11 +518,18 @@ describe.each(FAMILY_IDS)('%s', (family) => {
           puzzle,
         );
         let current = puzzle;
-        for (const [action, index, value] of solution(puzzle)) {
-          const next = operate(current, action, index, value);
-          if (!next || next.strike)
-            throw new Error(`Oracle failed for ${family}, seed ${seed}`);
-          current = { ...current, panel: next.panel };
+        for (const stage of puzzle.extra?.stages ?? [
+          { target: puzzle.target },
+        ]) {
+          for (const [action, index, value] of solution({
+            ...current,
+            target: stage.target,
+          })) {
+            const next = operate(current, action, index, value);
+            if (!next || next.strike)
+              throw new Error(`Oracle failed for ${family}, seed ${seed}`);
+            current = { ...current, panel: next.panel };
+          }
         }
         if (!current.panel.solved)
           throw new Error(`Unsolved ${family}, seed ${seed}`);
@@ -249,7 +539,9 @@ describe.each(FAMILY_IDS)('%s', (family) => {
 });
 
 describe.each(
-  FAMILY_IDS.filter((family) => !AUTHORED_FAMILIES.some((id) => id === family)),
+  standardFamilies.filter(
+    (family) => !AUTHORED_FAMILIES.some((id) => id === family),
+  ),
 )('%s', (family) => {
   it('has an alternative answer for each isolated initial projection', () => {
     const entropy = rng(45781);
@@ -289,8 +581,11 @@ it('derives targets from the authored tables and requires four physical slider e
     expect(cable.target).toHaveLength(1);
 
     const piano = generate('M29', 1, 1, entropy);
-    const [row, pianoLamp] = piano.clue.marks;
-    const pianoRow = edition.piano[row.slice(4) as keyof typeof edition.piano];
+    const [pianoLamp] = piano.clue.marks;
+    const pianoRow =
+      edition.piano[
+        piano.panel.tactile!.slice(10) as keyof typeof edition.piano
+      ];
     expect(piano.target.map((key) => PIANO_NOTES[key])).toEqual(
       pianoRow[pianoLamp.slice(6) as keyof typeof pianoRow],
     );
@@ -321,6 +616,7 @@ it('projects only role-safe payloads and uses all case panels for victory', () =
   const hands = view(room, 0);
   expect(hands.layout).toHaveLength(6);
   expect(hands.remaining).toBeNull();
+  expect(hands.strikes).toBe(0);
   expect(hands.panels).toHaveLength(6);
   expect(hands.clues).toBeUndefined();
   expect(hands.manual).toBeUndefined();

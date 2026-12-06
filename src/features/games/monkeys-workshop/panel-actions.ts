@@ -1,4 +1,4 @@
-import { type Panel, PIANO_NOTES } from './shared';
+import { DIRECTIONS, type Panel, PIANO_NOTES } from './shared';
 
 export type Operate = (action: string, index?: number, value?: number) => void;
 
@@ -28,6 +28,105 @@ export function panelFace(panel: Panel): PanelFace {
   const ids = indices(size);
   const confirm: PanelAction = { label: 'Confirm', action: 'confirm' };
   const clear: PanelAction = { label: 'Clear', action: 'clear' };
+  if (
+    control === 'rising-slider' ||
+    control === 'pressure' ||
+    control === 'alarm' ||
+    control === 'stabilizer'
+  ) {
+    const labels =
+      control === 'rising-slider'
+        ? ['Pull down']
+        : control === 'pressure'
+          ? ['Relieve']
+          : control === 'stabilizer'
+            ? ['←', '→']
+            : ids.map((index) => String(index + 1));
+    const keys = labels.map((label, index) => ({
+      label,
+      action: 'maintain',
+      index,
+    }));
+    return {
+      title:
+        control === 'rising-slider'
+          ? 'Pull the slider down'
+          : control === 'pressure'
+            ? 'Relieve pressure'
+            : control === 'stabilizer'
+              ? 'Correct the pointer'
+              : 'Clear the active alarm pads',
+      rows:
+        control === 'alarm'
+          ? indices(3).map((row) => keys.slice(row * 3, row * 3 + 3))
+          : [keys],
+      commands: [],
+    };
+  }
+  if (control === 'arrows' || panel.family === 'M42') {
+    return {
+      title: 'Press the matching arrow',
+      rows: [
+        DIRECTIONS.map((name, index) => ({
+          name,
+          label: ['↑', '→', '↓', '←'][index],
+          action: panel.family === 'M42' ? 'move' : 'tap',
+          index,
+        })),
+      ],
+      commands: [],
+    };
+  }
+  if (control === 'symbol-wheel') {
+    return {
+      title: 'Turn until the wheel chimes',
+      rows: [
+        ids.map((index) => ({
+          label: String(index + 1),
+          action: 'tap',
+          index,
+        })),
+      ],
+      commands: [{ label: 'Turn wheel', action: 'rotate', value: values[0] }],
+    };
+  }
+  if (control === 'soundboard') {
+    const probing = selected === null;
+    return {
+      title: probing
+        ? 'Find the pad that chimes'
+        : 'Select the pads and confirm',
+      rows: indices(3).map((row) =>
+        ids.slice(row * 3, row * 3 + 3).map((index) => ({
+          label: String(index + 1),
+          action: probing ? 'probe' : 'toggle',
+          index,
+          selected: values.includes(index),
+        })),
+      ),
+      commands: probing ? [] : [confirm],
+    };
+  }
+  if (control === 'morse') {
+    return {
+      title: 'Listen to the four slots and set their counters',
+      rows: [
+        ids.map((index) => ({
+          label: '♪ ' + (index + 1),
+          name: 'Listen to slot ' + (index + 1),
+          action: 'listen',
+          index,
+        })),
+        ids.map((index) => ({
+          label: String(values[index] ?? 0),
+          name: 'Advance slot ' + (index + 1),
+          action: 'advance',
+          index,
+        })),
+      ],
+      commands: [confirm],
+    };
+  }
   if (control === 'cables') {
     return {
       title: 'Cut the matching cables',
@@ -66,17 +165,22 @@ export function panelFace(panel: Panel): PanelFace {
     };
   }
   if (control === 'counters') {
+    const buttons = panel.family === 'M36';
     return {
-      title: 'Advance each counter, then confirm',
+      title: buttons
+        ? 'Press the four buttons'
+        : 'Advance each counter, then confirm',
       rows: [
         ids.map((index) => ({
-          label: String(values[index] ?? 0),
-          name: 'Advance counter ' + (index + 1) + ' · ' + (values[index] ?? 0),
+          label: String(buttons ? index + 1 : (values[index] ?? 0)),
+          name: buttons
+            ? 'Press button ' + (index + 1)
+            : 'Advance counter ' + (index + 1) + ' · ' + (values[index] ?? 0),
           action: 'advance',
           index,
         })),
       ],
-      commands: [confirm],
+      commands: buttons ? [] : [confirm],
     };
   }
   const relaySliders = control === 'relay' && values.length >= limit;
@@ -95,7 +199,11 @@ export function panelFace(panel: Panel): PanelFace {
       rowLabels: tracks.map((i) => 'Track ' + (i + 1)),
       rows: tracks.map((i) =>
         detents.map((v) => ({
-          label: colorSliders ? ['Up', 'Center', 'Down'][v] : String(v + 1),
+          label: colorSliders
+            ? ['Up', 'Center', 'Down'][v]
+            : panel.family === 'M34'
+              ? ['↑', '→', '↓', '←'][v]
+              : String(v + 1),
           name:
             'Track ' +
             (i + 1) +

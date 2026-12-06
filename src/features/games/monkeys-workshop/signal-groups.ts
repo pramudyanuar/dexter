@@ -12,6 +12,9 @@ const groups = [
       'Leaf',
       'Star',
       'Wave',
+      'Quiet',
+      'Middle finger',
+      'Confused',
     ],
   },
   {

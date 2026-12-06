@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
+import { mazeWalls } from './shared';
 import type { SceneButton, SceneText } from './station-face';
 
 const ink = '#203038';
@@ -55,68 +56,211 @@ export function outline(geometry: THREE.BufferGeometry, color: number) {
   );
 }
 
-export function worldText(item: SceneText, monochrome = false) {
+const ruleInk = '#273540';
+const pencil = '#53636a';
+export type Palette = 'standard' | 'red-green' | 'blue-yellow';
+const palettes: Record<Palette, Readonly<Record<string, string>>> = {
+  standard: {
+    red: '#c84642',
+    green: '#438756',
+    yellow: '#cf9729',
+    blue: '#3578ac',
+  },
+  'red-green': {
+    red: '#cd6045',
+    green: '#7ac5af',
+    yellow: '#eac963',
+    blue: '#364f9c',
+  },
+  'blue-yellow': {
+    red: '#b93a59',
+    green: '#55b1bc',
+    yellow: '#c47743',
+    blue: '#55449b',
+  },
+};
+
+function drawSchematic(
+  ctx: CanvasRenderingContext2D,
+  item: SceneText,
+  w: number,
+  y: number,
+  height: number,
+) {
+  const width = w - 48;
+  ctx.strokeStyle = pencil;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(24, y, width, height, 12);
+  ctx.stroke();
+  if (item.diagramKind === 'M28') {
+    for (const x of [0.19, 0.36, 0.53, 0.7]) {
+      const cx = 24 + x * width;
+      const top = y + height * 0.22;
+      const bottom = y + height * 0.78;
+      ctx.beginPath();
+      ctx.arc(cx, top, 5, 0, Math.PI * 2);
+      ctx.moveTo(cx + 5, bottom);
+      ctx.arc(cx, bottom, 5, 0, Math.PI * 2);
+      ctx.moveTo(cx, top);
+      ctx.bezierCurveTo(cx + 11, top + 14, cx - 10, bottom - 13, cx, bottom);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(24 + width * 0.86, y + height * 0.32, 7, 0, Math.PI * 2);
+    ctx.stroke();
+    return;
+  }
+  const scale = Math.min(width / 2.6, height / 1.6);
+  for (const part of item.diagram ?? []) {
+    const x = w / 2 + part.x * scale;
+    const z = y + height / 2 + part.z * scale;
+    const span = part.width * scale;
+    const depth = part.depth * scale;
+    ctx.beginPath();
+    if (['pad', 'detent', 'slot', 'token', 'confirm'].includes(part.shape)) {
+      ctx.ellipse(x, z, span / 2, depth / 2, 0, 0, Math.PI * 2);
+    } else {
+      ctx.roundRect(x - span / 2, z - depth / 2, span, depth, 2);
+    }
+    ctx.stroke();
+  }
+}
+
+export function worldText(
+  item: SceneText,
+  monochrome = false,
+  palette: Palette = 'standard',
+) {
   const { width, depth, text, heading, style, active } = item;
+  const inkSwatches = palettes[palette] ?? palettes.standard;
   const { ctx, map, w, h } = texture(width, depth);
   ctx.textBaseline = 'middle';
   if (style === 'paper') {
-    ctx.fillStyle = '#f6e3be';
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#bd956c';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(8, 8, w - 16, h - 16);
+    ctx.fillStyle = '#fcf9ec';
+    ctx.strokeStyle = '#a6c0be';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(2, 2, w - 4, h - 4, 12);
+    ctx.fill();
+    ctx.stroke();
     if (heading) {
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#82442c';
-      ctx.font = 'bold 22px Georgia, serif';
+      ctx.fillStyle = ruleInk;
+      ctx.font = '900 24px "Trebuchet MS", sans-serif';
       const title = lines(ctx, heading, w - 38);
       title.forEach((line, index) =>
         ctx.fillText(line, w / 2, 35 + index * 25, w - 38),
       );
-      const bodyTop = 48 + title.length * 25;
-      ctx.fillRect(18, bodyTop - 9, w - 36, 2);
+      const diagramTop = 42 + title.length * 25;
+      const hasDiagram = item.diagram?.length || item.diagramKind === 'M28';
+      const diagramHeight = text.length > 220 ? 68 : 95;
+      if (hasDiagram) drawSchematic(ctx, item, w, diagramTop, diagramHeight);
+      const bodyTop = diagramTop + (hasDiagram ? diagramHeight + 13 : 4);
 
       const wrap = () =>
         text.split('\n').flatMap((paragraph) => lines(ctx, paragraph, w - 42));
       let size = 23;
       ctx.textAlign = 'left';
-      ctx.font = size + 'px Georgia, serif';
+      ctx.font = '700 ' + size + 'px "Trebuchet MS", sans-serif';
       let copy = wrap();
-      while (size > 12 && copy.length * size * 1.25 > h - bodyTop - 18) {
+      while (size > 11 && copy.length * size * 1.2 > h - bodyTop - 18) {
         size -= 1;
-        ctx.font = size + 'px Georgia, serif';
+        ctx.font = '700 ' + size + 'px "Trebuchet MS", sans-serif';
         copy = wrap();
       }
-      ctx.fillStyle = '#36271d';
+      ctx.fillStyle = ruleInk;
       copy.forEach((line, index) =>
-        ctx.fillText(line, 21, bodyTop + size * (index * 1.25 + 0.5), w - 42),
+        ctx.fillText(line, 21, bodyTop + size * (index * 1.2 + 0.5), w - 42),
       );
     }
-    if (item.diagram?.length) {
-      const scale = (w - 60) / 2.25;
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = '#825d3e';
-      ctx.strokeRect(21, h / 2 - 68, w - 42, 136);
-      ctx.fillStyle = '#82442c';
-      ctx.font = '600 16px system-ui, sans-serif';
+    if (item.table) {
+      const { headers, rows } = item.table;
+      const rowHeight = Math.min(34, (h - 50) / (rows.length + 1));
+      const top = (h - rowHeight * (rows.length + 1)) / 2;
+      const labelWidth = (w - 32) * 0.21;
+      const cellWidth = (w - 32 - labelWidth) / (headers.length - 1);
       ctx.textAlign = 'center';
-      ctx.fillText('Control layout', w / 2, h / 2 - 88);
-      for (const part of item.diagram) {
-        const x = w / 2 + part.x * scale;
-        const z = h / 2 + part.z * scale;
-        const width = part.width * scale;
-        const height = part.depth * scale;
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = '#78939a';
+      [headers, ...rows].forEach((row, rowIndex) => {
+        const y = top + rowIndex * rowHeight;
+        ctx.font =
+          (rowIndex ? '600 ' : '900 ') + '15px "Trebuchet MS", sans-serif';
+        row.forEach((cell, column) => {
+          const x = column ? 16 + labelWidth + (column - 1) * cellWidth : 16;
+          const width = column ? cellWidth : labelWidth;
+          ctx.strokeRect(x, y, width, rowHeight);
+          const tint = inkSwatches[cell.toLowerCase()];
+          ctx.fillStyle = ruleInk;
+          if (tint) {
+            ctx.beginPath();
+            ctx.arc(x + width / 2, y + rowHeight / 2 - 6, 3.5, 0, Math.PI * 2);
+            ctx.fillStyle = tint;
+            ctx.fill();
+            ctx.fillStyle = ruleInk;
+          }
+          ctx.fillText(
+            cell,
+            x + width / 2,
+            y + rowHeight / 2 + (tint ? 6 : 0),
+            width - 6,
+          );
+        });
+      });
+    }
+    if (!heading && item.diagram?.length) {
+      drawSchematic(ctx, item, w, h / 3, h / 3);
+    }
+    if (item.maps?.length) {
+      const unit = Math.min((w - 48) / 14, (h - 75) / 18);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#526153';
+      ctx.fillStyle = '#36271d';
+      ctx.font = 'bold 13px Georgia, serif';
+      item.maps.forEach((map, index) => {
+        const x = w / 2 + (index % 2 ? unit : -7 * unit);
+        const y = 44 + Math.floor(index / 2) * unit * 6.2;
+        ctx.textAlign = 'center';
+        ctx.fillText('Map ' + (index + 1), x + 3 * unit, y - 10);
         ctx.beginPath();
-        if (
-          ['pad', 'detent', 'slot', 'token', 'confirm'].includes(part.shape)
-        ) {
-          ctx.ellipse(x, z, width / 2, height / 2, 0, 0, Math.PI * 2);
-        } else {
-          ctx.roundRect(x - width / 2, z - height / 2, width, height, 2);
+        for (const [x1, y1, x2, y2] of mazeWalls(map)) {
+          ctx.moveTo(x + x1 * unit, y + y1 * unit);
+          ctx.lineTo(x + x2 * unit, y + y2 * unit);
         }
         ctx.stroke();
-      }
+      });
     }
+  } else if (item.gauge !== undefined) {
+    const radius = Math.min(w * 0.45, h * 0.8);
+    const x = w / 2;
+    const y = h - 5;
+    ctx.fillStyle = '#ede6c9';
+    ctx.strokeStyle = ruleInk;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, Math.PI, 0);
+    ctx.fill();
+    ctx.stroke();
+    for (let i = 0; i <= 8; i++) {
+      const angle = Math.PI + (i * Math.PI) / 8;
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius);
+      ctx.lineTo(
+        x + Math.cos(angle) * (radius - 5),
+        y + Math.sin(angle) * (radius - 5),
+      );
+      ctx.stroke();
+    }
+    const angle = Math.PI * (1.5 + item.gauge * 0.45);
+    ctx.strokeStyle = '#bc5140';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(
+      x + Math.cos(angle) * radius * 0.86,
+      y + Math.sin(angle) * radius * 0.86,
+    );
+    ctx.stroke();
   } else {
     if (style === 'indicator') {
       ctx.fillStyle = monochrome ? '#000000' : active ? gold : '#17343b';
@@ -131,11 +275,13 @@ export function worldText(item: SceneText, monochrome = false) {
     }
     ctx.fillStyle = monochrome
       ? '#eeeeee'
-      : active
-        ? ink
-        : style === 'title'
-          ? gold
-          : ivory;
+      : item.tint && inkSwatches[item.tint]
+        ? inkSwatches[item.tint]
+        : active
+          ? ink
+          : style === 'title'
+            ? gold
+            : ivory;
     let size = Math.min(style === 'title' ? 47 : 36, h * 0.67);
     ctx.font = '700 ' + size + 'px system-ui, sans-serif';
     let copy = lines(ctx, text, w - 12);
@@ -163,8 +309,12 @@ export function worldButton(
   button: SceneButton,
   previous?: SceneButton,
   monochrome = false,
+  palette: Palette = 'standard',
 ) {
   const { width, depth, x, z, label, shape } = button;
+  const wireColor = button.tint
+    ? (palettes[palette] ?? palettes.standard)[button.tint]
+    : undefined;
   const root = new THREE.Group();
   root.position.set(x, 0, z);
   const actuator = new THREE.Group();
@@ -354,7 +504,9 @@ export function worldButton(
             0.026,
             8,
           ),
-          material(0x52a595),
+          material(
+            wireColor ? Number.parseInt(wireColor.slice(1), 16) : 0x52a595,
+          ),
         );
         actuator.add(wire);
         edge(wire);
@@ -382,6 +534,15 @@ export function worldButton(
       block(root, dark, width + 0.014, 0.038, depth + 0.014, 0.022);
       target = block(actuator, brass, width, 0.055, depth, 0.06);
       print(actuator, label, width * 0.55, depth * 0.66, 0.089, '#25363a');
+      break;
+    }
+    case 'wheel': {
+      const radius = width * 0.44;
+      cylinder(root, dark, radius + 0.035, 0.053, 0.038);
+      target = cylinder(actuator, brass, radius, 0.077, 0.07);
+      const pointer = block(actuator, dark, 0.04, 0.02, 0.22, 0.119);
+      pointer.position.z = -0.085;
+      actuator.rotation.y = -(button.control?.value ?? 0) * ((2 * Math.PI) / 5);
       break;
     }
     case 'ribbon': {

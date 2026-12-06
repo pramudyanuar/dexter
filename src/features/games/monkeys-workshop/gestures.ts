@@ -4,6 +4,12 @@ export function handPose(sign: string) {
     return { kind: 'count', count } as const;
   }
   switch (sign) {
+    case 'Quiet':
+      return { kind: 'quiet' } as const;
+    case 'Middle finger':
+      return { kind: 'middle' } as const;
+    case 'Confused':
+      return { kind: 'confused' } as const;
     case 'Yes':
     case 'On':
     case 'Confirm':

@@ -52,6 +52,11 @@ const emptyFace = {
   status: '',
 } satisfies ReturnType<typeof stationFace>;
 const noop = () => undefined;
+const instructions: Record<Role, string> = {
+  blind: 'Feel the case and operate its controls.',
+  deaf: 'Read the case and direct the crew.',
+  mute: 'Read the manual and signal the crew.',
+};
 
 export default function MonkeyLobby({ r }: { r: Api }) {
   const { copied, copy } = useCopy();
@@ -73,6 +78,8 @@ export default function MonkeyLobby({ r }: { r: Api }) {
   const locked = !isHost || r.busy;
   const taken = room.joined.filter(Boolean).length;
   const full = taken === seats.length;
+  const ready = (room.options as { lobbyReady?: boolean[] }).lobbyReady;
+  const crewReady = !ready || (full && ready.every(Boolean));
 
   const set = (patch: Partial<MonkeyConfig>) =>
     void r.setOptions({ ...cfg, workshop, ...patch });
@@ -169,9 +176,13 @@ export default function MonkeyLobby({ r }: { r: Api }) {
                 <span>
                   {!room.joined[seat]
                     ? 'Waiting for player'
-                    : room.host === seat
-                      ? 'Host'
-                      : 'Joined'}
+                    : ready
+                      ? ready[seat]
+                        ? 'Ready'
+                        : 'Getting ready'
+                      : room.host === seat
+                        ? 'Host'
+                        : 'Joined'}
                 </span>
                 {cfg.roles === 'host' && room.joined[seat] ? (
                   <select
@@ -247,18 +258,35 @@ export default function MonkeyLobby({ r }: { r: Api }) {
               {MODE_INFO[cfg.mode].blurb}
             </p>
           )}
+          {ready && (
+            <div className={styles.ready}>
+              <p>
+                {cfg.roles === 'host'
+                  ? instructions[cfg.assign[you]]
+                  : 'Find your role at the table when the case opens.'}
+              </p>
+              <button
+                type='button'
+                aria-pressed={ready[you]}
+                disabled={r.busy}
+                onClick={() => void r.setLobbyReady(!ready[you])}
+              >
+                {ready[you] ? 'Ready' : 'I’m ready'}
+              </button>
+            </div>
+          )}
           {isHost ? (
             <button
               type='button'
               onClick={r.start}
-              disabled={r.busy || !full}
+              disabled={r.busy || !full || !crewReady}
               className={styles.start}
             >
               {full ? 'Start' : `Need ${seats.length - taken} more`}
             </button>
           ) : (
             <p className={styles.modeDescription} role='status'>
-              {full ? 'Waiting for host' : 'Waiting for crew'}
+              {crewReady && full ? 'Waiting for host' : 'Waiting for crew'}
             </p>
           )}
         </div>
@@ -310,24 +338,29 @@ export default function MonkeyLobby({ r }: { r: Api }) {
 
           <section aria-labelledby='monkeys-lobby-case'>
             <h2 id='monkeys-lobby-case'>Case</h2>
-            <label className='flex min-h-11 items-center gap-2'>
-              <input
-                type='checkbox'
-                checked={!!workshop}
-                disabled={locked}
-                onChange={(event) =>
-                  void r.setOptions({
-                    ...cfg,
-                    workshop: event.target.checked ? workshopOptions({}) : null,
-                  })
-                }
-              />
-              Workshop 2.0
-            </label>
+            {!ready && (
+              <label className='flex min-h-11 items-center gap-2'>
+                <input
+                  type='checkbox'
+                  checked={!!workshop}
+                  disabled={locked}
+                  onChange={(event) =>
+                    void r.setOptions({
+                      ...cfg,
+                      workshop: event.target.checked
+                        ? workshopOptions({})
+                        : null,
+                    })
+                  }
+                />
+                Workshop 2.0
+              </label>
+            )}
             {workshop && (
               <WorkshopSettings
                 value={workshop}
                 mode={cfg.mode}
+                v8={Boolean(ready)}
                 disabled={locked}
                 onChange={setWorkshop}
               />

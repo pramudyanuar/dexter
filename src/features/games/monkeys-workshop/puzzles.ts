@@ -7,6 +7,7 @@ import type {
 
 import { authoredPuzzles } from './authored-puzzles';
 import { type Draft, expansion, range, shuffle } from './catalog';
+import { type HazardProgress, hazardPuzzles, hazardStart } from './chaos';
 import { initialValues, operateExtra } from './mechanics';
 
 export interface Puzzle {
@@ -15,6 +16,7 @@ export interface Puzzle {
   rules: Rules;
   target: number[];
   extra?: Draft[5];
+  hazard?: HazardProgress;
 }
 
 const reversed = (items: number[]) => [...items].reverse();
@@ -25,6 +27,7 @@ const shapes = ['Triangle', 'Circle', 'Square', 'Diamond', 'Star'];
 const registry: Record<Family, (rng: () => number, d: number) => Draft> = {
   ...expansion,
   ...authoredPuzzles,
+  ...hazardPuzzles,
   M01(rng, d) {
     const size = d + 3;
     const ribbons = shuffle(patterns.slice(0, size), rng);
@@ -253,12 +256,20 @@ export function generate(
       limit,
       solved: false,
       selected: null,
+      tactile:
+        control === 'soundboard'
+          ? undefined
+          : (extra?.stages?.[0].tactile ?? extra?.tactile),
+      stage: extra?.stages ? 0 : undefined,
       values:
         family === 'M30'
           ? Array<number>(size).fill(1)
           : initialValues(control, size, extra?.origin),
     },
     extra,
+    hazard: Object.hasOwn(hazardPuzzles, family)
+      ? { ...hazardStart }
+      : undefined,
     clue: singleRule ? clue : { ...clue, badge },
     rules: singleRule ? [instruction] : [sun[0], moon[0]],
     target,
@@ -277,13 +288,47 @@ export function operate(
   index: unknown,
   value: unknown,
 ): Outcome | null {
+  const { panel, extra } = puzzle;
+  const current = panel.stage ?? 0;
+  const stages = extra?.stages;
+  const stage = stages?.[current];
+  if (!stage || !stages) return operatePanel(puzzle, action, index, value);
+  const result = operatePanel(
+    { ...puzzle, target: stage.target },
+    action,
+    index,
+    value,
+  );
+  if (!result) return null;
+  if (!result.strike && (!result.panel.solved || current === stages.length - 1))
+    return result;
+  const next = result.strike ? (extra?.retryStage ? current : 0) : current + 1;
+  return {
+    ...result,
+    panel: {
+      ...result.panel,
+      stage: next,
+      tactile:
+        panel.control === 'soundboard' ? undefined : stages[next].tactile,
+      solved: false,
+      values: initialValues(panel.control, panel.size),
+    },
+  };
+}
+
+function operatePanel(
+  puzzle: Puzzle,
+  action: unknown,
+  index: unknown,
+  value: unknown,
+): Outcome | null {
   const { panel, target } = puzzle;
   const { values, control } = panel;
   if (panel.solved) return null;
   const inRange = (v: unknown, n: number): v is number =>
     typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < n;
   const update = (next: number[], solved = false, strike = false): Outcome => ({
-    panel: { ...panel, values: next, solved, selected: null },
+    panel: { ...panel, values: next, solved, selected: null, tone: undefined },
     strike,
   });
 
@@ -332,7 +377,7 @@ export function operate(
     const next = values.map((v, i) => (i === panel.selected ? index : v));
     return update(next, equal(next, target));
   }
-  if (action === 'clear') return update([]);
+  if (action === 'clear' && control !== 'arrows') return update([]);
   if (control === 'digits') {
     if (
       action === 'tap' &&

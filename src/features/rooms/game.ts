@@ -81,6 +81,7 @@ export interface GameDef<S = unknown> {
   voice?(
     state: S,
     seat: number,
+    peer?: number,
   ): { peer: number; dir: 'send' | 'receive' } | null;
   /** How many may join, given the settings (never more than `maxPlayers`) */
   capacity?(options: unknown): number;

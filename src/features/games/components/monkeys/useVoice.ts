@@ -6,13 +6,11 @@ import { iceServers } from '@/features/rooms/ice-servers';
 import type { Signal } from '@/features/rooms/types';
 
 /**
- * Real voice chat between two browsers (WebRTC). The Deaf Monkey sends its
- * microphone, the Blind Monkey receives it; nobody else is connected, and the
- * Deaf Monkey never plays anything back. The game server only relays the call
- * set-up (see /api/rooms/[code]/signal): the audio goes browser to browser.
+ * One authorized WebRTC edge between two seats. The server only relays
+ * call setup. Audio travels directly between the authorized browsers.
  *
- * The Blind Monkey calls out ("hello") and the Deaf Monkey answers with an
- * offer, so either side can reload at any time and the call is built again.
+ * The receiver sends a hello and the sender offers the stream, so either
+ * side can reload and rebuild the call.
  */
 
 export type VoiceStatus =
@@ -28,6 +26,7 @@ export type VoiceStatus =
 export interface VoiceInfo {
   peer: number;
   dir: 'send' | 'receive';
+  round?: string;
 }
 
 const POLL_MS = 700;
@@ -71,6 +70,7 @@ export default function useVoice(
   const token = session?.token;
   const dir = voice?.dir;
   const peer = voice?.peer;
+  const round = voice?.round;
 
   React.useEffect(() => {
     mutedRef.current = muted;
@@ -94,8 +94,10 @@ export default function useVoice(
     let after: string | null = null;
     let seen = false;
     let lostAt = 0;
+    let openedAt = 0;
     let helloAt = 0;
     let remoteSet = false;
+    let polling = false;
     let queued: RTCIceCandidateInit[] = [];
     let meter: { stop: () => void } | null = null;
 
@@ -106,10 +108,12 @@ export default function useVoice(
           'Content-Type': 'application/json',
           'x-player-token': token,
         },
-        body: JSON.stringify({ kind, data }),
+        body: JSON.stringify({ kind, data, peer, round }),
       }).catch(() => {});
 
     const listen = (media: MediaStream) => {
+      meter?.stop();
+      meter = null;
       try {
         const AC =
           window.AudioContext ??
@@ -140,6 +144,11 @@ export default function useVoice(
     };
 
     const close = () => {
+      if (dir === 'receive') {
+        meter?.stop();
+        meter = null;
+        if (audio.current) audio.current.srcObject = null;
+      }
       if (pc) {
         pc.onicecandidate = null;
         pc.ontrack = null;
@@ -155,6 +164,7 @@ export default function useVoice(
       close();
       const next = new RTCPeerConnection({ iceServers: iceServers() });
       pc = next;
+      openedAt = Date.now();
       next.onicecandidate = (e) => {
         if (e.candidate) void post('ice', JSON.stringify(e.candidate));
       };
@@ -205,7 +215,9 @@ export default function useVoice(
           setStatus('connecting');
           await post('offer', JSON.stringify(offer));
         } else if (s.kind === 'offer' && dir === 'receive') {
+          const earlyCandidates = queued;
           const next = open();
+          queued = earlyCandidates;
           await next.setRemoteDescription(JSON.parse(s.data));
           remoteSet = true;
           await flush();
@@ -217,9 +229,10 @@ export default function useVoice(
           await pc.setRemoteDescription(JSON.parse(s.data));
           remoteSet = true;
           await flush();
-        } else if (s.kind === 'ice' && pc) {
+        } else if (s.kind === 'ice') {
           const candidate = JSON.parse(s.data) as RTCIceCandidateInit;
-          if (remoteSet) await pc.addIceCandidate(candidate).catch(() => {});
+          if (pc && remoteSet)
+            await pc.addIceCandidate(candidate).catch(() => {});
           else queued.push(candidate);
         }
       } catch {
@@ -228,10 +241,11 @@ export default function useVoice(
     };
 
     const poll = async () => {
-      if (stopped) return;
+      if (stopped || polling) return;
+      polling = true;
       try {
         const res = await fetch(
-          `/api/rooms/${code}/signal${after ? `?after=${after}` : ''}`,
+          `/api/rooms/${code}/signal?peer=${peer}${round ? `&round=${encodeURIComponent(round)}` : ''}${after ? `&after=${encodeURIComponent(after)}` : ''}`,
           { cache: 'no-store', headers: { 'x-player-token': token } },
         );
         if (!res.ok || stopped) return;
@@ -255,13 +269,16 @@ export default function useVoice(
         }
       } catch {
         // offline for a moment: try again
+      } finally {
+        polling = false;
       }
       const now = Date.now();
       if (dir === 'receive') {
         // keep calling until the Deaf Monkey picks up, and again after a drop
         const connected = pc?.connectionState === 'connected';
         const dropped = lostAt && now - lostAt > LOST_AFTER_MS;
-        if (!connected && now - helloAt > HELLO_MS) {
+        const negotiating = pc && now - openedAt < LOST_AFTER_MS * 2;
+        if (!connected && !negotiating && now - helloAt > HELLO_MS) {
           helloAt = now;
           if (dropped) {
             close();
@@ -312,12 +329,13 @@ export default function useVoice(
       stopped = true;
       clearInterval(timer);
       meter?.stop();
+      meter = null;
       close();
       mic?.getTracks().forEach((t) => t.stop());
       stream.current = null;
       if (audio.current) audio.current.srcObject = null;
     };
-  }, [code, token, dir, peer, nonce]);
+  }, [code, token, dir, peer, round, nonce]);
 
   // the element the Blind Monkey hears through
   React.useEffect(() => {

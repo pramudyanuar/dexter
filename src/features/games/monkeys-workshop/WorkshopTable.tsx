@@ -19,7 +19,9 @@ import {
   ACK,
   ASSIST,
   type Clue,
+  EMOTES,
   FAMILIES,
+  HAZARD_FAMILIES,
   MISSIONS,
   QUERY,
   SIGNS,
@@ -30,6 +32,7 @@ import type { useRoom } from '@/features/rooms/useRoom';
 import { type Channel, moduleName, stationNames } from './station-face';
 import WorkshopStage from './WorkshopStage';
 import { WorkshopBook, WorkshopSignals } from './WorkshopTools';
+import type { Palette } from './world-surface';
 
 type Api = ReturnType<typeof useRoom>;
 const GUIDE: Record<Role, string> = {
@@ -54,6 +57,23 @@ function playPianoNote(context: AudioContext, index: number) {
   note.connect(envelope).connect(context.destination);
   note.start(start);
   note.stop(start + 0.3);
+}
+
+function playBeats(context: AudioContext, pattern: string) {
+  let start = context.currentTime;
+  for (const beat of pattern) {
+    const sound = context.createOscillator();
+    const volume = context.createGain();
+    const length = beat === '-' ? 0.3 : 0.1;
+    sound.frequency.value = 520;
+    volume.gain.setValueAtTime(0.001, start);
+    volume.gain.exponentialRampToValueAtTime(0.08, start + 0.01);
+    volume.gain.exponentialRampToValueAtTime(0.001, start + length);
+    sound.connect(volume).connect(context.destination);
+    sound.start(start);
+    sound.stop(start + length);
+    start += length + 0.12;
+  }
 }
 
 function ClueDisplay({ clue, reduced }: { clue: Clue; reduced: boolean }) {
@@ -138,28 +158,66 @@ export default function WorkshopTable({
   view,
   live,
   onLeave,
+  consent,
+  enableVoice,
 }: {
   r: Api;
   view: WorkshopView;
   live: boolean;
   onLeave: () => void;
+  consent: boolean;
+  enableVoice: () => void;
 }) {
   const [selection, setActive] = React.useState(0);
-  const active = Math.min(selection, Math.max(0, view.layout.length - 1));
+  const bookSections = view.reference
+    ? [...view.layout, ...view.reference.map(({ profile }) => profile)]
+    : view.layout;
+  const active = Math.min(selection, Math.max(0, bookSections.length - 1));
+  const currentModule = Math.min(active, Math.max(0, view.layout.length - 1));
   const [bookOpen, setBookOpen] = React.useState(view.role === 'mute');
   const [volume, setVolume] = useStoredState('monkeys-workshop-volume', 1);
   const [flat, setFlat] = useStoredState('monkeys-workshop-flat', false);
+  const [palette, setPalette] = useStoredState<Palette>(
+    'monkeys-workshop-palette',
+    'standard',
+  );
   const [fallback, setFallback] = React.useState(false);
   const [reduced, setReduced] = useStoredState(
     'monkeys-workshop-reduced',
     false,
   );
   const [motionPreference, setMotionPreference] = React.useState(false);
-  const [consent, setConsent] = React.useState(false);
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState('');
   const inFlight = React.useRef(false);
   const pianoAudio = React.useRef<AudioContext | null>(null);
+  const lastTone = React.useRef(view.event?.seq);
+  React.useEffect(() => {
+    if (!view.alarmAudible) return;
+    const alarm = () => {
+      const audio = pianoAudio.current;
+      if (audio)
+        void audio
+          .resume()
+          .then(() => playBeats(audio, '..'))
+          .catch(() => {});
+    };
+    alarm();
+    const interval = setInterval(alarm, 1250);
+    return () => clearInterval(interval);
+  }, [view.alarmAudible]);
+  React.useEffect(() => {
+    const event = view.event;
+    if (!event || event.seq === lastTone.current) return;
+    lastTone.current = event.seq;
+    const tone = view.panels?.[event.module]?.tone;
+    const audio = pianoAudio.current;
+    if (tone && audio && view.phase === 'playing')
+      void audio
+        .resume()
+        .then(() => playBeats(audio, tone))
+        .catch(() => {});
+  }, [view.event, view.panels, view.phase]);
   React.useEffect(
     () => () => {
       void pianoAudio.current?.close().catch(() => {});
@@ -179,21 +237,43 @@ export default function WorkshopTable({
     return () => media.removeEventListener('change', change);
   }, []);
   React.useEffect(() => {
-    if (view.phase !== 'won') return;
     const cleared =
-      view.mode === 'campaign'
+      view.mode === 'campaign' && view.phase === 'won'
         ? Math.max(progress.cleared, view.mission)
         : progress.cleared;
     const endless =
       view.mode === 'endless'
-        ? Math.max(progress.endless, view.wave + 1)
+        ? Math.max(progress.endless, view.wave + Number(view.phase === 'won'))
         : progress.endless;
     if (cleared !== progress.cleared || endless !== progress.endless)
       setProgress({ cleared, endless });
   }, [progress, setProgress, view.mission, view.mode, view.phase, view.wave]);
 
   const role = view.role;
-  const voice = useVoice(r.session, consent ? view.voice : null, volume);
+  const [lead, secondary] = view.calls;
+  const audioVolume = view.radioInterrupted ? volume * 0.2 : volume;
+  const voice = useVoice(
+    r.session,
+    consent && lead ? { ...lead, round: view.round } : null,
+    audioVolume,
+  );
+  const otherVoice = useVoice(
+    r.session,
+    consent && secondary ? { ...secondary, round: view.round } : null,
+    audioVolume,
+  );
+  const links = [voice, otherVoice];
+  const speakers =
+    role === 'blind'
+      ? []
+      : view.calls.flatMap((call, index) =>
+          call.dir === 'receive' &&
+          links[index].status === 'live' &&
+          links[index].level > 0.1 &&
+          !links[index].deafened
+            ? [view.roles[call.peer]]
+            : [],
+        );
   const preparing = view.phase === 'briefing';
   const ready = view.ready[r.session?.you ?? -1];
   const playing = view.phase === 'playing';
@@ -213,13 +293,18 @@ export default function WorkshopTable({
   const layout = view.layout[active];
   const panel = view.panels?.[active];
   const clue = view.clues?.[active];
-  const manual = view.manual?.[active];
+  const manual =
+    view.manual?.[active] ??
+    view.reference?.[active - view.layout.length]?.rules;
   const disabled = pending || view.paused || !playing;
   const lastSent = (to: Role) =>
     view.signals.findLast(
       (item) => item.from === role && item.to === to && item.module === active,
     )?.sign;
-  const modulesSolved = view.layout.filter((m) => m.solved).length;
+  const standardModules = view.layout.filter(
+    (m) => !HAZARD_FAMILIES.some((kind) => kind === m.family),
+  );
+  const modulesSolved = standardModules.filter((m) => m.solved).length;
 
   const send = async (packet: Record<string, unknown>) => {
     if (inFlight.current) return;
@@ -248,17 +333,21 @@ export default function WorkshopTable({
     ...[action, index, value]: Parameters<Operate>
   ) => {
     if (!disabled && !inFlight.current) {
-      if (
+      const piano =
         action === 'tap' &&
         view.panels?.[module]?.control === 'piano' &&
-        index !== undefined &&
-        typeof AudioContext !== 'undefined'
+        index !== undefined;
+      if (
+        typeof AudioContext !== 'undefined' &&
+        (piano || view.role === 'blind')
       ) {
         try {
           const audio = (pianoAudio.current ??= new AudioContext());
           void audio
             .resume()
-            .then(() => playPianoNote(audio, index))
+            .then(() => {
+              if (piano) playPianoNote(audio, index);
+            })
             .catch(() => {});
         } catch {
           // Audio is optional, so the key still plays in the case.
@@ -270,30 +359,39 @@ export default function WorkshopTable({
   const operate: Operate = (...action) => operateModule(active, ...action);
   const sign = (sign: string, to?: Role) =>
     void send({ t: 'signal', module: active, sign, to });
+  const emote = (sign: string) =>
+    void send({ t: 'emote', module: currentModule, sign });
 
   if (!role)
     return (
       <p role='status'>Only seated teammates can see the live workshop.</p>
     );
-  const channels: Channel[] =
-    role === 'mute'
+  const channels: Channel[] = !view.assist
+    ? [
+        {
+          label: 'Emotes',
+          signs: EMOTES,
+          send: emote,
+        },
+      ]
+    : role === 'mute'
       ? [{ label: 'Signal to Eyes & voice', signs: SIGNS, send: sign }]
       : role === 'blind'
         ? [{ label: 'Acknowledge Eyes & voice', signs: ACK, send: sign }]
         : [
             { label: 'Ask Manual', signs: QUERY, send: (s) => sign(s, 'mute') },
-            ...(view.assist
-              ? [
-                  {
-                    label: 'Direct Hands',
-                    signs: ASSIST,
-                    send: (s: string) => sign(s, 'blind'),
-                  },
-                ]
-              : []),
+            {
+              label: 'Direct Hands',
+              signs: ASSIST,
+              send: (s) => sign(s, 'blind'),
+            },
           ];
-  const panelLabels = view.layout.map((item) =>
-    role === 'blind' ? 'Panel ' + (item.id + 1) : moduleName(item),
+  const panelLabels = bookSections.map((item, index) =>
+    index >= view.layout.length
+      ? FAMILIES[item.family]
+      : role === 'blind'
+        ? 'Panel ' + (item.id + 1)
+        : moduleName(item),
   );
   const eventStatus =
     view.event && view.event.type !== 'touch'
@@ -342,9 +440,9 @@ export default function WorkshopTable({
           </h1>
         </div>
         <p className={live && hasScene ? 'sr-only' : undefined}>
-          {modulesSolved}/{view.layout.length} panels
+          {modulesSolved}/{standardModules.length} panels
         </p>
-        {view.mode !== 'practice' && (
+        {view.mode !== 'practice' && view.strikes !== null && (
           <p className={live && hasScene ? 'sr-only' : undefined}>
             {view.strikes}/{view.strikeLimit} strikes
           </p>
@@ -355,7 +453,7 @@ export default function WorkshopTable({
         <details className={styles.settings + ' ' + styles.menu}>
           <summary>Settings</summary>
           <div>
-            {view.voice?.dir === 'receive' && (
+            {view.calls.some((call) => call.dir === 'receive') && (
               <label>
                 Voice volume{' '}
                 <input
@@ -366,6 +464,21 @@ export default function WorkshopTable({
                   value={volume}
                   onChange={(event) => setVolume(Number(event.target.value))}
                 />
+              </label>
+            )}
+            {role !== 'blind' && (
+              <label>
+                Color display{' '}
+                <select
+                  value={palette}
+                  onChange={(event) =>
+                    setPalette(event.target.value as Palette)
+                  }
+                >
+                  <option value='standard'>Standard</option>
+                  <option value='red-green'>Red-green</option>
+                  <option value='blue-yellow'>Blue-yellow</option>
+                </select>
               </label>
             )}
             <label>
@@ -406,39 +519,50 @@ export default function WorkshopTable({
         </p>
       )}
 
-      {view.voice && playing && (
+      {!!view.calls.length && playing && (
         <div className={styles.voice}>
           {!consent ? (
-            <button onClick={() => setConsent(true)}>
-              {view.voice.dir === 'send'
+            <button type='button' onClick={enableVoice}>
+              {view.calls.some((call) => call.dir === 'send')
                 ? 'Enable microphone'
                 : 'Enable incoming voice'}
             </button>
           ) : (
             <>
-              <span role='status'>
-                {view.voice.dir === 'send' ? 'Microphone' : 'Incoming voice'} ·{' '}
-                {voice.status}
-              </span>
-              {voice.status !== 'live' || voice.blocked ? (
-                <button onClick={voice.retry}>
-                  {voice.blocked ? 'Play incoming audio' : 'Retry voice'}
-                </button>
-              ) : null}
-              {view.voice.dir === 'send' ? (
-                <button aria-pressed={voice.muted} onClick={voice.toggleMute}>
-                  {voice.muted ? 'Unmute microphone' : 'Mute microphone'}
-                </button>
-              ) : (
-                <button
-                  aria-pressed={voice.deafened}
-                  onClick={voice.toggleDeafen}
-                >
-                  {voice.deafened
-                    ? 'Unmute incoming audio'
-                    : 'Mute incoming audio'}
-                </button>
-              )}
+              {view.calls.map((call, i) => {
+                const link = links[i];
+                const sends = call.dir === 'send';
+                const name = stationNames[view.roles[call.peer]];
+                const quiet = sends ? link.muted : link.deafened;
+                return (
+                  <div
+                    key={call.peer}
+                    className='flex flex-wrap items-center gap-2'
+                  >
+                    <span role='status'>
+                      {sends ? 'To ' : 'From '}
+                      {name} · {link.status}
+                    </span>
+                    <button
+                      type='button'
+                      aria-label={(quiet ? 'Unmute ' : 'Mute ') + name}
+                      aria-pressed={quiet}
+                      onClick={sends ? link.toggleMute : link.toggleDeafen}
+                    >
+                      {quiet ? 'Unmute' : 'Mute'}
+                    </button>
+                    {link.status !== 'live' || link.blocked ? (
+                      <button
+                        type='button'
+                        aria-label={'Reconnect voice with ' + name}
+                        onClick={link.retry}
+                      >
+                        {link.blocked ? 'Play audio' : 'Retry'}
+                      </button>
+                    ) : null}
+                  </div>
+                );
+              })}
             </>
           )}
         </div>
@@ -450,9 +574,13 @@ export default function WorkshopTable({
             key={role + '-' + view.round}
             role={role}
             active={active}
+            cabin={view.cabin}
             labels={panelLabels}
             layout={view.layout}
+            bookSections={bookSections}
             clue={role === 'deaf' && playing ? clue : undefined}
+            clues={role === 'deaf' && playing ? view.clues : undefined}
+            observed={role === 'deaf' && playing ? view.observed : undefined}
             panels={role === 'blind' && playing ? view.panels : undefined}
             rules={role === 'mute' && playing ? manual : undefined}
             timer={
@@ -473,7 +601,10 @@ export default function WorkshopTable({
             }
             event={view.event}
             phase={view.phase}
-            talking={voice.level > 0.1 && !voice.muted}
+            talking={false}
+            speakers={speakers}
+            powerInterrupted={view.powerInterrupted}
+            palette={role === 'blind' ? undefined : palette}
             reduced={reduced || motionPreference}
             onUnavailable={() => setFallback(true)}
             focus={setActive}
@@ -494,9 +625,11 @@ export default function WorkshopTable({
               ? 'Time ran out.'
               : view.cause === 'strikes'
                 ? 'Strike limit reached.'
-                : view.cause === 'disconnected'
-                  ? 'Reconnect time ran out.'
-                  : 'Every panel is solved.'}
+                : view.cause === 'hazard'
+                  ? 'A CHAOS module crossed its limit.'
+                  : view.cause === 'disconnected'
+                    ? 'Reconnect time ran out.'
+                    : 'All standard panels are solved.'}
           </p>
           <p>
             {view.rematch.filter(Boolean).length}/3 ready for the next round
@@ -593,16 +726,14 @@ export default function WorkshopTable({
               reduced={reduced || motionPreference}
             />
           )}
-          {role === 'mute' && (
+          {!view.assist ? (
             <WorkshopSignals
-              title='Signal to Eyes & voice'
-              signs={SIGNS}
-              last={lastSent('deaf')}
+              title='Emotes'
+              signs={EMOTES}
               disabled={disabled}
-              send={sign}
+              send={emote}
             />
-          )}
-          {role === 'deaf' && (
+          ) : role === 'deaf' ? (
             <>
               <WorkshopSignals
                 title='Ask Manual'
@@ -611,34 +742,41 @@ export default function WorkshopTable({
                 disabled={disabled}
                 send={(s) => sign(s, 'mute')}
               />
-              {view.assist && (
-                <WorkshopSignals
-                  title='Send directions to Hands'
-                  signs={ASSIST}
-                  last={lastSent('blind')}
-                  disabled={disabled}
-                  send={(s) => sign(s, 'blind')}
-                />
-              )}
+              <WorkshopSignals
+                title='Direct Hands'
+                signs={ASSIST}
+                last={lastSent('blind')}
+                disabled={disabled}
+                send={(s) => sign(s, 'blind')}
+              />
             </>
-          )}
-          {role === 'blind' && (
+          ) : (
             <WorkshopSignals
-              title='Acknowledge Eyes & voice'
-              signs={ACK}
+              title={
+                role === 'mute'
+                  ? 'Signal to Eyes & voice'
+                  : 'Acknowledge Eyes & voice'
+              }
+              signs={role === 'mute' ? SIGNS : ACK}
               last={lastSent('deaf')}
               disabled={disabled}
               send={sign}
             />
           )}
-          <div className={styles.radio} role='log' aria-label='Recent signals'>
-            {view.signals.slice(-8).map((s) => (
-              <p key={s.seq}>
-                {stationNames[s.from]} · Panel {s.module + 1} ·{' '}
-                <strong>{s.sign}</strong>
-              </p>
-            ))}
-          </div>
+          {view.assist && (
+            <div
+              className={styles.radio}
+              role='log'
+              aria-label='Recent signals'
+            >
+              {view.signals.slice(-8).map((s) => (
+                <p key={s.seq}>
+                  {stationNames[s.from]} · Panel {s.module + 1} ·{' '}
+                  <strong>{s.sign}</strong>
+                </p>
+              ))}
+            </div>
+          )}
           {pending && <p role='status'>Waiting for confirmation…</p>}
           {view.event && view.event.type !== 'touch' && (
             <p role='status'>

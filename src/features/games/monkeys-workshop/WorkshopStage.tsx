@@ -14,7 +14,7 @@ import styles from './tools.module.css';
 
 import type { Role } from '@/features/games/logic/monkeys-config';
 
-import type { Signal } from './shared';
+import type { Cabin, Signal } from './shared';
 import { signalGroups } from './signal-groups';
 import {
   stationFace,
@@ -22,15 +22,21 @@ import {
   type StationProps,
   type Surface,
 } from './station-face';
+import { gestureIcon, RulebookMaps, RulebookTable } from './WorkshopTools';
 import WorkshopViewport from './WorkshopViewport';
+import type { Palette } from './world-surface';
 
 export type View = 'seat' | Surface | Role;
 
 interface StageProps extends StationProps {
+  cabin?: Cabin;
   reduced: boolean;
   event?: { seq: number; module: number; type: string } | null;
   phase: string;
   talking: boolean;
+  speakers?: readonly Role[];
+  powerInterrupted?: boolean;
+  palette?: Palette;
   onUnavailable: () => void;
 }
 
@@ -45,6 +51,7 @@ export default function WorkshopStage(props: StageProps) {
       : 'seat',
   );
   const [wheel, setWheel] = React.useState(false);
+  const [bookIndex, setBookIndex] = React.useState(false);
   const [channelIndex, setChannel] = React.useState(0);
   const [category, setCategory] = React.useState('');
   const [page, setPage] = React.useState(0);
@@ -62,6 +69,7 @@ export default function WorkshopStage(props: StageProps) {
   const trigger = React.useRef<HTMLButtonElement>(null);
   const wheelTitle = React.useRef<HTMLHeadingElement>(null);
   const lastFocused = React.useRef<HTMLButtonElement>(null);
+  const holding = React.useRef(false);
   const wheelId = React.useId();
   const marks = props.clue?.marks.length ?? 0;
   React.useEffect(() => {
@@ -78,23 +86,35 @@ export default function WorkshopStage(props: StageProps) {
     setFocusModule(undefined);
     setView(next);
   };
-  const face = stationFace(props, {
-    pulse:
-      !props.reduced && flash?.active === props.active ? flash.index : null,
-    inspect: look,
-    replayClue: () => setFlash({ active: props.active, index: 0 }),
-  });
+  const face = stationFace(
+    { ...props, bookIndex, setBookIndex },
+    {
+      pulse:
+        !props.reduced && flash?.active === props.active ? flash.index : null,
+      inspect: look,
+      replayClue: () => setFlash({ active: props.active, index: 0 }),
+    },
+  );
   const progress = face.modules[props.active]?.status;
   const channel = props.channels?.[channelIndex];
+  const emotes = channel?.label === 'Emotes';
   const groups = channel ? signalGroups(channel.signs) : [];
   const group = groups.find(({ id }) => id === category) ?? groups[0];
-  const recent = props.signals.slice(-8).reverse();
-  const pageCount = Math.max(1, Math.ceil((group?.signs.length ?? 0) / 8));
+  const recent = props.signals
+    .filter((signal) => signal.startedAt === undefined)
+    .slice(-8)
+    .reverse();
+  const pageSize = emotes ? 10 : 8;
+  const pageCount = Math.max(
+    1,
+    Math.ceil((group?.signs.length ?? 0) / pageSize),
+  );
   const items = history
     ? recent
-    : (group?.signs.slice(page * 8, page * 8 + 8) ?? []);
+    : (group?.signs.slice(page * pageSize, (page + 1) * pageSize) ?? []);
   const canSignal = Boolean(props.channels?.length || recent.length);
   const closeWheel = () => {
+    holding.current = false;
     setWheel(false);
     setChoice(undefined);
     trigger.current?.focus({ preventScroll: true });
@@ -106,6 +126,11 @@ export default function WorkshopStage(props: StageProps) {
     }
     setHistory(!channel);
     setWheel(true);
+  };
+  const sendEmote = (sign: string | undefined) => {
+    if (sign && channel?.signs.includes(sign) && !props.locked)
+      channel.send(sign);
+    closeWheel();
   };
   React.useEffect(() => {
     if (wheel) wheelTitle.current?.focus({ preventScroll: true });
@@ -125,6 +150,12 @@ export default function WorkshopStage(props: StageProps) {
       data-view={view}
       data-role={props.role}
       data-reduced={props.reduced}
+      onKeyUp={(event) => {
+        if (event.key.toLowerCase() === 'e' && holding.current) {
+          event.preventDefault();
+          sendEmote(choice);
+        }
+      }}
       onKeyDown={(event) => {
         if (event.defaultPrevented) return;
         if (event.key === 'Escape') {
@@ -145,7 +176,14 @@ export default function WorkshopStage(props: StageProps) {
         )
           return;
         const key = event.key.toLowerCase();
-        if (key === 'g' && canSignal && !event.repeat) {
+        if (key === 'e' && emotes && !wheel && !event.repeat && !props.locked) {
+          event.preventDefault();
+          holding.current = true;
+          setHistory(false);
+          setWheel(true);
+          return;
+        }
+        if ((key === 'e' || key === 'g') && canSignal && !event.repeat) {
           event.preventDefault();
           toggleWheel();
           return;
@@ -169,6 +207,7 @@ export default function WorkshopStage(props: StageProps) {
     >
       <WorkshopViewport
         role={props.role}
+        cabin={props.cabin}
         active={props.active}
         bookOpen={props.bookOpen}
         signals={props.signals}
@@ -176,6 +215,9 @@ export default function WorkshopStage(props: StageProps) {
         event={props.event}
         phase={props.phase}
         talking={props.talking}
+        speakers={props.speakers}
+        powerInterrupted={props.powerInterrupted}
+        palette={props.palette}
         reduced={props.reduced}
         face={face}
         inspectModule={focusModule ?? props.active}
@@ -275,11 +317,16 @@ export default function WorkshopStage(props: StageProps) {
           <summary>Larger text</summary>
           <div>
             {face.text
-              .filter(({ style, text }) => style === 'paper' && text)
-              .map(({ heading, text, x, z }) => (
+              .filter(
+                ({ style, text, maps }) =>
+                  style === 'paper' && (text || maps?.length),
+              )
+              .map(({ heading, text, x, z, maps, table }) => (
                 <section key={x + ':' + z}>
-                  <h2>{heading}</h2>
-                  <p>{text}</p>
+                  {heading && <h2>{heading}</h2>}
+                  {text && <p>{text}</p>}
+                  {maps?.length ? <RulebookMaps maps={maps} /> : null}
+                  {table && <RulebookTable table={table} />}
                 </section>
               ))}
           </div>
@@ -327,10 +374,31 @@ export default function WorkshopStage(props: StageProps) {
                 ))}
               </div>
             )}
-            <div className={styles.orbit}>
+            <div
+              className={styles.orbit}
+              data-emotes={emotes}
+              onPointerMove={(event) => {
+                if (!holding.current || !items.length || history) return;
+                const { left, top, width, height } =
+                  event.currentTarget.getBoundingClientRect();
+                const x = event.clientX - left - width / 2;
+                const y = event.clientY - top - height / 2;
+                const angle = (Math.atan2(x, -y) + 2 * Math.PI) % (2 * Math.PI);
+                const sector =
+                  Math.round((angle * items.length) / (2 * Math.PI)) %
+                  items.length;
+                const sign = items[sector];
+                setChoice(
+                  Math.hypot(x, y) < width * 0.11 || typeof sign !== 'string'
+                    ? undefined
+                    : sign,
+                );
+              }}
+            >
               {items.map((item, index) => {
                 const angle = (index / items.length) * Math.PI * 2;
                 const sign = typeof item === 'string' ? item : item.sign;
+                const Icon = gestureIcon(sign);
                 return (
                   <button
                     type='button'
@@ -339,7 +407,9 @@ export default function WorkshopStage(props: StageProps) {
                     data-sign={sign}
                     aria-label={
                       typeof item === 'string'
-                        ? undefined
+                        ? emotes
+                          ? sign
+                          : undefined
                         : 'Replay ' +
                           sign +
                           ' from ' +
@@ -352,8 +422,12 @@ export default function WorkshopStage(props: StageProps) {
                       left: 50 + Math.sin(angle) * 37 + '%',
                       top: 50 - Math.cos(angle) * 37 + '%',
                     }}
-                    onClick={() => {
+                    onClick={(event) => {
                       if (typeof item === 'string') {
+                        if (emotes && event.detail > 0 && !holding.current) {
+                          sendEmote(item);
+                          return;
+                        }
                         setChoice(item);
                         return;
                       }
@@ -365,7 +439,11 @@ export default function WorkshopStage(props: StageProps) {
                       closeWheel();
                     }}
                   >
-                    {sign}
+                    {emotes && group?.id !== 'number' ? (
+                      <Icon size={23} aria-hidden='true' />
+                    ) : (
+                      sign
+                    )}
                   </button>
                 );
               })}

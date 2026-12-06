@@ -1,8 +1,9 @@
 'use client';
 
+import { ArrowRight, Compass, DoorOpen } from 'lucide-react';
 import * as React from 'react';
 
-import styles from '@/features/games/monkeys-workshop/preview.module.css';
+import styles from './monkey-lobby.module.css';
 import workshopStyles from '@/features/games/monkeys-workshop/workshop.module.css';
 
 import useMounted from '@/hooks/useMounted';
@@ -26,27 +27,8 @@ function Monkeys({
   r: ReturnType<typeof useRoom<MonkeyView | WorkshopView>>;
   live: boolean;
 }) {
-  if (!r.session) {
-    return (
-      <section
-        id='monkeys-room-entry'
-        className={styles.entry}
-        aria-label='Masuk room Three Monkeys'
-      >
-        <RoomLobby
-          compact
-          heading='Buat atau gabung room'
-          blurb='Bagikan kode room ke dua teman, atau masuk dengan kode dari host.'
-          busy={r.busy}
-          error={r.error}
-          name={r.name}
-          onName={r.setName}
-          onCreate={r.create}
-          onJoin={r.join}
-        />
-      </section>
-    );
-  }
+  const [voiceMatch, setVoiceMatch] = React.useState<string | null>(null);
+  if (!r.session) return <StartMenu r={r} />;
 
   if (r.room && r.room.seat === null) return <Removed r={r} />;
 
@@ -99,6 +81,8 @@ function Monkeys({
           view={view}
           live={live}
           onLeave={leave}
+          consent={voiceMatch === view.match}
+          enableVoice={() => setVoiceMatch(view.match)}
         />
       ) : (
         <MonkeyTable
@@ -107,6 +91,71 @@ function Monkeys({
         />
       )}
     </>
+  );
+}
+
+function StartMenu({ r }: { r: ReturnType<typeof useRoom> }) {
+  const [open, setOpen] = React.useState(() =>
+    new URLSearchParams(window.location.search).has('room'),
+  );
+  const roomEntry = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (open)
+      roomEntry.current?.querySelector<HTMLInputElement>('input')?.focus();
+  }, [open]);
+  return (
+    <section
+      id='monkeys-room-entry'
+      className={styles.startMenu}
+      aria-labelledby='monkeys-start'
+    >
+      <div className={styles.startArtwork} aria-hidden='true'>
+        <div className={styles.startCase}>
+          <div className={styles.startLid}>
+            <Compass />
+          </div>
+          <div className={styles.startPanel}>
+            <i />
+            <i />
+            <i />
+          </div>
+        </div>
+      </div>
+      <div className={styles.startContent}>
+        <h1 id='monkeys-start'>
+          Three
+          <br />
+          Monkeys
+        </h1>
+        <p>Three roles. One case.</p>
+        {!open && (
+          <button
+            className={styles.menuPlay}
+            type='button'
+            onClick={() => setOpen(true)}
+          >
+            <DoorOpen aria-hidden='true' /> Play{' '}
+            <ArrowRight aria-hidden='true' />
+          </button>
+        )}
+      </div>
+      {open && (
+        <div className={styles.startRoom} ref={roomEntry}>
+          <RoomLobby
+            compact
+            heading='Buat atau gabung room'
+            blurb='Bagikan kode room ke dua teman, atau masuk dengan kode dari host.'
+            busy={r.busy}
+            error={r.error}
+            name={r.name}
+            onName={r.setName}
+            onCreate={r.create}
+            onJoin={r.join}
+            publicRoomsUrl='/api/rooms?game=monkeys'
+          />
+        </div>
+      )}
+    </section>
   );
 }
 

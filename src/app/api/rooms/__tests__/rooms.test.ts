@@ -145,14 +145,27 @@ describe('admin defaults in a new game', () => {
           custom: { modules: 5, seconds: 480, strikes: 7 },
         },
       });
-      const { code, A } = await startedRoom('monkeys');
-      expect((await post(code, { action: 'join' })).status).toBe(200);
+      const { code, A, B } = await startedRoom('monkeys');
+      const joined = await post(code, { action: 'join' });
+      expect(joined.status).toBe(200);
+      if (edition === 'workshop') {
+        const { token: C } = await joined.json();
+        expect((await post(code, { action: 'start', token: A })).status).toBe(
+          409,
+        );
+        for (const token of [A, B, C])
+          expect(
+            (await post(code, { action: 'lobby-ready', ready: true, token }))
+              .status,
+          ).toBe(200);
+      }
       const started = await post(code, { action: 'start', token: A });
 
       expect(started.status).toBe(200);
       const { room } = await started.json();
       if (edition === 'workshop') {
-        expect(room.state.strikeLimit).toBe(7);
+        expect(room.state.phase).toBe('countdown');
+        expect(room.options.workshop.strikes).toBe(7);
         expect(room.state.layout).toHaveLength(5);
         expect(room.options.workshop.seconds).toBe(480);
       } else {

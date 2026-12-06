@@ -48,7 +48,9 @@ const poll = (code: string, token: string | null, after?: string) =>
   );
 
 /** Three monkeys, roles fixed: seat 0 blind, 1 mute, 2 deaf. */
-async function team(start = true) {
+async function team(start = true, workshop = false) {
+  if (workshop) delete process.env.MONKEYS_WORKSHOP;
+  else process.env.MONKEYS_WORKSHOP = 'off';
   const a = await (
     await create(
       new Request('http://x/api/rooms', {
@@ -67,15 +69,72 @@ async function team(start = true) {
     a.code,
     {
       action: 'options',
-      options: { roles: 'host', assign: ['blind', 'mute', 'deaf'] },
+      options: {
+        roles: 'host',
+        assign: ['blind', 'mute', 'deaf'],
+        workshop: workshop ? {} : undefined,
+      },
     },
     tokens[0],
   );
-  if (start) await act(a.code, { action: 'start' }, tokens[0]);
-  return { code: a.code as string, tokens };
+  if (start && workshop) {
+    for (const token of tokens)
+      expect(
+        (await act(a.code, { action: 'lobby-ready', ready: true }, token))
+          .status,
+      ).toBe(200);
+  }
+  const started = start
+    ? await act(a.code, { action: 'start' }, tokens[0])
+    : null;
+  const round = started
+    ? ((await started.json()).room?.state?.round as string | undefined)
+    : undefined;
+  return { code: a.code as string, tokens, round };
 }
 
 describe('the voice call set-up', () => {
+  it('relays the workshop voice graph per authorized peer and direction', async () => {
+    const {
+      code,
+      tokens: [blind, mute, deaf],
+      round,
+    } = await team(true, true);
+    const post = (
+      token: string,
+      peer: number,
+      kind: string,
+      generation = round,
+    ) =>
+      signalPost(
+        new Request('http://x/api/rooms/' + code + '/signal', {
+          method: 'POST',
+          headers: { 'x-player-token': token },
+          body: JSON.stringify({ peer, kind, round: generation }),
+        }),
+        ctx(code),
+      );
+    expect((await post(blind, 1, 'offer')).status).toBe(200);
+    expect((await post(deaf, 1, 'offer')).status).toBe(200);
+    expect((await post(deaf, 0, 'offer')).status).toBe(200);
+    expect((await post(mute, 2, 'offer')).status).toBe(403);
+    expect((await post(blind, 2, 'offer')).status).toBe(403);
+    expect((await post(deaf, 2, 'ice')).status).toBe(403);
+    expect((await post(deaf, 1, 'offer', 'previous-epoch')).status).toBe(409);
+    const inbox = await signalGet(
+      new Request(
+        'http://x/api/rooms/' + code + '/signal?peer=0&round=' + round,
+        {
+          headers: { 'x-player-token': mute },
+        },
+      ),
+      ctx(code),
+    );
+    const result = await inbox.json();
+    expect(result.voice).toEqual({ peer: 0, dir: 'receive' });
+    expect(result.signals).toHaveLength(1);
+    expect(result.signals[0]).toMatchObject({ from: 0, to: 1, kind: 'offer' });
+  });
   it('only connects the Blind and Deaf Monkeys', async () => {
     const { code, tokens } = await team();
     const [blind, mute, deaf] = tokens;

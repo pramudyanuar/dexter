@@ -266,6 +266,7 @@ export function useRoom<V>(game: GameId) {
     create,
     join,
     start: () => act('start'),
+    setLobbyReady: (ready: boolean) => act('lobby-ready', { ready }),
     /** Admin: change the game's settings before it starts */
     setOptions: (options: unknown) => act('options', { options }),
     /** Host removes a waiting player by seat. */

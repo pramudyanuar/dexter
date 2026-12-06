@@ -35,6 +35,7 @@ export default function PanelControls({
   return (
     <fieldset disabled={busy || panel.solved} className='grid gap-2'>
       <legend>{title}</legend>
+      {panel.tactile && <p>{panel.tactile}</p>}
       {grid && (
         <div
           className='grid max-w-sm gap-2 text-center'

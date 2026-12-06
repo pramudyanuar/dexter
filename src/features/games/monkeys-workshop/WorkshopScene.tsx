@@ -9,18 +9,21 @@ import type { Role } from '@/features/games/logic/monkeys-config';
 
 import { cabinWindow } from './cabin-window';
 import { gestureWeight, handPose } from './gestures';
-import type { Signal } from './shared';
+import { caseSlots, stageLayout } from './scene-layout';
+import type { Cabin, Signal } from './shared';
 import type { SceneButton, stationFace } from './station-face';
 import type { View } from './WorkshopStage';
 import {
   disposeSurface,
   outline,
+  type Palette,
   silhouetteMaterial,
   worldButton,
   worldText,
 } from './world-surface';
 
 interface Props {
+  cabin?: Cabin;
   role: Role;
   active: number;
   inspectModule: number;
@@ -35,6 +38,9 @@ interface Props {
   event?: { seq: number; module: number; type: string } | null;
   phase: string;
   talking: boolean;
+  speakers?: readonly Role[];
+  powerInterrupted?: boolean;
+  palette?: Palette;
   reduced: boolean;
   lobby?: { roles: readonly Role[]; joined: readonly boolean[] };
   onUnavailable: () => void;
@@ -43,6 +49,7 @@ interface Props {
 export default function WorkshopScene(props: Props) {
   const host = React.useRef<HTMLDivElement>(null);
   const lobbyMode = Boolean(props.lobby);
+  const airborne = props.cabin === 'plane';
   const live = React.useRef(props);
   React.useEffect(() => {
     live.current = props;
@@ -88,9 +95,9 @@ export default function WorkshopScene(props: Props) {
       return mat;
     };
     const color = {
-      wood: 0x9c623f,
-      teal: 0x276f68,
-      cream: 0xf3e7d1,
+      wood: 0xa76539,
+      teal: 0x397b75,
+      cream: 0xfff1d8,
       gold: 0xf6c95b,
       dark: 0x202d34,
       red: 0xe36a58,
@@ -175,10 +182,24 @@ export default function WorkshopScene(props: Props) {
       ball(wrist, skin, 0, 0, 0.075, 0.146, 0.096, 0.15);
       ball(wrist, 0xe8b887, 0, 0.055, 0.086, 0.112, 0.049, 0.108);
       const fingers = [-0.1, -0.036, 0.036, 0.1].map((x, index) => {
-        const finger = group(wrist, x, 0, 0.17);
+        const base = group(wrist, x, 0, 0.15);
         const length = [0.125, 0.142, 0.126, 0.092][index];
-        ball(finger, skin, 0, 0, length / 2, 0.033, 0.037, length / 2 + 0.026);
-        return finger;
+        const joint = length / 3;
+        const middle = group(base, 0, 0, joint);
+        const tip = group(middle, 0, 0, joint);
+        for (const [i, part] of [base, middle, tip].entries()) {
+          ball(
+            part,
+            skin,
+            0,
+            0,
+            joint * 0.48,
+            0.032 - i * 0.003,
+            0.033 - i * 0.002,
+            joint * 0.78,
+          );
+        }
+        return { base, middle, tip };
       });
       const thumb = group(wrist, -0.115, 0, 0.076);
       ball(thumb, skin, -0.048, 0, 0.035, 0.072, 0.043, 0.051).rotation.y =
@@ -187,46 +208,42 @@ export default function WorkshopScene(props: Props) {
     };
 
     const seats = {
-      blind: [0, 2.05, 3.72],
-      deaf: [3.94, 1.86, 2.85],
-      mute: [-0.38, 1.95, -3.88],
-    } as const;
+      blind: stageLayout.seats.blind.eye,
+      deaf: stageLayout.seats.deaf.eye,
+      mute: stageLayout.seats.mute.eye,
+    };
     const seated = new THREE.Vector3(...seats[initial.role]);
     const lookFromSeat = {
-      blind: new THREE.Vector3(-0.28, 0.4, 0.16),
-      deaf: new THREE.Vector3(0.75, 0.64, 0.52),
-      mute: new THREE.Vector3(0.38, 1.02, -0.73),
+      blind: new THREE.Vector3(...stageLayout.seats.blind.look),
+      deaf: new THREE.Vector3(...stageLayout.seats.deaf.look),
+      mute: new THREE.Vector3(...stageLayout.seats.mute.look),
     };
     const viewpoints = {
-      instrument: {
-        eye: new THREE.Vector3(3.79, 1.48, 1.78),
-        target: new THREE.Vector3(3.11, 0.69, 0.29),
-      },
-      book: {
-        eye: new THREE.Vector3(-0.38, 1.7, -3.1),
-        target: new THREE.Vector3(-0.38, 0.49, -1.83),
-      },
+      instrument: new THREE.Vector3(-2.4, 0.64, -0.2),
+      book: new THREE.Vector3(...stageLayout.book.center),
     };
 
     const windowMaterial = monochrome ? null : cabinWindow();
-    box(scene, 0x223144, 0, -1.63, 0, 14, 0.26, 14);
+    box(scene, 0x223144, 0, stageLayout.floor - 0.13, 0, 14, 0.26, 14);
     for (const x of [-4.4, 0, 4.4])
-      box(scene, 0x3c5361, x, -1.493, 0, 0.025, 0.014, 13);
+      box(scene, 0x3c5361, x, stageLayout.floor + 0.008, 0, 0.025, 0.014, 13);
 
     const wall = (rotation: number, x: number, z: number) => {
       const cabin = group(scene, x, 0, z);
       cabin.rotation.y = rotation;
-      box(cabin, 0x1d3850, 0, 1.15, -0.22, 11.6, 5.7, 0.36);
-      box(cabin, 0x54717b, 0, -0.68, -0.012, 11.6, 1.56, 0.11);
-      box(cabin, 0xc48a5a, 0, 0.12, 0.057, 11.6, 0.082, 0.13);
+      box(cabin, 0x1d3850, 0, 1.55, -0.22, 14.1, 6.52, 0.36);
+      box(cabin, 0x26384b, 0, -2.64, -0.22, 14.1, 1.94, 0.36);
+      box(cabin, 0x54717b, 0, -0.68, -0.012, 14.1, 1.56, 0.11);
+      box(cabin, 0xc48a5a, 0, 0.12, 0.057, 14.1, 0.082, 0.13);
       for (const rib of [-4.45, 4.45])
         box(cabin, 0x25475e, rib, 1.32, 0.067, 0.25, 5.18, 0.23);
       return cabin;
     };
-    const forwardWall = wall(0, 0, -5.15);
-    const port = wall(Math.PI / 2, -5.55, 0);
-    const starboard = wall(-Math.PI / 2, 5.55, 0);
-    const aft = wall(Math.PI, 0, 5.15);
+    const forwardWall = wall(0, 0, -6.83);
+    const port = wall(Math.PI / 2, -6.83, 0);
+    const starboard = wall(-Math.PI / 2, 6.83, 0);
+    const aft = wall(Math.PI, 0, 6.83);
+    box(scene, 0x4a6378, 0, 4.86, 0, 14, 0.18, 14);
 
     const addWindow = (
       parent: THREE.Object3D,
@@ -250,10 +267,20 @@ export default function WorkshopScene(props: Props) {
       for (const seam of [-0.25, 0.25])
         box(parent, 0x244252, x + seam * w, y, 0.234, 0.065, h, 0.06);
     };
-    addWindow(forwardWall, 0, 2.04, 7.25, 2.22);
-    addWindow(port, 0.5, 2.02, 4.7, 1.93);
-    addWindow(starboard, -0.5, 2.02, 4.7, 1.93);
-    addWindow(aft, 0, 2.15, 6.7, 1.97);
+    if (airborne) {
+      for (const wall of [port, starboard, forwardWall, aft]) {
+        for (const x of [-2.6, 0, 2.6]) {
+          addWindow(wall, x, 2.02, 1.17, 1.42);
+          box(wall, 0x427480, x, 3.22, 0.43, 2.34, 0.46, 0.82);
+          box(wall, 0xd7a968, x, 3.15, 0.89, 0.37, 0.06, 0.03);
+        }
+      }
+    } else {
+      addWindow(forwardWall, 0, 2.04, 7.25, 2.22);
+      addWindow(port, 0.5, 2.02, 4.7, 1.93);
+      addWindow(starboard, -0.5, 2.02, 4.7, 1.93);
+      addWindow(aft, 0, 2.15, 6.7, 1.97);
+    }
 
     const locker = group(forwardWall, 3.43, -0.75, 0.57);
     box(locker, 0x274c62, 0, 0, 0, 1.32, 1.48, 0.95);
@@ -274,18 +301,47 @@ export default function WorkshopScene(props: Props) {
       );
     }
     for (const x of [-1.8, 1.8]) {
-      box(scene, 0x35475c, x, 3.24, -0.1, 0.09, 0.91, 0.09);
-      box(scene, 0xb36f47, x, 2.78, -0.1, 1.16, 0.15, 0.58);
-      box(scene, 0xffdc9b, x, 2.695, -0.1, 0.94, 0.04, 0.43);
+      box(scene, 0x35475c, x, 4.51, 0.7, 0.09, 0.53, 0.09);
+      box(scene, 0xb36f47, x, 4.22, 0.7, 1.16, 0.15, 0.58);
+      box(scene, 0xffdc9b, x, 4.13, 0.7, 0.94, 0.04, 0.43);
     }
 
     const table = lobbyMode ? group(scene, 0, 0.53, 1.55) : scene;
-    box(table, 0x9d653e, 0, -0.159, 0, 8.84, 0.32, 5.12);
-    box(table, 0x254b51, 0, -0.043, 0, 8.5, 0.091, 4.88);
-    box(table, 0x3b6763, 0, -0.011, 0, 8.24, 0.023, 4.61);
-    for (const x of [-3.25, 3.25]) {
-      box(table, 0x5b5b57, x, -0.835, 0, 0.22, 1.35, 2.54);
-      box(table, 0x263949, x, -1.442, 0, 0.39, 0.13, 3.23);
+    const tableWidth = lobbyMode ? 8.84 : stageLayout.table.width;
+    const tableDepth = lobbyMode ? 5.12 : stageLayout.table.depth;
+    box(table, color.wood, 0, -0.159, 0, tableWidth, 0.32, tableDepth);
+    box(
+      table,
+      0x254b51,
+      0,
+      -0.043,
+      0,
+      tableWidth - 0.34,
+      0.091,
+      tableDepth - 0.24,
+    );
+    box(
+      table,
+      0x387055,
+      0,
+      -0.011,
+      0,
+      tableWidth - 0.6,
+      0.023,
+      tableDepth - 0.51,
+    );
+    for (const x of [-2.55, 2.55]) {
+      box(
+        table,
+        0x5b5b57,
+        x,
+        stageLayout.floor / 2,
+        0,
+        0.22,
+        -stageLayout.floor,
+        2.54,
+      );
+      box(table, 0x263949, x, stageLayout.floor + 0.065, 0, 0.39, 0.13, 3.23);
     }
     // Bake static props by material to keep the seated views responsive.
     scene.updateMatrixWorld(true);
@@ -332,17 +388,16 @@ export default function WorkshopScene(props: Props) {
     }
     scenery = false;
 
-    const count = Math.max(1, initial.face.modules.length);
-    const columns = count === 4 ? 2 : Math.min(3, count);
-    const rows = Math.ceil(count / columns);
-    const scale = 0.66;
-    const pitchX = 2.48 * scale;
-    const pitchZ = 1.49 * scale;
-    const caseWidth = pitchX * columns + 0.2;
-    const caseDepth = pitchZ * rows + 0.19;
-    const machine = group(scene, -0.28, 0, 0.27);
+    const {
+      base,
+      hinge: lidHinge,
+      width: caseWidth,
+      depth: caseDepth,
+      lidHeight,
+    } = stageLayout.suitcase;
+    const machine = group(scene, base[0], base[1] - 0.35, base[2]);
     machine.visible = !lobbyMode;
-    box(machine, 0xa85032, 0, 0.083, 0, caseWidth, 0.166, caseDepth);
+    box(machine, 0x353d45, 0, 0.105, 0, caseWidth, 0.21, caseDepth);
     box(
       machine,
       0x1d3945,
@@ -356,7 +411,7 @@ export default function WorkshopScene(props: Props) {
     for (const side of [-1, 1]) {
       box(
         machine,
-        0xd67846,
+        0x596572,
         side * (caseWidth / 2 - 0.045),
         0.239,
         0,
@@ -366,7 +421,7 @@ export default function WorkshopScene(props: Props) {
       );
       box(
         machine,
-        0xca6a3e,
+        0x4b5662,
         0,
         0.232,
         side * (caseDepth / 2 - 0.04),
@@ -377,7 +432,7 @@ export default function WorkshopScene(props: Props) {
       for (const x of [-0.34, 0.34]) {
         box(
           machine,
-          0xf1c182,
+          0xd8a25c,
           x * caseWidth,
           0.273,
           side * (caseDepth / 2 - 0.043),
@@ -387,14 +442,46 @@ export default function WorkshopScene(props: Props) {
         );
       }
     }
-    const lidFrame = group(machine, 0, 0.29, -caseDepth / 2 + 0.023);
-    lidFrame.rotation.x = 1.22;
-    box(lidFrame, 0xca6a3e, 0, 0, -0.4, caseWidth, 0.12, 0.86);
-    box(lidFrame, 0x334b53, 0, 0.066, -0.404, caseWidth - 0.13, 0.019, 0.71);
-    box(lidFrame, 0x203442, 0, 0.081, -0.48, caseWidth - 0.26, 0.019, 0.46);
+    const lidFrame = group(
+      machine,
+      0,
+      lidHinge[1] - machine.position.y,
+      lidHinge[2] - machine.position.z,
+    );
+    lidFrame.rotation.x = Math.PI / 2;
+    const lidBlocker = box(
+      lidFrame,
+      0x485562,
+      0,
+      0,
+      -lidHeight / 2,
+      caseWidth,
+      0.22,
+      lidHeight,
+    );
+    box(
+      lidFrame,
+      0x30414a,
+      0,
+      0.115,
+      -lidHeight / 2,
+      caseWidth - 0.19,
+      0.024,
+      lidHeight - 0.19,
+    );
+    box(
+      lidFrame,
+      0x253134,
+      0,
+      0.13,
+      -lidHeight * 0.42,
+      caseWidth - 0.35,
+      0.024,
+      0.82,
+    );
     for (const z of [-0.15, -0.33, -0.51, -0.69])
       box(lidFrame, 0x9c4e35, 0, -0.063, z, caseWidth - 0.18, 0.023, 0.033);
-    const timerHousing = group(lidFrame, 0, 0.089, -0.48);
+    const timerHousing = group(lidFrame, 0, 0.16, -lidHeight * 0.42);
     box(timerHousing, 0x132b37, 0, 0.018, 0, 0.94, 0.062, 0.29);
     box(timerHousing, 0x315b63, 0, 0.054, 0, 0.82, 0.021, 0.23);
     const clockFace = group(timerHousing, 0, 0.063, 0);
@@ -431,35 +518,34 @@ export default function WorkshopScene(props: Props) {
       0.077,
     );
     const bayTargets: THREE.Mesh[] = [];
-    const moduleMounts = initial.face.modules.map((_, index) => {
-      const row = Math.floor(index / columns);
-      const x = ((index % columns) - (columns - 1) / 2) * pitchX;
-      const z = (row - (rows - 1) / 2) * pitchZ;
-      const mount = group(machine, x, 0.283, z);
-      mount.scale.setScalar(scale);
-      box(mount, 0x263a3d, 0, -0.089, 0, 2.43, 0.147, 1.43);
-      box(mount, 0x6a674f, 0, -0.018, 0, 2.31, 0.045, 1.37);
-      box(mount, 0x2d4444, 0, 0.01, 0.015, 2.2, 0.013, 1.26);
-      const fastener = 0xbb9d6b;
-      for (const x of [-1.11, 1.11]) {
-        for (const z of [-0.62, 0.62])
-          ball(mount, fastener, x, 0.02, z, 0.026, 0.016, 0.026);
-      }
-      const proxy = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.37, 1.37),
-        new THREE.MeshBasicMaterial({ visible: false }),
-      );
-      geometries.add(proxy.geometry);
-      proxy.rotation.x = -Math.PI / 2;
-      proxy.userData.id = 'panel-' + index;
-      mount.add(proxy);
-      bayTargets.push(proxy);
-      return group(mount, 0, 0, 0);
-    });
+    const moduleMounts = caseSlots(initial.face.modules.length).map(
+      ({ x, z, scale }, index) => {
+        const mount = group(machine, x, 0.283, z);
+        mount.scale.setScalar(scale);
+        box(mount, 0x263a3d, 0, -0.089, 0, 2.43, 0.147, 1.43);
+        box(mount, 0x6a674f, 0, -0.018, 0, 2.31, 0.045, 1.37);
+        box(mount, 0x2d4444, 0, 0.01, 0.015, 2.2, 0.013, 1.26);
+        const fastener = 0xbb9d6b;
+        for (const x of [-1.11, 1.11]) {
+          for (const z of [-0.62, 0.62])
+            ball(mount, fastener, x, 0.02, z, 0.026, 0.016, 0.026);
+        }
+        const proxy = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.37, 1.37),
+          new THREE.MeshBasicMaterial({ visible: false }),
+        );
+        geometries.add(proxy.geometry);
+        proxy.rotation.x = -Math.PI / 2;
+        proxy.userData.id = 'panel-' + index;
+        mount.add(proxy);
+        bayTargets.push(proxy);
+        return group(mount, 0, 0, 0);
+      },
+    );
 
-    const console = group(scene, 3.12, 0, -0.18);
+    const console = group(scene, -2.4, 0, -0.2);
     console.visible = !lobbyMode;
-    console.rotation.y = 0.48;
+    console.rotation.y = -1.1;
     console.scale.setScalar(0.7);
     box(console, 0x403f30, 0, 0.105, -0.07, 2.4, 0.21, 0.87);
     box(console, 0x543e34, 0, 0.49, -0.23, 2.27, 0.76, 0.38);
@@ -471,13 +557,14 @@ export default function WorkshopScene(props: Props) {
     for (const x of [-1.16, 1.16])
       for (const z of [-0.66, 0.61])
         ball(instrument, 0xddb468, x, 0.035, z, 0.043, 0.02, 0.043);
-    const book = group(scene, -0.38, 0.37, -1.83);
+    const book = group(scene, ...stageLayout.book.center);
+    book.scale.setScalar(stageLayout.book.scale);
     book.visible = !lobbyMode && !monochrome;
     book.rotation.set(0.36, Math.PI, 0, 'YXZ');
     box(book, 0x233c4e, 0, -0.055, 0, 2.48, 0.11, 1.58);
     if (!lobbyMode) {
-      box(scene, 0x2b4f57, -0.38, 0.094, -1.83, 2.42, 0.19, 1.1);
-      box(scene, 0x263c4a, -0.38, 0.213, -1.49, 2.42, 0.43, 0.35);
+      box(scene, 0x344e54, 0, 0.22, -2.35, 2.42, 0.44, 1.1);
+      box(scene, 0x344e54, 0, 0.52, -2.03, 2.42, 0.43, 0.35);
     }
     const closed = group(book, 0.58, 0, 0);
     box(closed, 0x653f32, 0, 0.039, 0, 1.18, 0.075, 1.47);
@@ -486,7 +573,7 @@ export default function WorkshopScene(props: Props) {
     for (const z of [-0.52, -0.31, 0.33, 0.55])
       box(closed, 0xab6a45, 0.562, 0.08, z, 0.088, 0.1, 0.061);
     const binding = group(book, 0, 0, 0);
-    box(binding, 0x285062, 0, 0.039, 0, 2.36, 0.075, 1.5);
+    box(binding, 0x528c9c, 0, 0.039, 0, 2.36, 0.075, 1.5);
     for (const side of [-1, 1]) {
       box(binding, 0xd7b182, side * 0.59, 0.076, 0, 1.14, 0.065, 1.459);
       for (const y of [0.058, 0.071, 0.084, 0.097])
@@ -497,27 +584,31 @@ export default function WorkshopScene(props: Props) {
     box(lid, 0x285062, 0.59, 0, 0, 1.19, 0.077, 1.47);
     const leaf = group(binding, 0, 0.121, 0);
     box(leaf, 0xf6e3be, 0.572, 0, 0, 1.144, 0.011, 1.455);
-    const hinge = new THREE.TorusGeometry(0.046, 0.009, 8, 16);
+    const hinge = new THREE.TorusGeometry(0.091, 0.024, 8, 16);
     geometries.add(hinge);
-    for (const z of [-0.57, -0.21, 0.21, 0.57]) {
-      const ring = new THREE.Mesh(hinge, material(0xdab18a));
-      ring.position.set(0, 0.114, z);
+    for (const [index, z] of [-0.57, -0.21, 0.21, 0.57].entries()) {
+      const ring = new THREE.Mesh(
+        hinge,
+        material([0x4b926d, 0xefac58, 0x5a76b1, 0xcf6362][index]),
+      );
+      ring.position.set(0, 0.105, z);
       binding.add(ring);
     }
 
     const station = group(initial.role === 'mute' ? book : instrument, 0, 0, 0);
     const stations: Role[] = ['blind', 'deaf', 'mute'];
     const crew = {
-      blind: { fur: 0x7b553e, suit: 0x376d79, trim: 0xdd8e49 },
-      deaf: { fur: 0x54473d, suit: 0xd89b59, trim: 0x264b69 },
-      mute: { fur: 0x996349, suit: 0x724b58, trim: 0xe5b47f },
+      blind: { fur: 0x885234, suit: 0x305c69, trim: 0xde6c57 },
+      deaf: { fur: 0x704d41, suit: 0xc1834c, trim: 0x9c3e55 },
+      mute: { fur: 0x9e6643, suit: 0x437769, trim: 0xdbc091 },
     } as const;
     for (const [index, role] of stations.entries()) {
       const [x, , z] = seats[role];
       const chair = lobbyMode
         ? group(scene, (index - 1) * 2.66, -1.01, -2.0)
-        : group(scene, x, -1.42, z);
+        : group(scene, x, stageLayout.floor, z);
       chair.rotation.y = lobbyMode ? 0 : Math.atan2(-x, -z);
+      if (!lobbyMode) chair.scale.y = 1.75;
       box(chair, 0x213546, 0, 0.7, 0, 1.1, 0.21, 0.96);
       box(chair, 0x3d6474, 0, 0.82, 0, 1.06, 0.13, 0.9);
       box(chair, 0x2e4e60, 0, 1.33, -0.43, 1.02, 0.87, 0.18);
@@ -533,41 +624,41 @@ export default function WorkshopScene(props: Props) {
         const { fur: skin, suit, trim } = crew[role];
         const [x, , z] = seats[role];
         const yaw = Math.atan2(-x, -z);
-        const root = group(scene, x, 0.1, z);
+        const root = group(scene, x, lobbyMode ? 0.13 : 0.56, z);
         root.rotation.y = yaw;
-        root.scale.setScalar(0.9);
+        root.scale.setScalar(lobbyMode ? 1.03 : 1.04);
         const tail = ball(root, skin, 0.42, 0.19, -0.32, 0.3, 0.062, 0.075);
         tail.rotation.z = 0.62;
         for (const side of [-1, 1]) {
           ball(root, 0x263549, side * 0.25, 0.02, 0.2, 0.26, 0.29, 0.44);
           ball(root, trim, side * 0.25, -0.43, 0.51, 0.17, 0.157, 0.22);
         }
-        ball(root, suit, 0, 0.55, 0, 0.49, 0.57, 0.36);
-        ball(root, trim, 0, 0.91, 0.149, 0.39, 0.103, 0.29);
-        box(root, 0xe8c693, 0, 0.51, 0.363, 0.034, 0.52, 0.031);
-        const pocket = box(root, trim, 0.235, 0.46, 0.348, 0.22, 0.19, 0.037);
-        pocket.rotation.y = 0.27;
-        const head = group(root, 0, 1.38, 0.085);
-        for (const i of [-1, 0]) {
+        ball(root, suit, 0, 0.51, 0, 0.5, 0.55, 0.404);
+        ball(root, color.cream, 0, 0.51, 0.374, 0.325, 0.306, 0.072);
+        const sash = box(root, trim, -0.11, 0.66, 0.435, 0.12, 0.39, 0.026);
+        sash.rotation.z = -0.43;
+        box(root, 0x364453, 0.14, 0.48, 0.441, 0.112, 0.082, 0.025);
+        const head = group(root, 0, 1.43, 0.14);
+        for (const i of [-1, 0, 1]) {
           const tuft = ball(
             head,
             skin,
-            i * 0.17,
-            0.61 - Math.abs(i) * 0.046,
-            0.06,
-            0.133,
-            0.158,
-            0.09,
+            i * 0.12 + 0.07,
+            0.63 - Math.abs(i) * 0.085,
+            0.01,
+            0.14,
+            0.17 - Math.abs(i) * 0.035,
+            0.11,
           );
           tuft.rotation.z = -0.4 - i * 0.21;
         }
-        ball(head, skin, 0, 0, 0, 0.64, 0.62, 0.49);
+        ball(head, skin, 0, 0, 0, 0.663, 0.635, 0.51);
         for (const side of [-1, 1]) {
-          ball(head, skin, side * 0.61, 0.084, -0.023, 0.221, 0.236, 0.147);
-          ball(head, 0xd39874, side * 0.646, 0.082, 0.081, 0.136, 0.151, 0.063);
+          ball(head, skin, side * 0.64, 0.084, -0.023, 0.235, 0.262, 0.151);
+          ball(head, 0xd39874, side * 0.688, 0.082, 0.081, 0.142, 0.172, 0.063);
+          ball(head, 0xcfa181, side * 0.22, 0.009, 0.395, 0.25, 0.28, 0.13);
         }
-        ball(head, 0xe1ab7e, 0, -0.019, 0.353, 0.493, 0.387, 0.173);
-        ball(head, 0xf1c49e, 0, -0.174, 0.441, 0.361, 0.205, 0.143);
+        ball(head, 0xf3ca9d, 0, -0.169, 0.459, 0.393, 0.223, 0.155);
         const eyes = [-1, 1].map((side) => {
           const eyeset = group(head, side * 0.19, 0.117, 0.474);
           ball(eyeset, 0xffeedc, 0, 0, 0, 0.119, 0.138, 0.05);
@@ -608,11 +699,15 @@ export default function WorkshopScene(props: Props) {
         );
         if (role === 'blind') {
           ball(head, trim, 0, 0.133, 0.429, 0.56, 0.216, 0.174);
-          ball(head, color.dark, 0, 0.13, 0.49, 0.505, 0.175, 0.137);
+          ball(head, 0xa33e4e, 0, 0.13, 0.49, 0.505, 0.175, 0.137);
+          for (const side of [-1, 1])
+            ball(head, trim, side * 0.589, 0.124, 0.19, 0.072, 0.091, 0.23);
         }
         if (role === 'mute') {
-          const scarf = ball(head, trim, 0, -0.24, 0.53, 0.39, 0.112, 0.097);
-          scarf.rotation.z = -0.1;
+          const scarf = box(head, trim, 0, -0.226, 0.569, 0.65, 0.217, 0.145);
+          scarf.rotation.z = -0.08;
+          box(head, 0x8f7869, 0, -0.239, 0.652, 0.36, 0.023, 0.016).rotation.z =
+            -0.08;
         }
         if (role === 'deaf') {
           const band = new THREE.TorusGeometry(0.654, 0.04, 8, 22, Math.PI);
@@ -657,16 +752,19 @@ export default function WorkshopScene(props: Props) {
     });
     const shapeHand = (
       { fingers, thumb }: ReturnType<typeof makeHand>,
-      shape: 'rest' | 'open' | 'point' | 'thumb' | number,
+      shape: 'rest' | 'open' | 'point' | 'thumb' | 'middle' | number,
       weight: number,
     ) => {
-      fingers.forEach((finger, index) => {
+      fingers.forEach(({ base, middle, tip }, index) => {
         const extended =
           shape === 'open' ||
           (shape === 'point' && index === 0) ||
+          (shape === 'middle' && index === 1) ||
           (typeof shape === 'number' && shape > index);
-        finger.rotation.x = 0.48 + weight * ((extended ? 0.06 : 1.65) - 0.48);
-        finger.rotation.y = extended ? (index - 1.5) * 0.13 * weight : 0;
+        base.rotation.x = 0.38 + weight * ((extended ? 0.06 : 0.92) - 0.38);
+        base.rotation.y = extended ? (index - 1.5) * 0.13 * weight : 0;
+        middle.rotation.x = extended ? 0.06 : 0.39 + weight * 0.49;
+        tip.rotation.x = extended ? 0.04 : 0.18 + weight * 0.35;
       });
       thumb.rotation.z = shape === 'thumb' ? -0.9 * weight : 0;
       thumb.rotation.y =
@@ -687,7 +785,6 @@ export default function WorkshopScene(props: Props) {
       previous: undefined as Layer | undefined,
     }));
     const narrowTarget = new THREE.Vector3();
-    const closeEye = new THREE.Vector3();
     const closeTarget = new THREE.Vector3();
     const keysByPanel = new Map<string, SceneButton>();
     const avatarTargets = avatars.map(({ role, head }) => {
@@ -721,6 +818,7 @@ export default function WorkshopScene(props: Props) {
     let hovered: string | undefined;
     let held: string | undefined;
     let sliding: SceneButton | undefined;
+    let dragStarted = 0;
     let pointer:
       | { id: number; x: number; y: number; yaw: number; pitch: number }
       | undefined;
@@ -784,6 +882,8 @@ export default function WorkshopScene(props: Props) {
         1 - ((e.clientY - rect.top) / rect.height) * 2,
       );
       ray.setFromCamera(point, camera);
+      const obstruction =
+        ray.intersectObject(lidBlocker, false)[0]?.distance ?? Infinity;
       const direct = ray.intersectObjects(
         [
           ...Array.from(keys.values(), ({ target }) => target),
@@ -791,7 +891,7 @@ export default function WorkshopScene(props: Props) {
         ],
         false,
       )[0];
-      if (direct) return direct;
+      if (direct) return direct.distance < obstruction ? direct : undefined;
       const { view, inspectModule } = live.current;
       if (e.pointerType === 'touch' && view === 'machine') {
         let distance = 22;
@@ -806,6 +906,7 @@ export default function WorkshopScene(props: Props) {
           )
             continue;
           const center = target.getWorldPosition(narrowTarget);
+          if (center.distanceTo(ray.ray.origin) >= obstruction) continue;
           const position = center.clone();
           center.project(camera);
           const delta = Math.hypot(
@@ -819,7 +920,8 @@ export default function WorkshopScene(props: Props) {
         }
         if (nearest) return nearest;
       }
-      return ray.intersectObjects(bayTargets, false)[0];
+      const bay = ray.intersectObjects(bayTargets, false)[0];
+      return bay && bay.distance < obstruction ? bay : undefined;
     };
     const setContact = (id: string, point: THREE.Vector3) => {
       const key = keys.get(id);
@@ -847,6 +949,10 @@ export default function WorkshopScene(props: Props) {
         face.modules[inspectModule]?.panel?.family === 'M30'
       )
         sliding = start;
+      if (start?.drag && !start.disabled) {
+        sliding = start;
+        dragStarted = performance.now();
+      }
       canvas.setPointerCapture(e.pointerId);
     };
     const onMove = (e: PointerEvent) => {
@@ -856,7 +962,14 @@ export default function WorkshopScene(props: Props) {
       ) {
         held = undefined;
         if (live.current.view === 'seat') {
-          yaw = pointer.yaw - (e.clientX - pointer.x) * 0.007;
+          const yawLimit = THREE.MathUtils.degToRad(
+            stageLayout.seats[initial.role].yaw,
+          );
+          yaw = THREE.MathUtils.clamp(
+            pointer.yaw - (e.clientX - pointer.x) * 0.007,
+            -yawLimit,
+            yawLimit,
+          );
           pitch = THREE.MathUtils.clamp(
             pointer.pitch + (e.clientY - pointer.y) * 0.007,
             -1.6,
@@ -865,8 +978,8 @@ export default function WorkshopScene(props: Props) {
           lookAngles.theta = seatAngles.theta + yaw;
           lookAngles.phi = THREE.MathUtils.clamp(
             seatAngles.phi + pitch,
-            0.17,
-            Math.PI - 0.17,
+            THREE.MathUtils.degToRad(65),
+            THREE.MathUtils.degToRad(150),
           );
           seatLook.setFromSpherical(lookAngles).add(seated);
         }
@@ -895,6 +1008,28 @@ export default function WorkshopScene(props: Props) {
     const onUp = (e: PointerEvent) => {
       if (pointer?.id !== e.pointerId) return;
       const intersection = hit(e);
+      if (sliding?.drag && sliding.module !== undefined) {
+        const elapsed = performance.now() - dragStarted;
+        const surface = moduleMounts[sliding.module];
+        const floor = surface.getWorldPosition(narrowTarget);
+        const drop = ray.ray.intersectPlane(
+          new THREE.Plane(new THREE.Vector3(0, 1, 0), -floor.y),
+          reachedAt,
+        );
+        if (
+          drop &&
+          elapsed <= 2000 &&
+          Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y) > 6
+        ) {
+          const { x, z } = surface.worldToLocal(drop.clone());
+          if (Math.abs(x) <= 0.3 && z >= -0.44 && z <= 0.39) {
+            setContact(sliding.id, drop);
+            sliding.drag(1 - THREE.MathUtils.clamp((z + 0.44) / 0.68, 0, 1));
+          }
+        }
+        onCancel();
+        return;
+      }
       const target = intersection?.object;
       const id = target?.userData.id as string | undefined;
       const seat = target?.userData.seat as Role | undefined;
@@ -1055,6 +1190,7 @@ export default function WorkshopScene(props: Props) {
         const layer: Layer | undefined = layers[index];
         if (!layer) return;
         const signature = JSON.stringify([
+          p.palette,
           layer.buttons.map(({ disabled, ...button }) => ({
             ...button,
             disabled: button.shape === 'edge' ? disabled : undefined,
@@ -1075,12 +1211,13 @@ export default function WorkshopScene(props: Props) {
           mount.previous?.detents,
         );
         for (const item of layer.text)
-          mount.root.add(worldText(item, monochrome));
+          mount.root.add(worldText(item, monochrome, p.palette));
         for (const button of layer.buttons) {
           const key = worldButton(
             button,
             mount.previous?.buttons.find(({ id }) => id === button.id),
             monochrome,
+            p.palette,
           );
           key.target.userData.id = button.id;
           mount.root.add(key.root);
@@ -1180,6 +1317,9 @@ export default function WorkshopScene(props: Props) {
       lastFrame = frame;
       const p = live.current;
       t += dt;
+      key.intensity = p.powerInterrupted
+        ? 0.25 + (p.reduced ? 0 : 0.14 * Math.sin(t * 21))
+        : 2.4;
       if (p !== previousProps) {
         try {
           rebuild(p);
@@ -1236,15 +1376,33 @@ export default function WorkshopScene(props: Props) {
       }
       const heldSign = playingGesture ? handPose(playingGesture.sign) : null;
       const duration =
-        heldSign?.kind === 'count' && heldSign.count > 10 ? 3 : 2.2;
-      if (t - signAt >= duration) {
-        playingGesture = queue.shift();
+        playingGesture?.startedAt !== undefined
+          ? 1.75
+          : heldSign?.kind === 'count' && heldSign.count > 10
+            ? 3
+            : 2.2;
+      const elapsedSign = (signal?: Signal) =>
+        signal?.startedAt === undefined
+          ? t - signAt
+          : Math.max(0, (Date.now() - signal.startedAt) / 1000);
+      if (elapsedSign(playingGesture) >= duration) {
+        do {
+          playingGesture = queue.shift();
+        } while (
+          playingGesture?.startedAt !== undefined &&
+          elapsedSign(playingGesture) >= 1.75
+        );
         if (playingGesture) signAt = t;
       }
-      const age = t - signAt;
+      const age = elapsedSign(playingGesture);
       const pose = playingGesture ? handPose(playingGesture.sign) : null;
       const weight = gestureWeight(
-        age / (pose?.kind === 'count' && pose.count > 10 ? 3 : 2.2),
+        age /
+          (playingGesture?.startedAt !== undefined
+            ? 1.75
+            : pose?.kind === 'count' && pose.count > 10
+              ? 3
+              : 2.2),
         p.reduced,
       );
       if (p.active !== page) {
@@ -1272,7 +1430,13 @@ export default function WorkshopScene(props: Props) {
         const pose = currentPose;
         const age = poseAge;
         const kind = pose?.kind;
-        const twin = kind === 'both' || kind === 'sun' || kind === 'count';
+        const twin =
+          kind === 'both' ||
+          kind === 'sun' ||
+          kind === 'middle' ||
+          kind === 'thumbs-up' ||
+          kind === 'thumbs-down' ||
+          (pose?.kind === 'count' && pose.count > 5);
         const raised = Boolean(kind && (twin || side === 1));
         const direction = kind === 'left' ? -1 : kind === 'right' ? 1 : 0;
         const count = pose?.kind === 'count' ? pose.count : 0;
@@ -1282,17 +1446,24 @@ export default function WorkshopScene(props: Props) {
             ? side === 1
               ? Math.min(beat, 5)
               : Math.max(Math.min(beat - 5, 5), 0)
-            : direction ||
-                kind === 'up' ||
-                kind === 'down' ||
-                kind === 'point' ||
-                kind === 'moon'
-              ? 'point'
-              : kind === 'thumbs-up' || kind === 'thumbs-down'
-                ? 'thumb'
-                : 'open';
+            : kind === 'middle'
+              ? 'middle'
+              : kind === 'confused'
+                ? 2
+                : direction ||
+                    kind === 'up' ||
+                    kind === 'down' ||
+                    kind === 'point' ||
+                    kind === 'quiet' ||
+                    kind === 'moon'
+                  ? 'point'
+                  : kind === 'thumbs-up' || kind === 'thumbs-down'
+                    ? 'thumb'
+                    : 'open';
         const wave =
-          kind === 'wave' && !p.reduced ? Math.sin(age * 20) * 0.26 : 0;
+          (kind === 'wave' || kind === 'confused') && !p.reduced
+            ? Math.sin(age * 20) * 0.26
+            : 0;
         const wrist =
           kind === 'thumbs-down'
             ? Math.PI
@@ -1302,7 +1473,7 @@ export default function WorkshopScene(props: Props) {
         return {
           raised,
           shape,
-          direction,
+          direction: kind === 'quiet' ? -0.45 : direction,
           wrist,
           pitch:
             kind === 'down'
@@ -1311,7 +1482,9 @@ export default function WorkshopScene(props: Props) {
                 ? -0.98
                 : kind === 'up' || kind === 'sun'
                   ? -2.03
-                  : -1.66,
+                  : kind === 'quiet'
+                    ? -1.94
+                    : -1.66,
         } as const;
       };
 
@@ -1333,19 +1506,14 @@ export default function WorkshopScene(props: Props) {
       const touch = gestureWeight((t - touchAt) * 2, p.reduced);
       const mount = moduleMounts[p.inspectModule];
       const inspection =
-        p.view === 'machine' && mount
-          ? {
-              eye: closeEye.set(
-                machine.position.x + mount.parent!.position.x,
-                1.47,
-                machine.position.z + mount.parent!.position.z + 0.78,
-              ),
-              target: closeTarget.set(
-                machine.position.x + mount.parent!.position.x,
-                0.29,
-                machine.position.z + mount.parent!.position.z + 0.035,
-              ),
-            }
+        (p.view === 'machine' ||
+          (p.view === 'instrument' && p.face.modules.length > 0)) &&
+        mount
+          ? closeTarget.set(
+              machine.position.x + mount.parent!.position.x,
+              0.29,
+              machine.position.z + mount.parent!.position.z,
+            )
           : p.view === 'book' || p.view === 'instrument'
             ? viewpoints[p.view]
             : undefined;
@@ -1353,12 +1521,12 @@ export default function WorkshopScene(props: Props) {
         !inspection && p.view !== 'seat'
           ? avatars.find(({ role }) => role === p.view)
           : undefined;
-      desiredEye.copy(inspection?.eye ?? seated);
+      desiredEye.copy(seated);
       if (inspection) {
-        desiredLook.copy(inspection.target);
+        desiredLook.copy(inspection);
       } else if (companion) {
         desiredLook.copy(companion.root.position);
-        desiredLook.y = 1.17;
+        desiredLook.y = 2.01;
       } else {
         desiredLook.copy(seatLook);
       }
@@ -1368,23 +1536,23 @@ export default function WorkshopScene(props: Props) {
       camera.lookAt(cameraLook);
       const fov =
         p.view === 'book'
-          ? 50
+          ? 36
           : p.view === 'machine'
-            ? 43
+            ? 31
             : p.view === 'seat' && p.role !== 'blind'
               ? 56
-              : 49;
+              : 55;
       const horizontal =
         p.view === 'book'
-          ? 1.4
+          ? 0.94
           : p.view === 'machine'
-            ? 1.39
+            ? 0.86
             : p.view === 'instrument'
-              ? 1.24
+              ? 0.9
               : p.view === 'seat'
                 ? p.role === 'blind'
-                  ? (caseWidth + 0.96) / 3.82
-                  : (caseWidth + 0.48) / 4.22
+                  ? (caseWidth + 0.6) / 5.2
+                  : 1.07
                 : 1.07;
       const fitted = THREE.MathUtils.radToDeg(
         2 * Math.atan(horizontal / (2 * camera.aspect)),
@@ -1459,7 +1627,7 @@ export default function WorkshopScene(props: Props) {
           playingGesture?.from === role ? weight * (1 - reaction) : 0;
         const acting = role === 'blind' ? touch : 0;
         const amplitude = p.reduced ? 0 : 1;
-        root.position.y = 0.1 + amplitude * 0.013 * Math.sin(t * 2 + i);
+        root.position.y = 0.56 + amplitude * 0.013 * Math.sin(t * 2 + i);
         const [x, , z] = playingGesture
           ? seats[playingGesture.to]
           : seats[p.role];
@@ -1472,7 +1640,7 @@ export default function WorkshopScene(props: Props) {
         head.rotation.z = amplitude * 0.027 * Math.sin(t * 1.6 + i);
         head.rotation.x = 0.14 * acting - 0.12 * expressive;
         mouth.scale.y =
-          p.talking && role === 'deaf'
+          p.speakers?.includes(role) || (p.talking && role === 'deaf')
             ? 0.048 + amplitude * 0.032 * Math.abs(Math.sin(t * 24))
             : 0.04;
         for (const eye of eyes)
@@ -1595,6 +1763,6 @@ export default function WorkshopScene(props: Props) {
       materials.forEach((mat) => mat.dispose());
       renderer.dispose();
     };
-  }, [lobbyMode, props.role]);
+  }, [airborne, lobbyMode, props.role]);
   return <div ref={host} aria-hidden='true' className={styles.canvas} />;
 }

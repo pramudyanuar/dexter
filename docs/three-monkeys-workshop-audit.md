@@ -28,7 +28,7 @@ The V8 lobby layout stages the crew behind one table. Roster changes fill the se
 
 Manual starts with the rulebook open. Hands renders the case and reachable controls without drawing the book in its outline view.
 
-The opening campaign case and Practice use Cable, Piano, and Color Slider from the supplied Dexter-authored `example-v5-2048` edition. The ZIP's `fixtures/manual_examples.json` supplies their lookup values. Their boards and printed instructions use those same values. The rule fixture is an independent demonstration edition. The rest of the ZIP catalogue still needs integration.
+Campaign uses all 35 candidate rows from V8. Practice includes Cable, Piano, and Color Slider. The full authored catalog uses lookup values from V8's `fixtures/manual_examples.json` in the server and the rulebook. See the [implementation status](../RECREATION_STATUS.md) for the scope of verification and open V8 requirements.
 
 The scene checks use a single Strict room with three Chromium clients. Camera and control checks cover pitch, cursor-directed zoom, zoom release, gesture-wheel access, and book navigation. Rulebook isolation must hold in both the role-filtered payload and the in-scene controls.
 

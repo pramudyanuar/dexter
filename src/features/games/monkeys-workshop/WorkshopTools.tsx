@@ -6,8 +6,10 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  CircleHelp,
   Hand,
   Hash,
+  MicOff,
   Moon,
   MousePointer2,
   Repeat2,
@@ -20,7 +22,12 @@ import * as React from 'react';
 import styles from './tools.module.css';
 
 import { handPose } from './gestures';
-import { rulebookInstruction, type Rules } from './shared';
+import {
+  mazeWalls,
+  rulebookInstruction,
+  rulebookSpread,
+  type Rules,
+} from './shared';
 
 const glyphs = {
   count: Hash,
@@ -35,9 +42,14 @@ const glyphs = {
   moon: Moon,
   both: Repeat2,
   wave: Hand,
+  quiet: MicOff,
+  middle: Hand,
+  confused: CircleHelp,
 };
 
 import { signalGroups } from './signal-groups';
+
+export const gestureIcon = (sign: string) => glyphs[handPose(sign).kind];
 
 export function WorkshopSignals({
   title,
@@ -105,7 +117,7 @@ export function WorkshopSignals({
         )}
         <div className={styles.choices} role='group' aria-label={title}>
           {section.signs.map((sign) => {
-            const Icon = glyphs[handPose(sign).kind];
+            const Icon = gestureIcon(sign);
             return (
               <button
                 type='button'
@@ -126,6 +138,64 @@ export function WorkshopSignals({
         </p>
       )}
     </section>
+  );
+}
+
+export function RulebookMaps({ maps }: { maps: string[] }) {
+  return (
+    <div className='grid grid-cols-2 gap-3'>
+      {maps.map((map, index) => (
+        <figure key={index}>
+          <figcaption>Map {index + 1}</figcaption>
+          <svg
+            viewBox='-0.2 -0.2 6.4 5.4'
+            aria-label={'Maze map ' + (index + 1)}
+            role='img'
+          >
+            <path
+              fill='none'
+              stroke='currentColor'
+              strokeWidth='0.1'
+              d={mazeWalls(map)
+                .map(
+                  ([x, y, x2, y2]) => 'M' + x + ' ' + y + 'L' + x2 + ' ' + y2,
+                )
+                .join(' ')}
+            />
+          </svg>
+        </figure>
+      ))}
+    </div>
+  );
+}
+
+export function RulebookTable({
+  table,
+}: {
+  table: NonNullable<ReturnType<typeof rulebookSpread>['table']>;
+}) {
+  return (
+    <table className='w-full text-center'>
+      <thead>
+        <tr>
+          {table.headers.map((column) => (
+            <th key={column} scope='col'>
+              {column}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {table.rows.map(([row, ...cells]) => (
+          <tr key={row}>
+            <th scope='row'>{row}</th>
+            {cells.map((cell, index) => (
+              <td key={table.headers[index + 1]}>{cell}</td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -152,6 +222,7 @@ export function WorkshopBook({
   const trigger = React.useRef<HTMLButtonElement>(null);
   const previous = demo ? 'Halaman sebelumnya' : 'Previous page';
   const next = demo ? 'Halaman berikutnya' : 'Next page';
+  const instruction = rulebookSpread(rulebookInstruction(rules));
   return (
     <section
       className={styles.book}
@@ -229,7 +300,12 @@ export function WorkshopBook({
         </p>
         <article className={styles.page} key={active}>
           <h3>{titles[active]}</h3>
-          <p>{rulebookInstruction(rules)}</p>
+          <p>{instruction.text}</p>
+          {instruction.notes && <p>{instruction.notes}</p>}
+          {instruction.table && <RulebookTable table={instruction.table} />}
+          {instruction.maps.length > 0 && (
+            <RulebookMaps maps={instruction.maps} />
+          )}
         </article>
       </div>
     </section>

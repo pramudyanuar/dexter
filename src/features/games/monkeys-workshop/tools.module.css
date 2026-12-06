@@ -342,6 +342,20 @@
   color: #dfd5ba;
   background: #425342;
 }
+.stage .orbit[data-emotes='true'] .orbitItem {
+  display: grid;
+  place-items: center;
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0.3rem;
+  border: 2px solid #72584a;
+  border-radius: 50%;
+  color: #354b56;
+  background: #fff5de;
+}
+.stage .orbit[data-emotes='true'] .orbitItem[aria-pressed='true'] {
+  background: #ffd576;
+}
 .wheelChoices {
   display: flex;
   flex-wrap: wrap;

@@ -3,17 +3,33 @@ import {
   type Clue,
   type Control,
   type Family,
+  type HazardFamily,
   PIANO_NOTES,
 } from './shared';
 
 type Variant = [rule: string, target: number[]];
+export interface PuzzleStage {
+  clue: Clue;
+  target: number[];
+  tactile?: string;
+  probe?: number;
+  glyphs?: string[];
+}
 export type Draft = [
   control: Control,
   size: number,
   limit: number,
   clue: Omit<Clue, 'badge'>,
   alternatives: [Variant, Variant?],
-  extra?: { walls?: number[]; links?: [number, number][]; origin?: number },
+  extra?: {
+    walls?: number[];
+    links?: [number, number][];
+    origin?: number;
+    stages?: PuzzleStage[];
+    tactile?: string;
+    retryStage?: boolean;
+    codes?: string[];
+  },
 ];
 
 export const range = (n: number) => Array.from({ length: n }, (_, i) => i);
@@ -44,7 +60,16 @@ const numbers = (items: number[]) => items.map((i) => String(i + 1));
 
 type Expansion = Exclude<
   Family,
-  AuthoredFamily | 'M01' | 'M02' | 'M03' | 'M04' | 'M05' | 'M06' | 'M07' | 'M08'
+  | AuthoredFamily
+  | HazardFamily
+  | 'M01'
+  | 'M02'
+  | 'M03'
+  | 'M04'
+  | 'M05'
+  | 'M06'
+  | 'M07'
+  | 'M08'
 >;
 
 export const expansion: Record<

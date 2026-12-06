@@ -1,0 +1,317 @@
+[
+  {
+    "id": "1-1",
+    "map": "minivan",
+    "seconds": 150,
+    "strikes": 1,
+    "kinds": ["M28"],
+    "hazards": [],
+    "reward": 1500
+  },
+  {
+    "id": "1-2",
+    "map": "minivan",
+    "seconds": 150,
+    "strikes": 1,
+    "kinds": ["M30"],
+    "hazards": [],
+    "reward": 1500
+  },
+  {
+    "id": "1-3",
+    "map": "minivan",
+    "seconds": 150,
+    "strikes": 3,
+    "kinds": ["M28", "M30"],
+    "hazards": [],
+    "reward": 1500
+  },
+  {
+    "id": "1-4",
+    "map": "minivan",
+    "seconds": 180,
+    "strikes": 3,
+    "kinds": ["M30", "M31"],
+    "hazards": ["M43"],
+    "reward": 1500
+  },
+  {
+    "id": "1-5",
+    "map": "minivan",
+    "seconds": 180,
+    "strikes": 3,
+    "kinds": ["M28", "M32"],
+    "hazards": ["M43"],
+    "reward": 1500
+  },
+  {
+    "id": "1-6",
+    "map": "minivan",
+    "seconds": 210,
+    "strikes": 3,
+    "kinds": ["M32", "M28", "M30", "M31"],
+    "hazards": ["M44"],
+    "reward": 1750
+  },
+  {
+    "id": "1-7",
+    "map": "minivan",
+    "seconds": 210,
+    "strikes": 3,
+    "kinds": ["E", "M39"],
+    "hazards": ["M43"],
+    "reward": 1750
+  },
+  {
+    "id": "1-8",
+    "map": "minivan",
+    "seconds": 210,
+    "strikes": 3,
+    "kinds": ["E", "M29"],
+    "hazards": ["M44"],
+    "reward": 1750
+  },
+  {
+    "id": "1-9",
+    "map": "minivan",
+    "seconds": 210,
+    "strikes": 3,
+    "kinds": ["E", "M33"],
+    "hazards": ["M45"],
+    "reward": 1750
+  },
+  {
+    "id": "1-10",
+    "map": "minivan",
+    "seconds": 240,
+    "strikes": 3,
+    "kinds": ["M39", "M29"],
+    "hazards": ["M45"],
+    "reward": 1750
+  },
+  {
+    "id": "1-11",
+    "map": "minivan",
+    "seconds": 240,
+    "strikes": 3,
+    "kinds": ["M", "M33"],
+    "hazards": ["M45", "M43"],
+    "reward": 2000
+  },
+  {
+    "id": "1-12",
+    "map": "minivan",
+    "seconds": 210,
+    "strikes": 3,
+    "kinds": ["E", "M42"],
+    "hazards": ["M44"],
+    "reward": 2000
+  },
+  {
+    "id": "1-13",
+    "map": "minivan",
+    "seconds": 240,
+    "strikes": 3,
+    "kinds": ["M", "M42"],
+    "hazards": ["M44", "M43"],
+    "reward": 2000
+  },
+  {
+    "id": "1-14",
+    "map": "minivan",
+    "seconds": 210,
+    "strikes": 3,
+    "kinds": ["E", "M38"],
+    "hazards": ["M45"],
+    "reward": 2000
+  },
+  {
+    "id": "1-15",
+    "map": "minivan",
+    "seconds": 240,
+    "strikes": 3,
+    "kinds": ["M", "M38"],
+    "hazards": ["M43", "M45"],
+    "reward": 2000
+  },
+  {
+    "id": "2-1",
+    "map": "plane",
+    "seconds": 150,
+    "strikes": 3,
+    "kinds": ["M36", "M29"],
+    "hazards": ["M43"],
+    "reward": 2250
+  },
+  {
+    "id": "2-2",
+    "map": "plane",
+    "seconds": 180,
+    "strikes": 3,
+    "kinds": ["M36", "M39"],
+    "hazards": ["M43", "M45"],
+    "reward": 2250
+  },
+  {
+    "id": "2-3",
+    "map": "plane",
+    "seconds": 180,
+    "strikes": 3,
+    "kinds": ["E", "M36", "M35"],
+    "hazards": ["M45"],
+    "reward": 2250
+  },
+  {
+    "id": "2-4",
+    "map": "plane",
+    "seconds": 240,
+    "strikes": 3,
+    "kinds": ["M35", "M42"],
+    "hazards": ["M44"],
+    "reward": 2250
+  },
+  {
+    "id": "2-5",
+    "map": "plane",
+    "seconds": 240,
+    "strikes": 3,
+    "kinds": ["M35", "M37"],
+    "hazards": ["M44", "M45"],
+    "reward": 2250
+  },
+  {
+    "id": "2-6",
+    "map": "plane",
+    "seconds": 240,
+    "strikes": 3,
+    "kinds": ["M37", "M35", "M28"],
+    "hazards": ["M44", "M43"],
+    "reward": 2500
+  },
+  {
+    "id": "2-7",
+    "map": "plane",
+    "seconds": 240,
+    "strikes": 3,
+    "kinds": ["M37", "M34", "M35"],
+    "hazards": ["M44", "M46"],
+    "reward": 2500
+  },
+  {
+    "id": "2-8",
+    "map": "plane",
+    "seconds": 270,
+    "strikes": 3,
+    "kinds": ["M", "M", "M41"],
+    "hazards": ["M46", "M44"],
+    "reward": 2500
+  },
+  {
+    "id": "2-9",
+    "map": "plane",
+    "seconds": 270,
+    "strikes": 3,
+    "kinds": ["M", "M42", "M41"],
+    "hazards": ["M46"],
+    "reward": 2500
+  },
+  {
+    "id": "2-10",
+    "map": "plane",
+    "seconds": 270,
+    "strikes": 3,
+    "kinds": ["E", "M29", "M38"],
+    "hazards": ["M46"],
+    "reward": 2500
+  },
+  {
+    "id": "2-11",
+    "map": "plane",
+    "seconds": 270,
+    "strikes": 3,
+    "kinds": ["M", "M35", "M38"],
+    "hazards": ["M46", "M45"],
+    "reward": 3000
+  },
+  {
+    "id": "2-12",
+    "map": "plane",
+    "seconds": 270,
+    "strikes": 3,
+    "kinds": ["E", "M40"],
+    "hazards": ["M46", "M43"],
+    "reward": 3000
+  },
+  {
+    "id": "2-13",
+    "map": "plane",
+    "seconds": 300,
+    "strikes": 3,
+    "kinds": ["E", "M", "M40"],
+    "hazards": ["M46", "M46"],
+    "reward": 3000
+  },
+  {
+    "id": "2-14",
+    "map": "plane",
+    "seconds": 300,
+    "strikes": 3,
+    "kinds": ["E", "E", "M", "H"],
+    "hazards": ["M43", "M46"],
+    "reward": 3000
+  },
+  {
+    "id": "2-15",
+    "map": "plane",
+    "seconds": 300,
+    "strikes": 3,
+    "kinds": ["E", "M", "M", "H"],
+    "hazards": ["M44", "M46"],
+    "reward": 3000
+  },
+  {
+    "id": "2-16",
+    "map": "plane",
+    "seconds": 300,
+    "strikes": 3,
+    "kinds": ["M", "M", "M", "H"],
+    "hazards": ["M46", "M45"],
+    "reward": 3000
+  },
+  {
+    "id": "2-17",
+    "map": "plane",
+    "seconds": 300,
+    "strikes": 3,
+    "kinds": ["M", "M", "H", "H"],
+    "hazards": ["M44", "M46"],
+    "reward": 3000
+  },
+  {
+    "id": "2-18",
+    "map": "plane",
+    "seconds": 300,
+    "strikes": 3,
+    "kinds": ["M", "H", "H", "H"],
+    "hazards": ["M46", "M44"],
+    "reward": 3000
+  },
+  {
+    "id": "2-19",
+    "map": "plane",
+    "seconds": 300,
+    "strikes": 3,
+    "kinds": ["H", "H", "H", "H"],
+    "hazards": ["M46", "M44"],
+    "reward": 3000
+  },
+  {
+    "id": "2-20",
+    "map": "plane",
+    "seconds": 300,
+    "strikes": 3,
+    "kinds": ["H", "H", "H", "H"],
+    "hazards": ["M46", "M45"],
+    "reward": 3000
+  }
+]
