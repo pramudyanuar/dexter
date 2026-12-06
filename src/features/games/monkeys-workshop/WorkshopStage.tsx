@@ -70,6 +70,7 @@ export default function WorkshopStage(props: StageProps) {
   const wheelTitle = React.useRef<HTMLHeadingElement>(null);
   const lastFocused = React.useRef<HTMLButtonElement>(null);
   const holding = React.useRef(false);
+  const selectedGesture = React.useRef<string | undefined>(undefined);
   const wheelId = React.useId();
   const marks = props.clue?.marks.length ?? 0;
   React.useEffect(() => {
@@ -113,10 +114,14 @@ export default function WorkshopStage(props: StageProps) {
     ? recent
     : (group?.signs.slice(page * pageSize, (page + 1) * pageSize) ?? []);
   const canSignal = Boolean(props.channels?.length || recent.length);
+  const chooseGesture = (sign: string | undefined) => {
+    selectedGesture.current = sign;
+    setChoice(sign);
+  };
   const closeWheel = () => {
     holding.current = false;
     setWheel(false);
-    setChoice(undefined);
+    chooseGesture(undefined);
     trigger.current?.focus({ preventScroll: true });
   };
   const toggleWheel = () => {
@@ -153,7 +158,7 @@ export default function WorkshopStage(props: StageProps) {
       onKeyUp={(event) => {
         if (event.key.toLowerCase() === 'e' && holding.current) {
           event.preventDefault();
-          sendEmote(choice);
+          sendEmote(selectedGesture.current);
         }
       }}
       onKeyDown={(event) => {
@@ -366,7 +371,7 @@ export default function WorkshopStage(props: StageProps) {
                       setChannel(index);
                       setCategory('');
                       setPage(0);
-                      setChoice(undefined);
+                      chooseGesture(undefined);
                     }}
                   >
                     {label}
@@ -388,7 +393,7 @@ export default function WorkshopStage(props: StageProps) {
                   Math.round((angle * items.length) / (2 * Math.PI)) %
                   items.length;
                 const sign = items[sector];
-                setChoice(
+                chooseGesture(
                   Math.hypot(x, y) < width * 0.11 || typeof sign !== 'string'
                     ? undefined
                     : sign,
@@ -428,7 +433,7 @@ export default function WorkshopStage(props: StageProps) {
                           sendEmote(item);
                           return;
                         }
-                        setChoice(item);
+                        chooseGesture(item);
                         return;
                       }
                       setReplayed((previous) => ({
@@ -481,7 +486,7 @@ export default function WorkshopStage(props: StageProps) {
                     onClick={() => {
                       setCategory(id);
                       setPage(0);
-                      setChoice(undefined);
+                      chooseGesture(undefined);
                     }}
                   >
                     {label}
@@ -493,7 +498,7 @@ export default function WorkshopStage(props: StageProps) {
                     aria-label='More gestures'
                     onClick={() => {
                       setPage((page + 1) % pageCount);
-                      setChoice(undefined);
+                      chooseGesture(undefined);
                     }}
                   >
                     <ArrowRight size={17} />

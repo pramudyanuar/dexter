@@ -10,6 +10,38 @@ jest.mock('../WorkshopViewport', () => ({
   default: () => <canvas aria-label='First-person view' tabIndex={0} />,
 }));
 
+it('commits the selected V8 gesture on E release and cancels with no selection', () => {
+  const send = jest.fn();
+  render(
+    <WorkshopStage
+      role='blind'
+      active={0}
+      labels={[]}
+      layout={[]}
+      bookOpen={false}
+      setBookOpen={jest.fn()}
+      focus={jest.fn()}
+      operate={jest.fn()}
+      channels={[{ label: 'Emotes', signs: ['Point', '1'], send }]}
+      signals={[]}
+      reduced
+      phase='playing'
+      talking={false}
+      onUnavailable={jest.fn()}
+    />,
+  );
+  const canvas = screen.getByLabelText('First-person view');
+  fireEvent.keyDown(canvas, { key: 'e' });
+  fireEvent.keyUp(canvas, { key: 'e' });
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.keyDown(canvas, { key: 'e' });
+  fireEvent.click(screen.getByRole('button', { name: 'Point', exact: true }));
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.keyUp(canvas, { key: 'e' });
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledWith('Point');
+});
+
 it('supports Manual shortcuts on the canvas and leaves the panel selector alone', () => {
   function Scene() {
     const [active, setActive] = React.useState(0);
