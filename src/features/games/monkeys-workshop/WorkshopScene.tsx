@@ -608,7 +608,7 @@ export default function WorkshopScene(props: Props) {
         ? group(scene, (index - 1) * 2.66, -1.01, -2.0)
         : group(scene, x, stageLayout.floor, z);
       chair.rotation.y = lobbyMode ? 0 : Math.atan2(-x, -z);
-      if (!lobbyMode) chair.scale.y = 1.75;
+      if (!lobbyMode) chair.scale.y = 2.65;
       box(chair, 0x213546, 0, 0.7, 0, 1.1, 0.21, 0.96);
       box(chair, 0x3d6474, 0, 0.82, 0, 1.06, 0.13, 0.9);
       box(chair, 0x2e4e60, 0, 1.33, -0.43, 1.02, 0.87, 0.18);
@@ -629,9 +629,25 @@ export default function WorkshopScene(props: Props) {
         root.scale.setScalar(lobbyMode ? 1.03 : 1.04);
         const tail = ball(root, skin, 0.42, 0.19, -0.32, 0.3, 0.062, 0.075);
         tail.rotation.z = 0.62;
+        if (!lobbyMode) {
+          ball(root, suit, 0, -0.5, -0.04, 0.38, 0.76, 0.32);
+          ball(root, 0x263549, 0, -1.36, -0.02, 0.39, 0.47, 0.36);
+        }
         for (const side of [-1, 1]) {
-          ball(root, 0x263549, side * 0.25, 0.02, 0.2, 0.26, 0.29, 0.44);
-          ball(root, trim, side * 0.25, -0.43, 0.51, 0.17, 0.157, 0.22);
+          const hip = lobbyMode ? 0.02 : -1.53;
+          ball(root, 0x263549, side * 0.25, hip, 0.26, 0.26, 0.28, 0.44);
+          if (!lobbyMode)
+            ball(root, suit, side * 0.25, hip - 0.36, 0.48, 0.14, 0.39, 0.15);
+          ball(
+            root,
+            trim,
+            side * 0.25,
+            hip - (lobbyMode ? 0.45 : 0.68),
+            0.55,
+            0.17,
+            0.157,
+            0.22,
+          );
         }
         ball(root, suit, 0, 0.51, 0, 0.5, 0.55, 0.404);
         ball(root, color.cream, 0, 0.51, 0.374, 0.325, 0.306, 0.072);
@@ -1305,8 +1321,8 @@ export default function WorkshopScene(props: Props) {
         elapsed += frame - lastFrame;
         samples++;
         if (samples === 45) {
-          if (elapsed / samples > 32 && quality > 1) {
-            quality = Math.max(1, quality - 0.2);
+          if (elapsed / samples > 32 && quality > 0.8) {
+            quality = Math.max(0.8, quality - 0.15);
             renderer.setPixelRatio(quality);
             resize();
           }
