@@ -94,8 +94,9 @@ function drawSchematic(
   ctx.roundRect(24, y, width, height, 12);
   ctx.stroke();
   if (item.diagramKind === 'M28') {
-    for (const x of [0.19, 0.36, 0.53, 0.7]) {
-      const cx = 24 + x * width;
+    const cables = item.diagram?.filter(({ shape }) => shape === 'cable') ?? [];
+    for (const [index] of cables.entries()) {
+      const cx = 24 + width * (0.12 + (0.65 * (index + 0.5)) / cables.length);
       const top = y + height * 0.22;
       const bottom = y + height * 0.78;
       ctx.beginPath();
@@ -112,6 +113,24 @@ function drawSchematic(
     return;
   }
   const scale = Math.min(width / 2.6, height / 1.6);
+  for (const { shape, vertical, x, z, radius } of item.diagramDetents ?? []) {
+    const cx = w / 2 + x * scale;
+    const cy = y + height / 2 + z * scale;
+    const travel = radius * scale;
+    ctx.beginPath();
+    if (shape === 'slider') {
+      const sx = vertical ? 4 : travel;
+      const sz = vertical ? travel : 4;
+      ctx.roundRect(cx - sx, cy - sz, sx * 2, sz * 2, 4);
+      ctx.moveTo(cx + 6, cy);
+      ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+    } else {
+      ctx.arc(cx, cy, travel, 0, Math.PI * 2);
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx, cy - travel * 0.74);
+    }
+    ctx.stroke();
+  }
   for (const part of item.diagram ?? []) {
     const x = w / 2 + part.x * scale;
     const z = y + height / 2 + part.z * scale;
@@ -144,6 +163,10 @@ export function worldText(
     ctx.roundRect(2, 2, w - 4, h - 4, 12);
     ctx.fill();
     ctx.stroke();
+    const hasDiagram =
+      item.diagram?.length ||
+      item.diagramDetents?.length ||
+      item.diagramKind === 'M28';
     if (heading) {
       ctx.textAlign = 'center';
       ctx.fillStyle = ruleInk;
@@ -153,7 +176,6 @@ export function worldText(
         ctx.fillText(line, w / 2, 35 + index * 25, w - 38),
       );
       const diagramTop = 42 + title.length * 25;
-      const hasDiagram = item.diagram?.length || item.diagramKind === 'M28';
       const diagramHeight = text.length > 220 ? 68 : 95;
       if (hasDiagram) drawSchematic(ctx, item, w, diagramTop, diagramHeight);
       const bodyTop = diagramTop + (hasDiagram ? diagramHeight + 13 : 4);
@@ -209,7 +231,7 @@ export function worldText(
         });
       });
     }
-    if (!heading && item.diagram?.length) {
+    if (!heading && hasDiagram) {
       drawSchematic(ctx, item, w, h / 3, h / 3);
     }
     if (item.maps?.length) {

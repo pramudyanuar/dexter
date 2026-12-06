@@ -136,6 +136,33 @@ it('opens the book by its cover and advances to the next panel at the outside ed
   expect(props.focus).toHaveBeenCalledWith(1);
 });
 
+it('illustrates the installed cable count and the reference slider track', () => {
+  const cable = generate('M28', 0, 3, () => 0.41);
+  const slider = generate('M43', 1, 3, () => 0.41);
+  const manual: StationProps = {
+    ...props,
+    role: 'mute',
+    layout: [cable.panel],
+    bookSections: [cable.panel, slider.panel],
+    bookOpen: true,
+    rules: cable.rules,
+  };
+
+  expect(
+    stationFace(manual, state).text[0].diagram?.filter(
+      ({ shape }) => shape === 'cable',
+    ),
+  ).toHaveLength(cable.panel.size);
+  const spread = stationFace(
+    { ...manual, active: 1, rules: slider.rules },
+    state,
+  ).text[0];
+  expect(spread.heading).toBe('Rising Slider');
+  expect(spread.diagramDetents).toEqual([
+    { shape: 'slider', vertical: true, x: 0, z: -0.1, radius: 0.34 },
+  ]);
+});
+
 it('keeps pending switch inputs in place and disables operation', () => {
   const { panel } = generate('M18', 0, 2, () => 0.41);
   const controls = (locked: boolean) =>

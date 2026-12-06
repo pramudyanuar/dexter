@@ -18,9 +18,10 @@ The implementation uses the supplied V8 package's authored rules and layout. The
 - Development preview at `http://127.0.0.1:3131/games/monkeys`.
 - Targeted Jest suites cover the Workshop, room mutations and signaling. Relevant fixtures and tests live in [Workshop](src/features/games/monkeys-workshop), [Workshop tests](src/features/games/monkeys-workshop/__tests__) and [signaling tests](src/app/api/rooms/__tests__/signal.test.ts).
 - Local production build passed with Webpack. The browser preview used the development server and Chromium software rendering.
-- Focused Jest verification passed 371 tests across 16 suites.
+- Focused Jest verification passed 382 tests across 17 suites, including the voice-hook check for send-only transceivers.
 - Chromium completed Cable, Piano and Color Slider through 3D controls with a mouse and emulated touch. A separate Strict case completed four Direction stages and an 11-move Maze route from authorized inputs.
 - Three Chromium clients each clicked Ready before the host started, with no microphone permission needed. A separate three-client run used a synthetic microphone. All three permitted calls negotiated one-way media, their receiving peers recorded inbound audio, and send-only peers recorded no inbound audio.
 - Chromium accepted a Point gesture on release of E and projected it to a sighted teammate. A live Role Swap moved all three roles, kept the case, updated the viewport, and rejected an action from the previous role assignment.
+- In a single Strict room, Chromium turned through all nineteen illustrated manual spreads and confirmed each module appeared once. Cable drawings use the pictured panel's cable count. Slider and dial drawings use the mount geometry, without showing live settings.
 - On Chromium SwiftShader at 1440 × 900, 24 samples per seat gave median frame intervals of 167 ms for Hands, 233 ms for Manual, and 167 ms for Eyes & Voice. Other tabs were frozen during measurement. This software renderer missed the V8 target. Integrated GPU measurements are still open.
 - The original V8 matrix has 590 scenarios. Remaining entries require verified recordings or reproducible tests. A passing focused suite does not establish parity or clear the full release matrix.

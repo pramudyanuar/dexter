@@ -67,6 +67,10 @@ export interface SceneText {
   heading?: string;
   active?: boolean;
   diagram?: readonly DiagramPart[];
+  diagramDetents?: readonly Pick<
+    Detent,
+    'shape' | 'vertical' | 'x' | 'z' | 'radius'
+  >[];
   diagramKind?: PanelProfile['family'];
   maps?: string[];
   table?: ReturnType<typeof rulebookSpread>['table'];
@@ -554,7 +558,18 @@ export function stationFace(
       };
       const schematic =
         modules[p.active] ?? (template && moduleFace(p, template, false));
-      const diagram = schematic?.buttons.filter(({ control }) => control);
+      const diagram = schematic?.buttons.filter(
+        ({ control, shape }) => control && shape !== 'detent',
+      );
+      const diagramDetents = schematic?.detents.map(
+        ({ shape, vertical, x, z, radius }) => ({
+          shape,
+          vertical,
+          x,
+          z,
+          radius,
+        }),
+      );
       text.push(
         {
           x: -0.587,
@@ -570,6 +585,7 @@ export function stationFace(
             ? 'Use a numbered tab to open its module.'
             : book.text,
           diagram: authored && !p.bookIndex ? diagram : undefined,
+          diagramDetents: authored && !p.bookIndex ? diagramDetents : undefined,
           diagramKind: p.bookIndex ? undefined : section?.family,
           style: 'paper',
         },
@@ -579,10 +595,11 @@ export function stationFace(
           width: 1.116,
           depth: 1.45,
           diagram: authored || p.bookIndex ? undefined : diagram,
+          diagramDetents: authored || p.bookIndex ? undefined : diagramDetents,
           maps: p.bookIndex ? undefined : book.maps,
           table: p.bookIndex ? undefined : book.table,
           heading: p.bookIndex
-            ? 'Installed modules'
+            ? 'All modules'
             : book.notes
               ? 'Reference'
               : undefined,
