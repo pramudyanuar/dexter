@@ -13,3 +13,17 @@ export function iceServers(): RTCIceServer[] {
   }
   return servers;
 }
+
+export function turnTlsServers(): RTCIceServer[] {
+  return iceServers().flatMap((server) => {
+    const urls = [server.urls]
+      .flat()
+      .filter((url) =>
+        /^turns:(?:\[[\da-f:]+\]|[\w.-]+):443(?:\?transport=tcp)?$/i.test(
+          url.trim(),
+        ),
+      )
+      .map((url) => url.trim());
+    return urls.length ? [{ ...server, urls }] : [];
+  });
+}

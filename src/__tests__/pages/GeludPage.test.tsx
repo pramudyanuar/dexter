@@ -69,7 +69,13 @@ it('automatically retries saving the result and shows one result when saved', as
       banner: 'BIMA MENANG!',
     };
     await act(async () =>
-      onMessage(JSON.stringify({ type: 'state', state, events: {} })),
+      onMessage(
+        JSON.stringify({
+          type: 'state',
+          state,
+          events: { hit: false, blocked: false, special: false, ko: false },
+        }),
+      ),
     );
     expect(moveOrThrow).toHaveBeenCalledWith(
       { winner: 1, match: 3 },
