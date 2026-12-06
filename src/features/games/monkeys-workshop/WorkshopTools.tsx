@@ -41,6 +41,7 @@ const glyphs = {
   sun: Sun,
   moon: Moon,
   both: Repeat2,
+  repeat: Repeat2,
   wave: Hand,
   quiet: MicOff,
   middle: Hand,

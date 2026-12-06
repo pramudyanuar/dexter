@@ -28,6 +28,7 @@ import {
   maintainHazard,
   viewHazard,
 } from './chaos';
+import { emoteDuration } from './gestures';
 
 export const WORKSHOP_GRACE = 30_000;
 const START_DELAY = 3_000;
@@ -552,7 +553,10 @@ export function moveWorkshop(
     const to: Role = role === 'deaf' ? 'mute' : 'deaf';
     if (typeof move.sign !== 'string' || !EMOTES.includes(move.sign))
       return fail('Unknown emote.');
-    if (s.sentAt[seat] >= 0 && now - s.sentAt[seat] < 1950)
+    const last = s.signals.findLast((signal) => signal.from === role);
+    const cooldown =
+      last?.startedAt === undefined ? 1950 : emoteDuration(last.sign) + 120;
+    if (s.sentAt[seat] >= 0 && now - s.sentAt[seat] < cooldown)
       return fail('Wait for the current gesture to finish.', 429);
     return {
       ...s,
@@ -804,7 +808,7 @@ export function viewWorkshop(
     signals: s.signals.filter((sig) =>
       sig.startedAt !== undefined
         ? (role === 'deaf' || role === 'mute' || sig.from === role) &&
-          now - sig.startedAt <= 2100
+          now - sig.startedAt < emoteDuration(sig.sign)
         : sig.to === role || sig.from === role,
     ),
     event: role ? s.event : null,

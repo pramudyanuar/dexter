@@ -1,7 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import * as React from 'react';
 
-import { gestureWeight, handPose } from '../gestures';
+import {
+  emoteDuration,
+  emoteWeight,
+  gestureWeight,
+  handPose,
+} from '../gestures';
 import WorkshopStage from '../WorkshopStage';
 import { WorkshopBook, WorkshopSignals } from '../WorkshopTools';
 
@@ -161,4 +166,14 @@ it('distinguishes gesture shapes and holds a readable reduced-motion pose', () =
   expect(gestureWeight(0.92, false)).toBeCloseTo(0.5);
   expect(gestureWeight(0.01, true)).toBe(1);
   expect(gestureWeight(1, true)).toBe(0);
+});
+
+it('uses the authored timing and distinct pose for Repeat', () => {
+  expect(handPose('Repeat')).toEqual({ kind: 'repeat' });
+  expect(emoteDuration('Repeat')).toBe(1820);
+  expect(emoteWeight('Repeat', 80, false)).toBe(0);
+  expect(emoteWeight('Repeat', 230, false)).toBeCloseTo(0.5);
+  expect(emoteWeight('Repeat', 1560, false)).toBe(1);
+  expect(emoteWeight('Repeat', 1690, false)).toBeCloseTo(0.5);
+  expect(emoteWeight('Repeat', 1820, true)).toBe(0);
 });

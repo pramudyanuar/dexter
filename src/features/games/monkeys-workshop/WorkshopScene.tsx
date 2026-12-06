@@ -8,7 +8,12 @@ import styles from './tools.module.css';
 import type { Role } from '@/features/games/logic/monkeys-config';
 
 import { cabinWindow } from './cabin-window';
-import { gestureWeight, handPose } from './gestures';
+import {
+  emoteDuration,
+  emoteWeight,
+  gestureWeight,
+  handPose,
+} from './gestures';
 import { caseSlots, stageLayout } from './scene-layout';
 import type { Cabin, Signal } from './shared';
 import type { SceneButton, stationFace } from './station-face';
@@ -1390,37 +1395,31 @@ export default function WorkshopScene(props: Props) {
         signAt = t;
         lastReplay = p.replay.count;
       }
-      const heldSign = playingGesture ? handPose(playingGesture.sign) : null;
-      const duration =
-        playingGesture?.startedAt !== undefined
-          ? 1.75
-          : heldSign?.kind === 'count' && heldSign.count > 10
-            ? 3
-            : 2.2;
       const elapsedSign = (signal?: Signal) =>
         signal?.startedAt === undefined
           ? t - signAt
           : Math.max(0, (Date.now() - signal.startedAt) / 1000);
-      if (elapsedSign(playingGesture) >= duration) {
+      const durationOf = (signal?: Signal) =>
+        signal?.startedAt !== undefined
+          ? emoteDuration(signal.sign) / 1000
+          : signal && Number(signal.sign) > 10
+            ? 3
+            : 2.2;
+      if (elapsedSign(playingGesture) >= durationOf(playingGesture)) {
         do {
           playingGesture = queue.shift();
         } while (
           playingGesture?.startedAt !== undefined &&
-          elapsedSign(playingGesture) >= 1.75
+          elapsedSign(playingGesture) >= durationOf(playingGesture)
         );
         if (playingGesture) signAt = t;
       }
       const age = elapsedSign(playingGesture);
       const pose = playingGesture ? handPose(playingGesture.sign) : null;
-      const weight = gestureWeight(
-        age /
-          (playingGesture?.startedAt !== undefined
-            ? 1.75
-            : pose?.kind === 'count' && pose.count > 10
-              ? 3
-              : 2.2),
-        p.reduced,
-      );
+      const weight =
+        playingGesture?.startedAt !== undefined
+          ? emoteWeight(playingGesture.sign, age * 1000, p.reduced)
+          : gestureWeight(age / durationOf(playingGesture), p.reduced);
       if (p.active !== page) {
         pageDirection = Math.sign(p.active - page);
         page = p.active;
@@ -1449,6 +1448,7 @@ export default function WorkshopScene(props: Props) {
         const twin =
           kind === 'both' ||
           kind === 'sun' ||
+          kind === 'repeat' ||
           kind === 'middle' ||
           kind === 'thumbs-up' ||
           kind === 'thumbs-down' ||
@@ -1470,6 +1470,7 @@ export default function WorkshopScene(props: Props) {
                     kind === 'up' ||
                     kind === 'down' ||
                     kind === 'point' ||
+                    kind === 'repeat' ||
                     kind === 'quiet' ||
                     kind === 'moon'
                   ? 'point'
@@ -1480,12 +1481,16 @@ export default function WorkshopScene(props: Props) {
           (kind === 'wave' || kind === 'confused') && !p.reduced
             ? Math.sin(age * 20) * 0.26
             : 0;
+        const circle =
+          kind === 'repeat' && !p.reduced ? (age - 0.36) * 10 : null;
         const wrist =
           kind === 'thumbs-down'
             ? Math.PI
             : kind === 'thumbs-up'
               ? -0.86
-              : -direction * 0.88 + wave;
+              : -direction * 0.88 +
+                wave +
+                (circle === null ? 0 : side * 0.18 * Math.sin(circle));
         return {
           raised,
           shape,
@@ -1500,7 +1505,8 @@ export default function WorkshopScene(props: Props) {
                   ? -2.03
                   : kind === 'quiet'
                     ? -1.94
-                    : -1.66,
+                    : -1.66 +
+                      (circle === null ? 0 : side * 0.15 * Math.cos(circle)),
         } as const;
       };
 
@@ -1644,15 +1650,20 @@ export default function WorkshopScene(props: Props) {
         const acting = role === 'blind' ? touch : 0;
         const amplitude = p.reduced ? 0 : 1;
         root.position.y = 0.56 + amplitude * 0.013 * Math.sin(t * 2 + i);
-        const [x, , z] = playingGesture
-          ? seats[playingGesture.to]
-          : seats[p.role];
-        const facing = Math.atan2(x - root.position.x, z - root.position.z);
-        const delta = Math.atan2(
-          Math.sin(facing - yaw),
-          Math.cos(facing - yaw),
-        );
-        root.rotation.y = yaw + delta * expressive;
+        root.rotation.y = yaw;
+        if (
+          playingGesture &&
+          playingGesture.startedAt === undefined &&
+          expressive
+        ) {
+          const [x, , z] = seats[playingGesture.to];
+          const facing = Math.atan2(x - root.position.x, z - root.position.z);
+          const delta = Math.atan2(
+            Math.sin(facing - yaw),
+            Math.cos(facing - yaw),
+          );
+          root.rotation.y += delta * expressive;
+        }
         head.rotation.z = amplitude * 0.027 * Math.sin(t * 1.6 + i);
         head.rotation.x = 0.14 * acting - 0.12 * expressive;
         mouth.scale.y =

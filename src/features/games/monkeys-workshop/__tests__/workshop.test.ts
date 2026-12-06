@@ -286,6 +286,38 @@ it('rotates all roles atomically and invalidates actions from the prior assignme
   expect(blind.observed).toBeUndefined();
 });
 
+it('expires an emote at the authored end and enforces the neutral interval', () => {
+  const config = sanitizeMonkeys({ mode: 'custom', roles: 'host' });
+  const settings = workshopOptions({ assist: false })!;
+  const armed = armWorkshop(
+    beginWorkshop(3, config, settings, rng(93), now),
+    now,
+  );
+  const startedAt = armed.startsAt;
+  const playing = tickWorkshop(armed, startedAt, [])!;
+  const deaf = playing.roles.indexOf('deaf');
+  const blind = playing.roles.indexOf('blind');
+  const mute = playing.roles.indexOf('mute');
+  const move = { t: 'emote', sign: 'Quiet', module: 0, round: playing.round };
+  const posed = moveWorkshop(
+    playing,
+    deaf,
+    { ...move, id: 'first' },
+    startedAt,
+  );
+
+  expect(viewWorkshop(posed, blind, startedAt).signals).toHaveLength(0);
+  expect(viewWorkshop(posed, mute, startedAt + 1579).signals).toHaveLength(1);
+  expect(viewWorkshop(posed, mute, startedAt + 1580).signals).toHaveLength(0);
+  expect(() =>
+    moveWorkshop(posed, deaf, { ...move, id: 'second' }, startedAt + 1699),
+  ).toThrow('Wait for the current gesture');
+  expect(
+    moveWorkshop(posed, deaf, { ...move, id: 'second' }, startedAt + 1700)
+      .signals,
+  ).toHaveLength(2);
+});
+
 it('opens the next Endless case immediately and carries the remaining clock', () => {
   const config = sanitizeMonkeys({ mode: 'endless', roles: 'host' });
   const initial = armWorkshop(

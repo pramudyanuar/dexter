@@ -10,6 +10,8 @@ export function handPose(sign: string) {
       return { kind: 'middle' } as const;
     case 'Confused':
       return { kind: 'confused' } as const;
+    case 'Repeat':
+      return { kind: 'repeat' } as const;
     case 'Yes':
     case 'On':
     case 'Confirm':
@@ -47,12 +49,45 @@ export function handPose(sign: string) {
     case 'Mirror rows':
     case 'Mirror columns':
     case 'Double':
-    case 'Repeat':
     case 'Cut':
       return { kind: 'both' } as const;
     default:
       return { kind: 'wave' } as const;
   }
+}
+
+const countTiming = [100, 240, 1150, 260] as const;
+const reactionTiming = new Map<
+  string,
+  readonly [number, number, number, number]
+>([
+  ['Quiet', [100, 270, 950, 260]],
+  ['Middle finger', [90, 230, 900, 260]],
+  ['Confused', [120, 300, 1000, 300]],
+  ['Yes', [100, 270, 1000, 260]],
+  ['No', [100, 270, 1000, 260]],
+  ['Repeat', [100, 260, 1200, 260]],
+  ['Point', [80, 220, 1250, 250]],
+]);
+
+export function emoteDuration(sign: string) {
+  const [anticipation, raise, hold, lower] =
+    reactionTiming.get(sign) ?? countTiming;
+  return anticipation + raise + hold + lower;
+}
+
+export function emoteWeight(sign: string, elapsed: number, reduced: boolean) {
+  const [anticipation, raise, hold, lower] =
+    reactionTiming.get(sign) ?? countTiming;
+  const peak = anticipation + raise;
+  const end = peak + hold + lower;
+  if (elapsed < 0 || elapsed >= end) return 0;
+  if (reduced) return 1;
+  const amount = Math.max(
+    0,
+    Math.min(1, (elapsed - anticipation) / raise, (end - elapsed) / lower),
+  );
+  return amount * amount * (3 - 2 * amount);
 }
 
 export function gestureWeight(age: number, reduced: boolean) {
