@@ -209,7 +209,11 @@ export default function useVoice(
           // the Blind Monkey is (back) on the line: ring them with a fresh offer
           if (!mic) return;
           const next = open();
-          mic.getAudioTracks().forEach((t) => next.addTrack(t, mic!));
+          for (const track of mic.getAudioTracks())
+            next.addTransceiver(track, {
+              direction: 'sendonly',
+              streams: [mic],
+            });
           const offer = await next.createOffer();
           await next.setLocalDescription(offer);
           setStatus('connecting');

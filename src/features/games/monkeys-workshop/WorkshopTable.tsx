@@ -585,7 +585,10 @@ export default function WorkshopTable({
             rules={role === 'mute' && playing ? manual : undefined}
             timer={
               role === 'deaf' && view.remaining !== null
-                ? clockText(clock)
+                ? clockText(clock) +
+                  (view.strikes !== null && view.strikeLimit !== null
+                    ? ` · ${Math.max(0, view.strikeLimit - view.strikes)} HP`
+                    : '')
                 : undefined
             }
             locked={disabled}
