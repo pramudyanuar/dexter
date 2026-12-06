@@ -35,7 +35,7 @@ it('commits the selected V8 gesture on E release and cancels with no selection',
   fireEvent.keyUp(canvas, { key: 'e' });
   expect(send).not.toHaveBeenCalled();
   fireEvent.keyDown(canvas, { key: 'e' });
-  fireEvent.click(screen.getByRole('button', { name: 'Point', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'Point' }));
   expect(send).not.toHaveBeenCalled();
   fireEvent.keyUp(canvas, { key: 'e' });
   expect(send).toHaveBeenCalledTimes(1);
