@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 import { drawCablePage } from './cable-art';
+import { drawModulePage } from './module-art';
 import { mazeWalls } from './shared';
 import type { SceneButton, SceneText } from './station-face';
 
@@ -47,7 +48,14 @@ function plane(map: THREE.CanvasTexture, width: number, depth: number) {
 }
 
 export function silhouetteMaterial() {
-  return new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false });
+  return new THREE.MeshBasicMaterial({
+    color: 0x000000,
+    toneMapped: false,
+    // Let coplanar contours win the depth test while keeping objects opaque.
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
+  });
 }
 
 export function outline(geometry: THREE.BufferGeometry, color: number) {
@@ -59,6 +67,18 @@ export function outline(geometry: THREE.BufferGeometry, color: number) {
 
 const ruleInk = '#273540';
 const pencil = '#53636a';
+const digitDots = [
+  [2, 4, 5],
+  [1],
+  [1, 2],
+  [1, 4],
+  [1, 4, 5],
+  [1, 5],
+  [1, 2, 4],
+  [1, 2, 4, 5],
+  [1, 2, 5],
+  [2, 4],
+];
 export type Palette = 'standard' | 'red-green' | 'blue-yellow';
 const palettes: Record<Palette, Readonly<Record<string, string>>> = {
   standard: {
@@ -93,6 +113,8 @@ function drawSchematic(
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.roundRect(24, y, width, height, 12);
+  ctx.fillStyle = '#dbddd1';
+  ctx.fill();
   ctx.stroke();
   const scale = Math.min(width / 2.6, height / 1.6);
   for (const { shape, vertical, x, z, radius } of item.diagramDetents ?? []) {
@@ -111,6 +133,8 @@ function drawSchematic(
       ctx.moveTo(cx, cy);
       ctx.lineTo(cx, cy - travel * 0.74);
     }
+    ctx.fillStyle = shape === 'slider' ? '#afc1a9' : '#b4baa9';
+    ctx.fill();
     ctx.stroke();
   }
   for (const part of item.diagram ?? []) {
@@ -124,7 +148,15 @@ function drawSchematic(
     } else {
       ctx.roundRect(x - span / 2, z - depth / 2, span, depth, 2);
     }
+    ctx.fillStyle = part.shape === 'piano' ? '#faf8ee' : '#f2ecda';
+    ctx.fill();
     ctx.stroke();
+    if (w >= 440 && part.label && part.label.length <= 3) {
+      ctx.fillStyle = ruleInk;
+      ctx.textAlign = 'center';
+      ctx.font = '800 ' + Math.min(19, depth * 0.56) + 'px system-ui';
+      ctx.fillText(part.label, x, z + depth * 0.14, span - 3);
+    }
   }
 }
 
@@ -135,6 +167,30 @@ export function worldText(
 ) {
   const { width, depth, text, heading, style, active } = item;
   const inkSwatches = palettes[palette] ?? palettes.standard;
+  if (monochrome && style !== 'lamp') {
+    const relief = new THREE.Group();
+    if (style === 'tactile') {
+      const digits = text.match(/\d/g) ?? [];
+      relief.position.set(item.x, 0.068, item.z + 0.04);
+      digits.forEach((digit, index) => {
+        for (const dot of digitDots[Number(digit)]) {
+          const bump = new THREE.Mesh(
+            new THREE.SphereGeometry(0.017, 10, 6),
+            silhouetteMaterial(),
+          );
+          bump.position.set(
+            (index - (digits.length - 1) / 2) * 0.18 +
+              (dot > 3 ? 0.034 : -0.034),
+            0,
+            (((dot - 1) % 3) - 1) * 0.045,
+          );
+          bump.add(outline(bump.geometry, 0xd4d4d4));
+          relief.add(bump);
+        }
+      });
+    }
+    return relief;
+  }
   if (style === 'lamp') {
     const mount = new THREE.Group();
     mount.position.set(item.x, 0.05, item.z);
@@ -165,11 +221,18 @@ export function worldText(
     }
     return mount;
   }
-  const cablePage = style === 'paper' && item.diagramKind === 'M28';
-  const { ctx, map, w, h } = texture(width, depth, cablePage ? 740 : 240);
+  const illustratedPage =
+    style === 'paper' &&
+    item.diagramKind &&
+    Number(item.diagramKind.slice(1)) >= 28;
+  const { ctx, map, w, h } = texture(width, depth, illustratedPage ? 740 : 240);
   ctx.textBaseline = 'middle';
-  if (cablePage) {
+  if (illustratedPage && item.diagramKind === 'M28') {
     drawCablePage(ctx, w, h, item, inkSwatches);
+  } else if (illustratedPage) {
+    drawModulePage(ctx, w, h, item, inkSwatches, () =>
+      drawSchematic(ctx, item, 440, 111, 211),
+    );
   } else if (style === 'paper') {
     ctx.fillStyle = '#fcf9ec';
     ctx.strokeStyle = '#a6c0be';
@@ -416,6 +479,7 @@ export function worldButton(
     fill = '#ffe4ab',
     frame?: string,
   ) => {
+    if (monochrome) return new THREE.Object3D();
     const { ctx, map, w: tw, h: th } = texture(w, d);
     if (frame) {
       ctx.strokeStyle = frame;
@@ -618,7 +682,8 @@ export function worldButton(
       break;
     }
     case 'nameplate':
-      block(actuator, on ? 0x5e6444 : 0x1d3439, width, 0.04, depth, 0.043);
+      if (!monochrome)
+        block(actuator, on ? 0x5e6444 : 0x1d3439, width, 0.04, depth, 0.043);
       target = hit(width, 0.07, depth, 0.053);
       print(
         actuator,
@@ -708,7 +773,8 @@ export function worldButton(
     ease: number,
     disabled = false,
   ) => {
-    highlight.visible = (focused && !disabled) || (monochrome && on);
+    highlight.visible =
+      (focused && !disabled) || (monochrome && on && shape !== 'nameplate');
     if (shape === 'switch') {
       const angle = on ? -0.62 : 0.62;
       actuator.rotation.x = THREE.MathUtils.lerp(

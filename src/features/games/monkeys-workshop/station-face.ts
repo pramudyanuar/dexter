@@ -61,7 +61,8 @@ export interface SceneText {
   z: number;
   width: number;
   depth: number;
-  style?: 'title' | 'display' | 'paper' | 'indicator' | 'timer' | 'lamp';
+  style?:
+    'title' | 'display' | 'paper' | 'indicator' | 'timer' | 'lamp' | 'tactile';
   tint?: string;
   gauge?: number;
   heading?: string;
@@ -77,6 +78,7 @@ export interface SceneText {
 }
 
 interface DiagramPart {
+  label: string;
   x: number;
   z: number;
   width: number;
@@ -159,7 +161,16 @@ function moduleFace(p: StationProps, panel: Panel, live: boolean) {
     p.operate(panel.id, action, index, value);
   };
   const face = panelFace(panel);
-  if (live && panel.tactile) label(panel.tactile, 0.47, 1.37, 0.14);
+  if (live && panel.tactile) {
+    text.push({
+      text: panel.tactile,
+      x: 0,
+      z: 0.47,
+      width: 1.37,
+      depth: 0.14,
+      style: 'tactile',
+    });
+  }
   const action = (
     entry: PanelAction,
     shape: ControlShape,
@@ -391,7 +402,14 @@ function moduleFace(p: StationProps, panel: Panel, live: boolean) {
     );
   const status = live && !panel.solved ? face.status : undefined;
   if (status) label(status, 0.34, 2.11, 0.115);
-  return { buttons, text, detents, status, panel: live ? panel : undefined };
+  return {
+    family: panel.family,
+    buttons,
+    text,
+    detents,
+    status,
+    panel: live ? panel : undefined,
+  };
 }
 
 export function stationFace(
@@ -496,10 +514,10 @@ export function stationFace(
         (p.role === 'blind' ? 'Panel ' + (index + 1) : name) +
         (profile.solved ? ' · Solved' : ''),
       label:
-        (p.role === 'blind'
-          ? 'Panel ' + (index + 1)
-          : 'Panel ' + (index + 1) + ' · ' + profile.family) +
-        (profile.solved ? '  ✓' : current ? '  •' : ''),
+        p.role === 'blind'
+          ? ''
+          : FAMILIES[profile.family] +
+            (profile.solved ? '  ✓' : current ? '  •' : ''),
       shape: 'nameplate',
       x: 0,
       z: -0.565,
@@ -615,8 +633,7 @@ export function stationFace(
           diagramDetents: authored || p.bookIndex ? undefined : diagramDetents,
           maps: p.bookIndex ? undefined : book.maps,
           table: p.bookIndex ? undefined : book.table,
-          diagramKind:
-            !p.bookIndex && section?.family === 'M28' ? 'M28' : undefined,
+          diagramKind: !p.bookIndex && authored ? section.family : undefined,
           heading: p.bookIndex
             ? 'All modules'
             : book.notes

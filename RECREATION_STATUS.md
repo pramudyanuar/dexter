@@ -25,7 +25,15 @@ The audited entry is `/games/monkeys`. Next.js and React run the game UI. Three.
 - Eye-seat screenshots cover one through six installed modules. The case has fitted caps around the cartridge rows. Multi-module rooms keep the inherited clue console and non-Cable faceplates while those designs await review.
 - The automated role check covers the active Cable snapshots and relevant accessibility targets. The canonical Cable instruction string is absent from the production browser chunks. Full bundle/shader inspection, all-gesture readability, real players relaying the solve, and release stress testing remain open. Procedural meshes and materials remain subject to visual review.
 
-V10 requires visual approval of the Cable slice before production of the other 18 faceplates and spreads. Existing V8 modules are available for tray and regression testing. G3 expansion and G4 release are pending.
+The owner approved the Cable slice and requested a label-free Blind view and more articulated gestures.
+
+### G3 module rollout and gesture verification
+
+- All 19 families have one illustrated spread per module. The other 18 spreads use purpose-built diagrams for their controls and lookup tables. The booklet draws from the same authorized Manual data as the text reader, with the V8 rule edition and server validation preserved. The case uses the existing physical controls with fitted faceplates.
+- The Blind scene shows opaque black shapes, neutral outlines, and the player's light glove. Printed bay numbers are hidden in the scene. Accessible bay names and raised tactile cues remain available. Chromium captures at 720p, 1080p, and 1440p show normal, inspect, and zoom views. The nine sampled scene crops contain zero colored pixels.
+- Character gestures animate the shoulders, elbows, wrists, and fingers. Strict clips use separate clocks per character. Chromium captured a numbered clip from each role as seen by a sighted teammate. A regression test covers overlapping clips from two speakers.
+- Three Chromium clients completed a Strict Cable round after one wrong physical cut. A separate run used physical bay clicks to switch between Direction and Maze and solve both without a strike. Chromium opened every Manual spread and captured each module. Local captures are available under `three-monkeys-qa/v10-hands-review`, `three-monkeys-qa/v10-gesture-motion`, and `three-monkeys-qa/v10-all-manual-spreads`.
+- G4 still requires the full acceptance matrices, gesture readability from every seat, playthroughs with human voice relay, and cross-device stress and performance checks. The owner's preview is local.
 
 ## V8 gameplay and verification baseline
 

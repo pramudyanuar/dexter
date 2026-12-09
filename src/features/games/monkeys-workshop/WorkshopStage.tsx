@@ -259,6 +259,7 @@ export default function WorkshopStage(props: StageProps) {
         {((view === 'book' && props.bookOpen && face.book) ||
           view === 'machine' ||
           view === 'instrument') &&
+          props.role !== 'blind' &&
           props.labels.length > 1 && (
             <select
               className={styles.moduleSelect}
@@ -323,8 +324,8 @@ export default function WorkshopStage(props: StageProps) {
           <div>
             {face.text
               .filter(
-                ({ style, text, maps }) =>
-                  style === 'paper' && (text || maps?.length),
+                ({ style, text, maps, table }) =>
+                  style === 'paper' && (text || maps?.length || table),
               )
               .map(({ heading, text, x, z, maps, table }) => (
                 <section key={x + ':' + z}>
@@ -520,7 +521,11 @@ export default function WorkshopStage(props: StageProps) {
         </div>
       )}
       {face.status && (
-        <p key={face.status} role='status' className={styles.sceneStatus}>
+        <p
+          key={face.status}
+          role='status'
+          className={props.role === 'blind' ? 'sr-only' : styles.sceneStatus}
+        >
           {face.status}
         </p>
       )}

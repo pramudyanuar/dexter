@@ -8,12 +8,7 @@ import styles from './tools.module.css';
 import type { Role } from '@/features/games/logic/monkeys-config';
 
 import { cabinWindow } from './cabin-window';
-import {
-  emoteDuration,
-  emoteWeight,
-  gestureWeight,
-  handPose,
-} from './gestures';
+import { actorEmote, emoteDuration, gestureWeight, handPose } from './gestures';
 import { caseSlots, stageLayout } from './scene-layout';
 import type { Cabin, Signal } from './shared';
 import type { SceneButton, stationFace } from './station-face';
@@ -68,7 +63,7 @@ export default function WorkshopScene(props: Props) {
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: false,
+        antialias: monochrome,
         powerPreference: 'low-power',
       });
     } catch {
@@ -773,9 +768,35 @@ export default function WorkshopScene(props: Props) {
     const moduleMounts = slots.map(({ x, z, scale }, index) => {
       const mount = group(machine, x, 0.283, z);
       mount.scale.setScalar(scale);
+      const family = initial.face.modules[index]?.family;
+      const faceplates: Partial<Record<NonNullable<typeof family>, number>> = {
+        M29: 0x465f67,
+        M30: 0x3a6071,
+        M31: 0x536a7b,
+        M32: 0x65737e,
+        M33: 0x465a66,
+        M34: 0x425865,
+        M35: 0x647582,
+        M36: 0x435d69,
+        M37: 0x51616f,
+        M38: 0x344d5b,
+        M39: 0x545974,
+        M40: 0x485d6d,
+        M41: 0x4c657e,
+        M42: 0x476762,
+        M43: 0x55685b,
+        M44: 0x5d685f,
+        M45: 0x67554c,
+        M46: 0x506d68,
+      };
+      const faceplate = family ? faceplates[family] : undefined;
       box(mount, 0x243642, 0, -0.078, 0, 2.43, 0.175, 1.43, 0.075);
-      box(mount, 0x526a7c, 0, -0.031, 0, 2.34, 0.103, 1.36, 0.048);
+      box(mount, faceplate ?? 0x526a7c, 0, -0.031, 0, 2.34, 0.103, 1.36, 0.048);
       box(mount, 0x455b6a, 0, 0.009, 0.015, 2.15, 0.035, 1.15, 0.01);
+      if (faceplate) {
+        for (const side of [-1, 1])
+          box(mount, faceplate, side * 1.121, 0.028, 0.02, 0.072, 0.042, 0.93);
+      }
       const fastener = 0xc2b8a5;
       for (const x of [-1.11, 1.11]) {
         for (const z of [-0.62, 0.62])
@@ -1011,12 +1032,13 @@ export default function WorkshopScene(props: Props) {
             0.286,
             0.151,
           ).rotation.x = -0.6;
-          ball(arm, suit, side * 0.11, -0.25, 0.33, 0.13, 0.14, 0.21);
-          ball(arm, trim, side * 0.11, -0.242, 0.436, 0.128, 0.109, 0.048);
-          const hand = makeHand(arm, 0xfff8e9);
-          hand.wrist.position.set(side * 0.11, -0.24, 0.47);
+          const elbow = group(arm, side * 0.11, -0.245, 0.27);
+          ball(elbow, suit, 0, 0, 0.06, 0.13, 0.14, 0.21);
+          ball(elbow, trim, 0, 0.003, 0.166, 0.128, 0.109, 0.048);
+          const hand = makeHand(elbow, 0xfff8e9);
+          hand.wrist.position.set(0, 0.005, 0.2);
           hand.wrist.scale.set(-side * 1.13, 1.13, 1.13);
-          return { arm, hand };
+          return { arm, elbow, hand };
         });
         return { role, head, mouth, eyes, arms, root, yaw };
       });
@@ -1052,8 +1074,16 @@ export default function WorkshopScene(props: Props) {
           (typeof shape === 'number' && shape > index);
         base.rotation.x = 0.38 + weight * ((extended ? 0.06 : 0.92) - 0.38);
         base.rotation.y = extended ? (index - 1.5) * 0.13 * weight : 0;
-        middle.rotation.x = extended ? 0.06 : 0.39 + weight * 0.49;
-        tip.rotation.x = extended ? 0.04 : 0.18 + weight * 0.35;
+        middle.rotation.x = THREE.MathUtils.lerp(
+          0.39,
+          extended ? 0.06 : 0.88,
+          weight,
+        );
+        tip.rotation.x = THREE.MathUtils.lerp(
+          0.18,
+          extended ? 0.04 : 0.53,
+          weight,
+        );
       });
       thumb.rotation.z = shape === 'thumb' ? -0.9 * weight : 0;
       thumb.rotation.y =
@@ -1121,7 +1151,10 @@ export default function WorkshopScene(props: Props) {
     let lastPressed: string | undefined;
     const initialSignal = initial.signals.at(-1);
     let lastSignal = initialSignal?.seq ?? 0;
-    const queue: Signal[] = initialSignal ? [initialSignal] : [];
+    const queue: Signal[] =
+      initialSignal?.startedAt === undefined && initialSignal
+        ? [initialSignal]
+        : [];
     let playingGesture: Signal | undefined;
     let lastReplay = initial.replay?.count;
     let lastEvent = initial.event?.seq;
@@ -1655,7 +1688,12 @@ export default function WorkshopScene(props: Props) {
       lastPressed = p.pressed;
       const latest = p.signals.at(-1);
       if (latest && latest.seq > lastSignal) {
-        queue.push(...p.signals.filter((signal) => signal.seq > lastSignal));
+        queue.push(
+          ...p.signals.filter(
+            (signal) =>
+              signal.startedAt === undefined && signal.seq > lastSignal,
+          ),
+        );
         lastSignal = latest.seq;
       }
       if (p.replay && lastReplay !== p.replay.count) {
@@ -1682,12 +1720,23 @@ export default function WorkshopScene(props: Props) {
         );
         if (playingGesture) signAt = t;
       }
-      const age = elapsedSign(playingGesture);
-      const pose = playingGesture ? handPose(playingGesture.sign) : null;
-      const weight =
-        playingGesture?.startedAt !== undefined
-          ? emoteWeight(playingGesture.sign, age * 1000, p.reduced)
-          : gestureWeight(age / durationOf(playingGesture), p.reduced);
+      const gestureAt = Date.now();
+      const gestureFrom = (role: Role) => {
+        const emote = actorEmote(p.signals, role, gestureAt, p.reduced);
+        if (emote) return emote;
+        const signal =
+          playingGesture?.from === role ? playingGesture : undefined;
+        const age = elapsedSign(signal);
+        const weight = signal
+          ? gestureWeight(age / durationOf(signal), p.reduced)
+          : 0;
+        return {
+          signal,
+          age,
+          weight,
+          pose: signal ? handPose(signal.sign) : null,
+        };
+      };
       if (p.active !== page) {
         pageDirection = Math.sign(p.active - page);
         page = p.active;
@@ -1709,9 +1758,11 @@ export default function WorkshopScene(props: Props) {
       leaf.visible = reading && !p.reduced && turn >= 0 && turn < 1;
       if (leaf.visible)
         leaf.rotation.z = Math.PI * (pageDirection > 0 ? turn : 1 - turn);
-      const gesture = (side: number, poseAge = age, currentPose = pose) => {
-        const pose = currentPose;
-        const age = poseAge;
+      const gesture = (
+        side: number,
+        age: number,
+        pose: ReturnType<typeof handPose> | null,
+      ) => {
         const kind = pose?.kind;
         const twin =
           kind === 'both' ||
@@ -1751,6 +1802,7 @@ export default function WorkshopScene(props: Props) {
             : 0;
         const circle =
           kind === 'repeat' && !p.reduced ? (age - 0.36) * 10 : null;
+        const swing = p.reduced ? 0 : Math.sin(Math.max(0, age - 0.2) * 8);
         const wrist =
           kind === 'thumbs-down'
             ? Math.PI
@@ -1762,8 +1814,10 @@ export default function WorkshopScene(props: Props) {
         return {
           raised,
           shape,
-          direction: kind === 'quiet' ? -0.45 : direction,
+          direction: kind === 'quiet' ? -0.78 : direction,
           wrist,
+          elbow: kind === 'point' ? 0.32 : kind === 'quiet' ? -0.58 : -0.32,
+          travel: kind === 'confused' || kind === 'wave' ? swing * 0.12 : 0,
           pitch:
             kind === 'down'
               ? -0.45
@@ -1913,18 +1967,14 @@ export default function WorkshopScene(props: Props) {
         );
       }
       avatars.forEach(({ role, root, yaw, head, mouth, eyes, arms }, i) => {
-        const expressive =
-          playingGesture?.from === role ? weight * (1 - reaction) : 0;
+        const { signal, age, pose, weight } = gestureFrom(role);
+        const expressive = monochrome ? 0 : weight * (1 - reaction);
         const acting = role === 'blind' ? touch : 0;
         const amplitude = p.reduced ? 0 : 1;
         root.position.y = 0.56 + amplitude * 0.013 * Math.sin(t * 2 + i);
         root.rotation.y = yaw;
-        if (
-          playingGesture &&
-          playingGesture.startedAt === undefined &&
-          expressive
-        ) {
-          const [x, , z] = seats[playingGesture.to];
+        if (signal && signal.startedAt === undefined && expressive) {
+          const [x, , z] = seats[signal.to];
           const facing = Math.atan2(x - root.position.x, z - root.position.z);
           const delta = Math.atan2(
             Math.sin(facing - yaw),
@@ -1934,19 +1984,31 @@ export default function WorkshopScene(props: Props) {
         }
         head.rotation.z = amplitude * 0.027 * Math.sin(t * 1.6 + i);
         head.rotation.x = 0.14 * acting - 0.12 * expressive;
+        head.rotation.y =
+          pose?.kind === 'quiet' || pose?.kind === 'point'
+            ? 0.19 * expressive
+            : 0;
         mouth.scale.y =
           p.speakers?.includes(role) || (p.talking && role === 'deaf')
             ? 0.048 + amplitude * 0.032 * Math.abs(Math.sin(t * 24))
             : 0.04;
         for (const eye of eyes)
           eye.scale.y = p.reduced || (t + i) % 4 > 0.12 ? 1 : 0.11;
-        arms.forEach(({ arm, hand }, index) => {
+        arms.forEach(({ arm, elbow, hand }, index) => {
           const side = index ? 1 : -1;
-          const { raised, shape, direction, wrist, pitch } = gesture(side);
+          const {
+            raised,
+            shape,
+            direction,
+            wrist,
+            pitch,
+            elbow: bend,
+            travel,
+          } = gesture(side, age, pose);
           const raisedWeight = raised ? expressive : 0;
           arm.rotation.x = THREE.MathUtils.lerp(
             arm.rotation.x,
-            pitch * raisedWeight -
+            (pitch + travel) * raisedWeight -
               0.7 * acting * Number(index === 0) -
               1.9 * reaction,
             ease,
@@ -1957,6 +2019,7 @@ export default function WorkshopScene(props: Props) {
             ease,
           );
           arm.rotation.z = side * 0.19 * raisedWeight;
+          elbow.rotation.x = bend * raisedWeight;
           hand.wrist.rotation.z = wrist * raisedWeight;
           hand.wrist.rotation.x = 0.35 * raisedWeight;
           shapeHand(
@@ -2006,16 +2069,21 @@ export default function WorkshopScene(props: Props) {
       } else {
         handInView.visible = false;
       }
-      if (playingGesture?.from === p.role && !sleeve.visible) {
+      const own = gestureFrom(p.role);
+      if (own.signal && !sleeve.visible) {
         localHands.forEach((hand, i) => {
           const side = i ? 1 : -1;
-          const { raised, shape, direction, wrist, pitch } = gesture(side);
-          hand.wrist.visible = raised && weight > 0.04;
+          const { raised, shape, direction, wrist, pitch, travel } = gesture(
+            side,
+            own.age,
+            own.pose,
+          );
+          hand.wrist.visible = raised && own.weight > 0.04;
           hand.wrist.position
             .copy(camera.position)
             .add(
               vector
-                .set(side * 0.39, -0.73 + weight * 0.39, -0.85)
+                .set(side * 0.39, -0.73 + own.weight * (0.39 + travel), -0.85)
                 .applyQuaternion(camera.quaternion),
             );
           hand.wrist.quaternion
@@ -2025,7 +2093,7 @@ export default function WorkshopScene(props: Props) {
                 new THREE.Euler(pitch * 0.64, direction * 0.5, wrist),
               ),
             );
-          shapeHand(hand, shape, weight);
+          shapeHand(hand, shape, own.weight);
         });
       } else {
         localHands[0].wrist.visible = false;

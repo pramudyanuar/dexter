@@ -2,11 +2,13 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import * as React from 'react';
 
 import {
+  actorEmote,
   emoteDuration,
   emoteWeight,
   gestureWeight,
   handPose,
 } from '../gestures';
+import type { Signal } from '../shared';
 import WorkshopStage from '../WorkshopStage';
 import { WorkshopBook, WorkshopSignals } from '../WorkshopTools';
 
@@ -176,4 +178,27 @@ it('uses the authored timing and distinct pose for Repeat', () => {
   expect(emoteWeight('Repeat', 1560, false)).toBe(1);
   expect(emoteWeight('Repeat', 1690, false)).toBeCloseTo(0.5);
   expect(emoteWeight('Repeat', 1820, true)).toBe(0);
+});
+
+it('animates two actors on separate timelines, including an overlapping cue', () => {
+  const signals: Signal[] = [
+    { seq: 1, from: 'mute', to: 'deaf', sign: '4', module: 0, startedAt: 1000 },
+    {
+      seq: 2,
+      from: 'blind',
+      to: 'deaf',
+      sign: 'Point',
+      module: 0,
+      startedAt: 1190,
+    },
+  ];
+  const raising = actorEmote(signals, 'mute', 1220, false);
+  const holding = actorEmote(signals, 'mute', 1550, false);
+  expect(raising?.weight).toBeCloseTo(0.5);
+  expect(holding?.weight).toBe(1);
+  expect(holding?.pose).toEqual({ kind: 'count', count: 4 });
+  expect(actorEmote(signals, 'blind', 1550, false)?.pose.kind).toBe('point');
+  expect(actorEmote(signals, 'deaf', 1550, false)).toBeUndefined();
+  expect(actorEmote(signals, 'mute', 2750, false)).toBeUndefined();
+  expect(actorEmote(signals, 'blind', 2750, false)).toBeDefined();
 });

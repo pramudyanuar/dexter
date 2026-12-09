@@ -90,9 +90,30 @@ export function emoteWeight(sign: string, elapsed: number, reduced: boolean) {
   return amount * amount * (3 - 2 * amount);
 }
 
+export function actorEmote(
+  signals: readonly Signal[],
+  actor: Signal['from'],
+  now: number,
+  reduced: boolean,
+) {
+  const signal = signals.findLast(
+    (entry) => entry.from === actor && entry.startedAt !== undefined,
+  );
+  if (signal?.startedAt === undefined) return undefined;
+  const elapsed = Math.max(0, now - signal.startedAt);
+  if (elapsed >= emoteDuration(signal.sign)) return undefined;
+  return {
+    signal,
+    age: elapsed / 1000,
+    weight: emoteWeight(signal.sign, elapsed, reduced),
+    pose: handPose(signal.sign),
+  };
+}
+
 export function gestureWeight(age: number, reduced: boolean) {
   if (age < 0 || age >= 1) return 0;
   if (reduced) return 1;
   const amount = Math.min(1, age / 0.16, (1 - age) / 0.16);
   return amount * amount * (3 - 2 * amount);
 }
+import type { Signal } from './shared';

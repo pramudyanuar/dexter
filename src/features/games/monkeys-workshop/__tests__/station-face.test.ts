@@ -1,8 +1,19 @@
 import { drawCablePage } from '../cable-art';
 import { panelFace } from '../panel-actions';
 import { generate, operate } from '../puzzles';
-import { FAMILY_IDS, rulebookInstruction, rulebookSpread } from '../shared';
+import {
+  AUTHORED_FAMILIES,
+  FAMILY_IDS,
+  HAZARD_FAMILIES,
+  rulebookInstruction,
+  rulebookSpread,
+} from '../shared';
 import { stationFace, type StationProps } from '../station-face';
+import { worldText } from '../world-surface';
+
+jest.mock('three/addons/geometries/RoundedBoxGeometry.js', () => ({
+  RoundedBoxGeometry: jest.fn(),
+}));
 
 const state = { pulse: null, replayClue: jest.fn(), inspect: jest.fn() };
 const props: StationProps = {
@@ -164,6 +175,53 @@ it('illustrates the installed cable count and the reference slider track', () =>
   ]);
 });
 
+it('keeps visual labels out of Hands while making its private tactile digit a relief', () => {
+  const direction = generate('M31', 0, 3, () => 0.41);
+  const face = stationFace(
+    { ...props, layout: [direction.panel], panels: [direction.panel] },
+    state,
+  );
+  expect(face.buttons.find(({ id }) => id === 'panel-0')).toMatchObject({
+    label: '',
+    name: 'Panel 1',
+  });
+  const clue = face.modules[0].text.find(({ style }) => style === 'tactile');
+  expect(clue?.text).toBe(direction.panel.tactile);
+  expect(worldText(clue!, true).children.length).toBeGreaterThan(0);
+  expect(
+    worldText({ ...clue!, style: 'title', text: 'Panel 1' }, true).children,
+  ).toHaveLength(0);
+});
+
+it.each([...AUTHORED_FAMILIES, ...HAZARD_FAMILIES])(
+  'passes both %s pages to the illustrated renderer and preserves the canonical payload',
+  (family) => {
+    const puzzle = generate(family, 0, 3, () => 0.41);
+    const spread = rulebookSpread(rulebookInstruction(puzzle.rules));
+    const face = stationFace(
+      {
+        ...props,
+        role: 'mute',
+        layout: [puzzle.panel],
+        rules: puzzle.rules,
+        bookOpen: true,
+      },
+      state,
+    );
+    expect(face.text).toHaveLength(2);
+    expect(face.text[0]).toMatchObject({
+      diagramKind: family,
+      text: spread.text,
+    });
+    expect(face.text[1]).toMatchObject({
+      diagramKind: family,
+      text: spread.notes,
+      table: spread.table,
+    });
+    expect(face.text[1].maps).toEqual(spread.maps);
+  },
+);
+
 it('paints all eight Cable cells in authored order and agrees with the validator', () => {
   const lamps = ['red', 'green', 'blue', 'yellow'];
   const expected = [
@@ -262,9 +320,11 @@ it.each([1, 2, 3, 4, 5, 6])(
     const ids = face.buttons.map(({ id }) => id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(face.modules).toHaveLength(count);
-    expect(face.modules[0].buttons.at(-1)?.label).toBe(
-      count > 1 ? 'Panel 1  ✓' : 'Panel 1  •',
-    );
+    expect(face.modules[0].buttons.at(-1)).toMatchObject({
+      label: '',
+      name: count > 1 ? 'Panel 1 · Solved' : 'Panel 1',
+      selected: true,
+    });
     const last = face.modules
       .at(-1)
       ?.buttons.find(({ control }) => control?.action === 'toggle');
