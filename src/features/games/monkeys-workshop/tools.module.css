@@ -388,6 +388,14 @@
   border-radius: 0.48rem;
   font-size: 0.83rem;
 }
+.stage[data-view='book'] .moduleSelect:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  clip-path: inset(50%);
+}
 .stage select:focus-visible {
   outline: 3px solid #f8ce76;
   outline-offset: 3px;

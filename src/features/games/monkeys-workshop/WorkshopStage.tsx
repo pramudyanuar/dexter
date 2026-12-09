@@ -595,7 +595,8 @@ export default function WorkshopStage(props: StageProps) {
           face.modules.map((mount, module) =>
             mount.text
               .filter(
-                ({ text }) => module !== props.active || text !== progress,
+                ({ text }) =>
+                  text && (module !== props.active || text !== progress),
               )
               .map(({ text, x, z }) => (
                 <p key={module + ':' + x + ':' + z}>

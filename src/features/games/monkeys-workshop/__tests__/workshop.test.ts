@@ -1,4 +1,6 @@
 /** @jest-environment node */
+import { Box3, Euler, Matrix4, Ray, Vector3 } from 'three';
+
 import { sanitizeMonkeys } from '@/features/games/logic/monkeys-config';
 import {
   generate,
@@ -190,17 +192,50 @@ it('fits every case layout and puts the opaque lid between Blind and the book', 
       expect(Math.abs(x) + (2.43 * scale) / 2).toBeLessThan(suitcase.width / 2);
       expect(Math.abs(z) + (1.43 * scale) / 2).toBeLessThan(suitcase.depth / 2);
     }
-  const eye = seats.blind.eye;
-  for (const dx of [-1.24, 0, 1.24])
-    for (const dz of [-0.79, 0, 0.79]) {
-      const pageZ = book.center[2] + dz * book.scale;
-      const t = (suitcase.hinge[2] - eye[2]) / (pageZ - eye[2]);
-      const intersectX = t * dx * book.scale;
-      const intersectY = eye[1] + t * (book.center[1] - eye[1]);
-      expect(Math.abs(intersectX)).toBeLessThan(suitcase.width / 2);
-      expect(intersectY).toBeGreaterThan(suitcase.hinge[1]);
-      expect(intersectY).toBeLessThan(suitcase.hinge[1] + suitcase.lidHeight);
+  const halfWidth = suitcase.width / 2 - suitcase.radius;
+  const halfThickness = suitcase.lidThickness / 2;
+  const solidCore = new Box3(
+    new Vector3(
+      -halfWidth,
+      -halfThickness,
+      -suitcase.lidHeight + suitcase.radius,
+    ),
+    new Vector3(halfWidth, halfThickness, -suitcase.radius),
+  );
+  const lidInverse = new Matrix4()
+    .makeRotationX(Math.PI - suitcase.lidOpening)
+    .setPosition(...suitcase.hinge)
+    .invert();
+  const eye = new Vector3(...seats.blind.eye).applyMatrix4(lidInverse);
+  const binding = new Euler(0.36, Math.PI, 0, 'YXZ');
+  const pageHinge = new Vector3(0, 0, 1);
+  for (const angle of [
+    0,
+    Math.PI / 4,
+    Math.PI / 2,
+    (3 * Math.PI) / 4,
+    Math.PI,
+  ]) {
+    for (const x of [0, 0.62, 1.24]) {
+      for (const z of [-0.79, 0, 0.79]) {
+        const point = new Vector3(x, 0, z)
+          .applyAxisAngle(pageHinge, angle)
+          .add(new Vector3(0, 0.15, 0))
+          .multiplyScalar(book.scale)
+          .applyEuler(binding)
+          .add(new Vector3(...book.center))
+          .applyMatrix4(lidInverse);
+        const direction = point.clone().sub(eye).normalize();
+        const hit = new Ray(eye, direction).intersectBox(
+          solidCore,
+          new Vector3(),
+        );
+        expect(hit).not.toBeNull();
+        expect(eye.distanceTo(hit!)).toBeLessThan(eye.distanceTo(point));
+        expect(eye.distanceTo(hit!)).toBeGreaterThan(0.1);
+      }
     }
+  }
 });
 
 it('gives Manual the full V8 book without adding bays or leaking rules to other roles', () => {

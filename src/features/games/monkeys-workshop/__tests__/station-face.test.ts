@@ -1,6 +1,7 @@
+import { drawCablePage } from '../cable-art';
 import { panelFace } from '../panel-actions';
-import { generate } from '../puzzles';
-import { FAMILY_IDS } from '../shared';
+import { generate, operate } from '../puzzles';
+import { FAMILY_IDS, rulebookInstruction, rulebookSpread } from '../shared';
 import { stationFace, type StationProps } from '../station-face';
 
 const state = { pulse: null, replayClue: jest.fn(), inspect: jest.fn() };
@@ -161,6 +162,76 @@ it('illustrates the installed cable count and the reference slider track', () =>
   expect(spread.diagramDetents).toEqual([
     { shape: 'slider', vertical: true, x: 0, z: -0.1, radius: 0.34 },
   ]);
+});
+
+it('paints all eight Cable cells in authored order and agrees with the validator', () => {
+  const lamps = ['red', 'green', 'blue', 'yellow'];
+  const expected = [
+    ['blue', 'yellow', 'yellow', 'blue'],
+    ['green', 'blue', 'red', 'red'],
+  ];
+  const colors = {
+    red: '#a00000',
+    green: '#00a000',
+    blue: '#0000a0',
+    yellow: '#a0a000',
+  };
+  const strokes: string[] = [];
+  const draw = () => undefined;
+  const ctx = {
+    save: draw,
+    restore: draw,
+    scale: draw,
+    translate: draw,
+    rotate: draw,
+    beginPath: draw,
+    closePath: draw,
+    roundRect: draw,
+    arc: draw,
+    ellipse: draw,
+    moveTo: draw,
+    lineTo: draw,
+    bezierCurveTo: draw,
+    fill: draw,
+    fillText: draw,
+    strokeStyle: '',
+    stroke() {
+      strokes.push(this.strokeStyle);
+    },
+  };
+  const reference = generate('M28', 0, 3, () => 0.41);
+  const { table } = rulebookSpread(rulebookInstruction(reference.rules));
+  drawCablePage(
+    ctx as unknown as CanvasRenderingContext2D,
+    828,
+    1074,
+    {
+      x: 0,
+      z: 0,
+      width: 1.116,
+      depth: 1.45,
+      text: '',
+      table,
+    },
+    colors,
+  );
+  const color = (name: string) => colors[name as keyof typeof colors];
+  expect(
+    strokes.filter((stroke) => Object.values(colors).includes(stroke)),
+  ).toEqual(expected.flat().map(color));
+
+  for (const [row, targets] of expected.entries()) {
+    for (const [col, target] of targets.entries()) {
+      const seed = [row / 2 + 0.22, (col + 0.2) / lamps.length];
+      const puzzle = generate('M28', 0, 3, () => seed.shift() ?? 0.41);
+      const index = puzzle.clue.marks.slice(1).indexOf(target);
+      expect(puzzle.clue.marks[0]).toBe('Lamp: ' + lamps[col]);
+      expect(puzzle.panel.size).toBe(row + 3);
+      expect(operate(puzzle, 'cut', index, undefined)).toMatchObject({
+        panel: { solved: true },
+      });
+    }
+  }
 });
 
 it('keeps pending switch inputs in place and disables operation', () => {

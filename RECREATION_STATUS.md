@@ -1,4 +1,33 @@
-# Three Monkeys V8
+# Three Monkeys recreation status
+
+## V10 Cable review
+
+V10 governs the visual direction. V8 continues to govern puzzle edition `example-v5-2048`, role permissions, campaign, and game modes. The V10 package contains 153 files. The audit matched 130 unchanged inherited files byte-for-byte against the V8 package and reviewed the replacement entry points, research, art assets, and review criteria. The Cable values in the conflicting reference entry remain outside the active edition.
+
+### G0 audit
+
+The starting commit is `cd0fcba` on [PR #35](https://github.com/pramudyanuar/dexter/pull/35). The V8 baseline captures are `v8-final-blind.png`, `v8-final-deaf.png`, `v8-final-manual.png`, and `v8-all-manual-spreads/catalog.png` in the local QA folder. The V8 case uses a tall squared shell and broad exposed tray. Its Cable table prints color names and the live workshop has several separate top-bar controls.
+
+The audited entry is `/games/monkeys`. Next.js and React run the game UI. Three.js owns the seated scene and hit testing. The existing room engine and store own the puzzle lifecycle, action validation, and per-role state. The existing WebRTC hook carries directed voice. The rule edition stays on the server. The in-world Cable renderer consumes the Manual table in the authorized view, and the large-text/2D readers use the same source. The branch retains the app's Vercel build path. Review runs use the local preview at `http://127.0.0.1:3131/games/monkeys`.
+
+### G1 implementation
+
+- Original, editable canvas art draws the Cable panel, lamp headers, cable-count markers, scissors, and answer cables. Every painted cell uses the canonical table from the Manual role. The mounted lamp and wire colors are delivered only to Eyes & Voice.
+- The case has a molded lip, recessed liner, hatch inserts, slate faceplates, reinforced lid, green timer, wire harness, hinge barrels, latches, feet, and a carry handle. The lid opens to 96°. A 0.58 m lid replaces the starting 0.66 m prototype to keep the timer in the seated view. The opaque core passes ray tests against the closed and turning book at the fixed Blind eye position.
+- The same compact seated rig supports all roles. Shorter legs, compact torso, visible gloves, and a smaller first-person sleeve improve hand and body silhouettes. Blue walls, folded red curtains, warm table trim, radio, monitor, and overhead conduits complete the van composition.
+- The active HUD has a compact pause menu and retains the necessary context, voice, gesture, and accessible book controls. Host management stays in the pause menu. Reconnect notices stay visible through the room notice layer.
+
+### G2 evidence and open checks
+
+- The Cable round completed on three Chromium clients in Strict mode. A wrong physical cut caused one strike and kept the same manual edition. Both sighted clients were denied a cut. The correct physical cut produced a synchronized victory.
+- The Cable oracle checks all eight painted cells against independent expected values and confirms that the corresponding legal input solves the generated panel. The ray test covers 45 sampled book points and page-turn poses. Focused Jest passed 385 tests across 17 suites. A three-client synthetic microphone test decoded RTP audio in each permitted direction, with no inbound media negotiated on send-only peers.
+- Captures for each POV at normal, inspect, and zoom are in the local `three-monkeys-qa/v10-cable-review` folder in 1280×720, 1920×1080, and 2560×1440. Pixel checks found no color in the Blind scene crops. The reading camera projects the primary Cable copy at approximately 22 px minimum at 720p using the 29-unit body type. This is a projected em size, with the screenshots available for visual review.
+- Eye-seat screenshots cover one through six installed modules. The case has fitted caps around the cartridge rows. Multi-module rooms keep the inherited clue console and non-Cable faceplates while those designs await review.
+- The automated role check covers the active Cable snapshots and relevant accessibility targets. The canonical Cable instruction string is absent from the production browser chunks. Full bundle/shader inspection, all-gesture readability, real players relaying the solve, and release stress testing remain open. Procedural meshes and materials remain subject to visual review.
+
+V10 requires visual approval of the Cable slice before production of the other 18 faceplates and spreads. Existing V8 modules are available for tray and regression testing. G3 expansion and G4 release are pending.
+
+## V8 gameplay and verification baseline
 
 The implementation uses the supplied V8 package's authored rules and layout. The puzzle edition is `example-v5-2048`. Campaign follows all 35 candidate rows from V8. Dexter uses original models, drawings, and audio. Layout dimensions, the role swap window, and disruption timing are provisional implementation values.
 

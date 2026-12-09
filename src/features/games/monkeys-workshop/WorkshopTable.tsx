@@ -1,5 +1,6 @@
 'use client';
 
+import { Pause, Radio } from 'lucide-react';
 import Link from 'next/link';
 import * as React from 'react';
 
@@ -158,6 +159,7 @@ export default function WorkshopTable({
   view,
   live,
   onLeave,
+  roomAdmin,
   consent,
   enableVoice,
 }: {
@@ -165,6 +167,7 @@ export default function WorkshopTable({
   view: WorkshopView;
   live: boolean;
   onLeave: () => void;
+  roomAdmin: React.ReactNode;
   consent: boolean;
   enableVoice: () => void;
 }) {
@@ -408,25 +411,12 @@ export default function WorkshopTable({
       data-silhouette={hasScene && role === 'blind'}
       data-live={live}
       data-immersive={live && hasScene}
+      data-playing={playing}
       aria-label='Three Monkeys Workshop'
     >
       <header className={styles.hud}>
-        {live && (
-          <nav className={styles.gameNav} aria-label='Round navigation'>
-            <Link href='/games'>Back</Link>
-            <details className={styles.menu}>
-              <summary>Leave</summary>
-              <div>
-                <p>Leaving ends this round.</p>
-                <button type='button' onClick={onLeave} disabled={r.busy}>
-                  Leave round
-                </button>
-              </div>
-            </details>
-          </nav>
-        )}
         <div>
-          <p className={styles.station}>
+          <p className={playing && hasScene ? 'sr-only' : styles.station}>
             {stationNames[role]} · {view.assist ? 'Assist' : 'Strict'}
           </p>
           <h1 className={live && hasScene ? 'sr-only' : undefined}>
@@ -451,7 +441,9 @@ export default function WorkshopTable({
           <time className={styles.clock}>{clockText(clock)}</time>
         )}
         <details className={styles.settings + ' ' + styles.menu}>
-          <summary>Settings</summary>
+          <summary aria-label={live ? 'Pause menu' : undefined}>
+            {live ? <Pause size={18} aria-hidden='true' /> : 'Settings'}
+          </summary>
           <div>
             {view.calls.some((call) => call.dir === 'receive') && (
               <label>
@@ -499,6 +491,17 @@ export default function WorkshopTable({
               Reduced motion
             </label>
             {live && <GameBugReport game='monkeys' inline />}
+            {roomAdmin}
+            {live && (
+              <details className={styles.exit}>
+                <summary>Leave round</summary>
+                <p>Leaving ends this round.</p>
+                <button type='button' onClick={onLeave} disabled={r.busy}>
+                  Confirm leave
+                </button>
+              </details>
+            )}
+            {live && !playing && <Link href='/games'>Back to games</Link>}
           </div>
         </details>
       </header>
@@ -528,42 +531,47 @@ export default function WorkshopTable({
                 : 'Enable incoming voice'}
             </button>
           ) : (
-            <>
-              {view.calls.map((call, i) => {
-                const link = links[i];
-                const sends = call.dir === 'send';
-                const name = stationNames[view.roles[call.peer]];
-                const quiet = sends ? link.muted : link.deafened;
-                return (
-                  <div
-                    key={call.peer}
-                    className='flex flex-wrap items-center gap-2'
-                  >
-                    <span role='status'>
-                      {sends ? 'To ' : 'From '}
-                      {name} · {link.status}
-                    </span>
-                    <button
-                      type='button'
-                      aria-label={(quiet ? 'Unmute ' : 'Mute ') + name}
-                      aria-pressed={quiet}
-                      onClick={sends ? link.toggleMute : link.toggleDeafen}
+            <details className={styles.voiceMenu}>
+              <summary aria-label='Voice controls'>
+                <Radio size={18} aria-hidden='true' />
+              </summary>
+              <div>
+                {view.calls.map((call, i) => {
+                  const link = links[i];
+                  const sends = call.dir === 'send';
+                  const name = stationNames[view.roles[call.peer]];
+                  const quiet = sends ? link.muted : link.deafened;
+                  return (
+                    <div
+                      key={call.peer}
+                      className='flex flex-wrap items-center gap-2'
                     >
-                      {quiet ? 'Unmute' : 'Mute'}
-                    </button>
-                    {link.status !== 'live' || link.blocked ? (
+                      <span role='status'>
+                        {sends ? 'To ' : 'From '}
+                        {name} · {link.status}
+                      </span>
                       <button
                         type='button'
-                        aria-label={'Reconnect voice with ' + name}
-                        onClick={link.retry}
+                        aria-label={(quiet ? 'Unmute ' : 'Mute ') + name}
+                        aria-pressed={quiet}
+                        onClick={sends ? link.toggleMute : link.toggleDeafen}
                       >
-                        {link.blocked ? 'Play audio' : 'Retry'}
+                        {quiet ? 'Unmute' : 'Mute'}
                       </button>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </>
+                      {link.status !== 'live' || link.blocked ? (
+                        <button
+                          type='button'
+                          aria-label={'Reconnect voice with ' + name}
+                          onClick={link.retry}
+                        >
+                          {link.blocked ? 'Play audio' : 'Retry'}
+                        </button>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </details>
           )}
         </div>
       )}

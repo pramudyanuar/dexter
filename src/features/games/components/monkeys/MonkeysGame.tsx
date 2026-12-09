@@ -17,7 +17,7 @@ import type { WorkshopView } from '@/features/games/monkeys-workshop/game';
 import WorkshopTable from '@/features/games/monkeys-workshop/WorkshopTable';
 import { Removed } from '@/features/rooms/components/RoomGate';
 import RoomLobby from '@/features/rooms/components/RoomLobby';
-import RoomNotice from '@/features/rooms/components/RoomNotice';
+import RoomNotice, { AdminMenu } from '@/features/rooms/components/RoomNotice';
 import { useRoom } from '@/features/rooms/useRoom';
 
 function Monkeys({
@@ -59,6 +59,7 @@ function Monkeys({
       r.leave();
     }
   };
+  const workshop = 'round' in view;
   return (
     <>
       <div className={live ? workshopStyles.roomControls : undefined}>
@@ -66,7 +67,7 @@ function Monkeys({
           room={r.room}
           you={r.session.you}
           receivedAt={r.receivedAt}
-          onKick={r.kick}
+          onKick={workshop ? undefined : r.kick}
           busy={r.busy}
           code={r.session.code}
           onLeave={live ? undefined : leave}
@@ -74,13 +75,25 @@ function Monkeys({
           inline={live}
         />
       </div>
-      {'round' in view ? (
+      {workshop ? (
         <WorkshopTable
           key={view.round}
           r={r}
           view={view}
           live={live}
           onLeave={leave}
+          roomAdmin={
+            r.room.host === r.session.you && !r.room.out[r.session.you] ? (
+              <AdminMenu
+                room={r.room}
+                you={r.session.you}
+                busy={r.busy}
+                onKick={r.kick}
+                code={r.session.code}
+                inline
+              />
+            ) : null
+          }
           consent={voiceMatch === view.match}
           enableVoice={() => setVoiceMatch(view.match)}
         />

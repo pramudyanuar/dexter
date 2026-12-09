@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
+import { drawCablePage } from './cable-art';
 import { mazeWalls } from './shared';
 import type { SceneButton, SceneText } from './station-face';
 
@@ -24,10 +25,10 @@ function lines(ctx: CanvasRenderingContext2D, text: string, width: number) {
   return result;
 }
 
-function texture(width: number, depth: number) {
+function texture(width: number, depth: number, resolution = 240) {
   const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(width * 240);
-  canvas.height = Math.ceil(depth * 240);
+  canvas.width = Math.ceil(width * resolution);
+  canvas.height = Math.ceil(depth * resolution);
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas text is unavailable');
   const map = new THREE.CanvasTexture(canvas);
@@ -93,25 +94,6 @@ function drawSchematic(
   ctx.beginPath();
   ctx.roundRect(24, y, width, height, 12);
   ctx.stroke();
-  if (item.diagramKind === 'M28') {
-    const cables = item.diagram?.filter(({ shape }) => shape === 'cable') ?? [];
-    for (const [index] of cables.entries()) {
-      const cx = 24 + width * (0.12 + (0.65 * (index + 0.5)) / cables.length);
-      const top = y + height * 0.22;
-      const bottom = y + height * 0.78;
-      ctx.beginPath();
-      ctx.arc(cx, top, 5, 0, Math.PI * 2);
-      ctx.moveTo(cx + 5, bottom);
-      ctx.arc(cx, bottom, 5, 0, Math.PI * 2);
-      ctx.moveTo(cx, top);
-      ctx.bezierCurveTo(cx + 11, top + 14, cx - 10, bottom - 13, cx, bottom);
-      ctx.stroke();
-    }
-    ctx.beginPath();
-    ctx.arc(24 + width * 0.86, y + height * 0.32, 7, 0, Math.PI * 2);
-    ctx.stroke();
-    return;
-  }
   const scale = Math.min(width / 2.6, height / 1.6);
   for (const { shape, vertical, x, z, radius } of item.diagramDetents ?? []) {
     const cx = w / 2 + x * scale;
@@ -153,9 +135,42 @@ export function worldText(
 ) {
   const { width, depth, text, heading, style, active } = item;
   const inkSwatches = palettes[palette] ?? palettes.standard;
-  const { ctx, map, w, h } = texture(width, depth);
+  if (style === 'lamp') {
+    const mount = new THREE.Group();
+    mount.position.set(item.x, 0.05, item.z);
+    const color = item.tint && inkSwatches[item.tint];
+    const socket = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.138, 0.157, 0.068, 16),
+      monochrome
+        ? silhouetteMaterial()
+        : new THREE.MeshStandardMaterial({ color: 0x262c29 }),
+    );
+    mount.add(socket);
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.103, 16, 9, 0, Math.PI * 2, 0, Math.PI / 2),
+      monochrome
+        ? silhouetteMaterial()
+        : new THREE.MeshStandardMaterial({
+            color: color || '#59605a',
+            emissive: color || '#000000',
+            emissiveIntensity: color ? 0.4 : 0,
+            roughness: 0.25,
+          }),
+    );
+    dome.position.y = 0.031;
+    mount.add(dome);
+    if (monochrome) {
+      socket.add(outline(socket.geometry, 0x7c7c7c));
+      dome.add(outline(dome.geometry, 0x858585));
+    }
+    return mount;
+  }
+  const cablePage = style === 'paper' && item.diagramKind === 'M28';
+  const { ctx, map, w, h } = texture(width, depth, cablePage ? 740 : 240);
   ctx.textBaseline = 'middle';
-  if (style === 'paper') {
+  if (cablePage) {
+    drawCablePage(ctx, w, h, item, inkSwatches);
+  } else if (style === 'paper') {
     ctx.fillStyle = '#fcf9ec';
     ctx.strokeStyle = '#a6c0be';
     ctx.lineWidth = 2;
@@ -163,10 +178,7 @@ export function worldText(
     ctx.roundRect(2, 2, w - 4, h - 4, 12);
     ctx.fill();
     ctx.stroke();
-    const hasDiagram =
-      item.diagram?.length ||
-      item.diagramDetents?.length ||
-      item.diagramKind === 'M28';
+    const hasDiagram = item.diagram?.length || item.diagramDetents?.length;
     if (heading) {
       ctx.textAlign = 'center';
       ctx.fillStyle = ruleInk;
@@ -252,6 +264,20 @@ export function worldText(
         }
         ctx.stroke();
       });
+    }
+  } else if (style === 'timer') {
+    const [time, hp] = text.split(' · ');
+    ctx.fillStyle = '#132b1d';
+    ctx.beginPath();
+    ctx.roundRect(0, 0, w, h, h * 0.07);
+    ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#a2f48b';
+    ctx.font = '900 ' + h * 0.65 + 'px ui-monospace, monospace';
+    ctx.fillText(time, w / 2, h * 0.45, w - 22);
+    if (hp) {
+      ctx.font = '800 ' + h * 0.17 + 'px ui-monospace, monospace';
+      ctx.fillText(hp, w / 2, h * 0.84);
     }
   } else if (item.gauge !== undefined) {
     const radius = Math.min(w * 0.45, h * 0.8);

@@ -61,7 +61,7 @@ export interface SceneText {
   z: number;
   width: number;
   depth: number;
-  style?: 'title' | 'display' | 'paper' | 'indicator';
+  style?: 'title' | 'display' | 'paper' | 'indicator' | 'timer' | 'lamp';
   tint?: string;
   gauge?: number;
   heading?: string;
@@ -348,9 +348,11 @@ function moduleFace(p: StationProps, panel: Panel, live: boolean) {
       ? [face.rows.flat()]
       : face.rows;
     const height =
-      shape === 'ribbon' || shape === 'cable' || shape === 'piano'
-        ? 0.56
-        : Math.min(0.27, 0.65 / rows.length);
+      shape === 'cable'
+        ? 0.78
+        : shape === 'ribbon' || shape === 'piano'
+          ? 0.56
+          : Math.min(0.27, 0.65 / rows.length);
     rows.forEach((items, row) => {
       const width = Math.min(0.48, 2.12 / items.length);
       items.forEach((item, column) => {
@@ -358,7 +360,8 @@ function moduleFace(p: StationProps, panel: Panel, live: boolean) {
         action(
           item,
           form,
-          width * (column - (items.length - 1) / 2),
+          width * (column - (items.length - 1) / 2) -
+            (shape === 'cable' ? 0.14 : 0),
           (row - (rows.length - 1) / 2) * (height + 0.022) - 0.055,
           width - 0.038,
           height - 0.018,
@@ -367,7 +370,9 @@ function moduleFace(p: StationProps, panel: Panel, live: boolean) {
             form === 'switch' ||
             form === 'block'
             ? String((item.index ?? 0) + 1)
-            : item.label,
+            : shape === 'cable' && panel.family === 'M28'
+              ? String(column + 1)
+              : item.label,
         );
       });
     });
@@ -452,7 +457,19 @@ export function stationFace(
             : panel.hazardLevel,
       });
     }
-    if (localClue && !localClue.replay) {
+    if (profile.family === 'M28') {
+      const lamp = localClue?.marks[0]?.split(' ').at(-1);
+      mount.text.push({
+        text: lamp ?? '',
+        x: 0.9,
+        z: -0.11,
+        width: 0.29,
+        depth: 0.29,
+        style: 'lamp',
+        tint: lamp,
+      });
+    }
+    if (localClue && !localClue.replay && profile.family !== 'M28') {
       const marks = localClue.marks;
       const perRow = Math.min(4, marks.length);
       marks.forEach((mark, item) => {
@@ -598,6 +615,8 @@ export function stationFace(
           diagramDetents: authored || p.bookIndex ? undefined : diagramDetents,
           maps: p.bookIndex ? undefined : book.maps,
           table: p.bookIndex ? undefined : book.table,
+          diagramKind:
+            !p.bookIndex && section?.family === 'M28' ? 'M28' : undefined,
           heading: p.bookIndex
             ? 'All modules'
             : book.notes

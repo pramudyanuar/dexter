@@ -77,9 +77,9 @@ export default function WorkshopScene(props: Props) {
     }
     let quality = Math.min(window.devicePixelRatio, 1.25);
     renderer.setPixelRatio(quality);
-    renderer.setClearColor(monochrome ? 0x292929 : 0x2b475c);
+    renderer.setClearColor(monochrome ? 0x000000 : 0x37678c);
     const scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(monochrome ? 0x292929 : 0x2b475c, 8, 20);
+    scene.fog = new THREE.Fog(monochrome ? 0x000000 : 0x37678c, 8, 20);
     const camera = new THREE.PerspectiveCamera(57, 1, 0.1, 35);
     scene.add(new THREE.HemisphereLight(0xffeed3, 0x5f85a6, 1.9));
     const key = new THREE.DirectionalLight(0xffd3a8, 2.4);
@@ -100,7 +100,7 @@ export default function WorkshopScene(props: Props) {
       return mat;
     };
     const color = {
-      wood: 0xa76539,
+      wood: 0xb57943,
       teal: 0x397b75,
       cream: 0xfff1d8,
       gold: 0xf6c95b,
@@ -159,13 +159,14 @@ export default function WorkshopScene(props: Props) {
       w: number,
       h: number,
       d: number,
+      bevel = Math.min(0.09, h / 3),
     ) => {
       const geometry = new RoundedBoxGeometry(
         w,
         h,
         d,
-        2,
-        Math.min(0.09, h / 3),
+        bevel > 0.09 ? 3 : 2,
+        bevel,
       );
       geometries.add(geometry);
       const mesh = new THREE.Mesh(geometry, material(tint));
@@ -176,16 +177,34 @@ export default function WorkshopScene(props: Props) {
         const edges = new THREE.EdgesGeometry(simple);
         simple.dispose();
         geometries.add(edges);
-        mesh.add(
-          new THREE.LineSegments(edges, scenery ? sceneryLine : caseLine),
+        const contour = new THREE.LineSegments(
+          edges,
+          scenery ? sceneryLine : caseLine,
         );
+        if (!scenery) contour.scale.setScalar(1.003);
+        mesh.add(contour);
       }
+      return mesh;
+    };
+    const tube = (
+      parent: THREE.Object3D,
+      tint: number,
+      radius: number,
+      points: readonly [number, number, number][],
+    ) => {
+      const curve = new THREE.CatmullRomCurve3(
+        points.map((point) => new THREE.Vector3(...point)),
+      );
+      const geometry = new THREE.TubeGeometry(curve, 16, radius, 8);
+      geometries.add(geometry);
+      const mesh = new THREE.Mesh(geometry, material(tint));
+      parent.add(mesh);
       return mesh;
     };
     const makeHand = (parent: THREE.Object3D, skin: number) => {
       const wrist = group(parent, 0, 0, 0);
-      ball(wrist, skin, 0, 0, 0.075, 0.146, 0.096, 0.15);
-      ball(wrist, 0xe8b887, 0, 0.055, 0.086, 0.112, 0.049, 0.108);
+      ball(wrist, skin, 0, 0, 0.075, 0.163, 0.104, 0.15);
+      ball(wrist, 0xe8e1d2, 0, 0.057, 0.081, 0.116, 0.052, 0.108);
       const fingers = [-0.1, -0.036, 0.036, 0.1].map((x, index) => {
         const base = group(wrist, x, 0, 0.15);
         const length = [0.125, 0.142, 0.126, 0.092][index];
@@ -236,7 +255,7 @@ export default function WorkshopScene(props: Props) {
     const wall = (rotation: number, x: number, z: number) => {
       const cabin = group(scene, x, 0, z);
       cabin.rotation.y = rotation;
-      box(cabin, 0x1d3850, 0, 1.55, -0.22, 14.1, 6.52, 0.36);
+      box(cabin, 0x37678c, 0, 1.55, -0.22, 14.1, 6.52, 0.36);
       box(cabin, 0x26384b, 0, -2.64, -0.22, 14.1, 1.94, 0.36);
       box(cabin, 0x54717b, 0, -0.68, -0.012, 14.1, 1.56, 0.11);
       box(cabin, 0xc48a5a, 0, 0.12, 0.057, 14.1, 0.082, 0.13);
@@ -285,6 +304,49 @@ export default function WorkshopScene(props: Props) {
       addWindow(port, 0.5, 2.02, 4.7, 1.93);
       addWindow(starboard, -0.5, 2.02, 4.7, 1.93);
       addWindow(aft, 0, 2.15, 6.7, 1.97);
+      for (const [wall, center, width] of [
+        [forwardWall, 0, 7.25],
+        [aft, 0, 6.7],
+        [port, 0.5, 4.7],
+        [starboard, -0.5, 4.7],
+      ] as const) {
+        box(wall, 0x8e7153, center, 3.31, 0.32, width + 0.53, 0.088, 0.088);
+        for (const side of [-1, 1]) {
+          const curtain = group(
+            wall,
+            center + side * (width / 2 - 0.39),
+            2.13,
+            0.35,
+          );
+          for (const fold of [-2, -1, 0, 1, 2]) {
+            ball(
+              curtain,
+              fold % 2 ? 0xb8413c : 0x913536,
+              fold * 0.18,
+              0.02,
+              0.049,
+              0.149,
+              1.07,
+              0.12,
+            );
+          }
+          box(curtain, 0xd18d57, 0, -0.18, 0.08, 0.91, 0.09, 0.12);
+        }
+      }
+      tube(scene, 0x262b2c, 0.036, [
+        [-4.64, 4.75, -5.9],
+        [-4.54, 4.47, -3.2],
+        [-4.41, 4.57, 0.25],
+        [-4.47, 4.39, 3.3],
+        [-4.6, 4.69, 5.8],
+      ]);
+      tube(scene, 0xbb913a, 0.034, [
+        [-4.48, 4.74, -5.9],
+        [-4.39, 4.52, -3.2],
+        [-4.25, 4.59, 0.25],
+        [-4.31, 4.42, 3.3],
+        [-4.45, 4.7, 5.8],
+      ]);
     }
 
     const locker = group(forwardWall, 3.43, -0.75, 0.57);
@@ -305,6 +367,24 @@ export default function WorkshopScene(props: Props) {
         0.56,
       );
     }
+    const radio = group(starboard, -2.85, -0.61, 0.76);
+    box(radio, 0xa36f42, 0, -0.46, 0, 2.22, 0.19, 1.02);
+    box(radio, 0x4c665a, 0, 0.04, 0, 1.83, 0.65, 0.69, 0.14);
+    box(radio, 0x2b3431, 0, 0.04, 0.34, 1.63, 0.5, 0.052);
+    for (let i = 0; i < 5; i++)
+      box(radio, 0x75827a, 0.28, -0.105 + i * 0.068, 0.374, 0.75, 0.024, 0.014);
+    ball(radio, 0xd9c797, -0.53, 0.075, 0.39, 0.14, 0.14, 0.042);
+    tube(radio, 0xb1aa87, 0.023, [
+      [0.61, 0.32, -0.22],
+      [0.85, 0.87, -0.28],
+      [1.02, 1.16, -0.3],
+    ]);
+    const screen = group(forwardWall, -3.28, -0.27, 1.05);
+    screen.rotation.y = 0.25;
+    box(screen, 0xa16c44, 0, -0.64, 0, 1.92, 0.16, 1.24);
+    box(screen, 0x625c4f, 0, 0.02, 0, 1.57, 1.08, 0.86, 0.15);
+    box(screen, 0x273d42, 0, 0.02, 0.39, 1.29, 0.87, 0.18, 0.08);
+    box(screen, 0x627d69, -0.07, 0.035, 0.493, 1.0, 0.65, 0.033, 0.014);
     for (const x of [-1.8, 1.8]) {
       box(scene, 0x35475c, x, 4.51, 0.7, 0.09, 0.53, 0.09);
       box(scene, 0xb36f47, x, 4.22, 0.7, 1.16, 0.15, 0.58);
@@ -327,7 +407,7 @@ export default function WorkshopScene(props: Props) {
     );
     box(
       table,
-      0x387055,
+      0x457951,
       0,
       -0.011,
       0,
@@ -399,157 +479,327 @@ export default function WorkshopScene(props: Props) {
       width: caseWidth,
       depth: caseDepth,
       lidHeight,
+      lidThickness,
+      wall: shellWall,
+      radius,
+      inset,
+      lidOpening,
     } = stageLayout.suitcase;
     const machine = group(scene, base[0], base[1] - 0.35, base[2]);
     machine.visible = !lobbyMode;
-    box(machine, 0x353d45, 0, 0.105, 0, caseWidth, 0.21, caseDepth);
+    const shell = 0x666a68;
+    const liner = 0x303b3b;
+    const hardware = 0x999d97;
+    box(machine, 0x404644, 0, 0.119, 0, caseWidth, 0.238, caseDepth, radius);
     box(
       machine,
-      0x1d3945,
+      liner,
       0,
-      0.174,
+      0.207,
       0,
-      caseWidth - 0.13,
-      0.045,
-      caseDepth - 0.11,
+      caseWidth - shellWall * 1.6,
+      0.05,
+      caseDepth - shellWall * 1.6,
+      0.024,
     );
+
+    const trace = (
+      path: THREE.Path,
+      width: number,
+      depth: number,
+      r: number,
+    ) => {
+      const x = width / 2;
+      const y = depth / 2;
+      path.moveTo(-x + r, -y);
+      path.lineTo(x - r, -y);
+      path.quadraticCurveTo(x, -y, x, -y + r);
+      path.lineTo(x, y - r);
+      path.quadraticCurveTo(x, y, x - r, y);
+      path.lineTo(-x + r, y);
+      path.quadraticCurveTo(-x, y, -x, y - r);
+      path.lineTo(-x, -y + r);
+      path.quadraticCurveTo(-x, -y, -x + r, -y);
+    };
+    const profile = new THREE.Shape();
+    trace(profile, caseWidth - 0.05, caseDepth - 0.05, radius);
+    const hollow = new THREE.Path();
+    trace(
+      hollow,
+      caseWidth - 2 * shellWall,
+      caseDepth - 2 * shellWall,
+      radius * 0.6,
+    );
+    profile.holes.push(hollow);
+    const lip = new THREE.ExtrudeGeometry(profile, {
+      depth: inset - 0.033,
+      bevelEnabled: true,
+      bevelThickness: 0.023,
+      bevelSize: 0.025,
+      bevelSegments: 2,
+      curveSegments: 6,
+    });
+    geometries.add(lip);
+    const rimMesh = new THREE.Mesh(lip, material(shell));
+    rimMesh.rotation.x = -Math.PI / 2;
+    rimMesh.position.y = 0.216;
+    if (monochrome) {
+      const edges = new THREE.EdgesGeometry(lip, 35);
+      geometries.add(edges);
+      rimMesh.add(new THREE.LineSegments(edges, caseLine));
+    }
+    machine.add(rimMesh);
+
     for (const side of [-1, 1]) {
-      box(
-        machine,
-        0x596572,
-        side * (caseWidth / 2 - 0.045),
-        0.239,
-        0,
-        0.09,
-        0.2,
-        caseDepth,
-      );
-      box(
-        machine,
-        0x4b5662,
-        0,
-        0.232,
-        side * (caseDepth / 2 - 0.04),
-        caseWidth,
-        0.169,
-        0.08,
-      );
-      for (const x of [-0.34, 0.34]) {
+      for (const end of [-1, 1])
         box(
           machine,
-          0xd8a25c,
-          x * caseWidth,
-          0.273,
-          side * (caseDepth / 2 - 0.043),
-          0.18,
-          0.13,
-          0.101,
+          0x222a29,
+          side * 1.6,
+          0.035,
+          end * 1.14,
+          0.34,
+          0.1,
+          0.28,
+          0.045,
         );
-      }
+      box(
+        machine,
+        0x414847,
+        side * 1.23,
+        0.229,
+        caseDepth / 2 + 0.013,
+        0.43,
+        0.22,
+        0.19,
+      );
+      box(
+        machine,
+        hardware,
+        side * 1.23,
+        0.268,
+        caseDepth / 2 + 0.103,
+        0.3,
+        0.15,
+        0.082,
+      );
+      box(
+        machine,
+        0x354043,
+        side * 1.23,
+        0.276,
+        caseDepth / 2 + 0.147,
+        0.19,
+        0.047,
+        0.015,
+      );
     }
+    tube(machine, 0x292f2d, 0.071, [
+      [-0.52, 0.135, caseDepth / 2 - 0.03],
+      [-0.47, 0.13, caseDepth / 2 + 0.3],
+      [0, 0.13, caseDepth / 2 + 0.35],
+      [0.47, 0.13, caseDepth / 2 + 0.3],
+      [0.52, 0.135, caseDepth / 2 - 0.03],
+    ]);
+
     const lidFrame = group(
       machine,
       0,
       lidHinge[1] - machine.position.y,
       lidHinge[2] - machine.position.z,
     );
-    lidFrame.rotation.x = Math.PI / 2;
+    lidFrame.rotation.x = Math.PI - lidOpening;
     const lidBlocker = box(
       lidFrame,
-      0x485562,
+      shell,
       0,
       0,
       -lidHeight / 2,
       caseWidth,
-      0.22,
+      lidThickness,
       lidHeight,
+      radius,
     );
     box(
       lidFrame,
-      0x30414a,
+      0x424b49,
       0,
-      0.115,
+      -0.142,
       -lidHeight / 2,
-      caseWidth - 0.19,
-      0.024,
-      lidHeight - 0.19,
+      caseWidth - 0.28,
+      0.066,
+      lidHeight - 0.28,
+      0.035,
     );
-    box(
-      lidFrame,
-      0x253134,
-      0,
-      0.13,
-      -lidHeight * 0.42,
-      caseWidth - 0.35,
-      0.024,
-      0.82,
-    );
-    for (const z of [-0.15, -0.33, -0.51, -0.69])
-      box(lidFrame, 0x9c4e35, 0, -0.063, z, caseWidth - 0.18, 0.023, 0.033);
-    const timerHousing = group(lidFrame, 0, 0.16, -lidHeight * 0.42);
-    box(timerHousing, 0x132b37, 0, 0.018, 0, 0.94, 0.062, 0.29);
-    box(timerHousing, 0x315b63, 0, 0.054, 0, 0.82, 0.021, 0.23);
-    const clockFace = group(timerHousing, 0, 0.063, 0);
-    for (const x of [-1, 1]) {
-      box(
+    for (const side of [-1, 1]) {
+      const rib = box(
         lidFrame,
-        0x947c52,
-        x * (caseWidth / 2 - 0.074),
-        0.078,
-        -0.41,
-        0.083,
-        0.043,
-        0.76,
+        0x4b5551,
+        side * 0.74,
+        -0.183,
+        -lidHeight * 0.49,
+        0.14,
+        0.11,
+        lidHeight * 0.68,
+        0.05,
       );
-      box(
-        machine,
-        0xa58256,
-        x * caseWidth * 0.21,
-        0.095,
-        caseDepth / 2 + 0.045,
-        0.086,
-        0.095,
-        0.13,
-      );
+      rib.rotation.y = side * 0.24;
     }
     box(
-      machine,
-      0x242f32,
+      lidFrame,
+      0x333e39,
       0,
-      0.085,
-      caseDepth / 2 + 0.107,
-      caseWidth * 0.42,
-      0.065,
-      0.077,
+      -0.204,
+      -lidHeight * 0.4,
+      1.19,
+      0.11,
+      0.49,
+      0.043,
     );
-    const bayTargets: THREE.Mesh[] = [];
-    const moduleMounts = caseSlots(initial.face.modules.length).map(
-      ({ x, z, scale }, index) => {
-        const mount = group(machine, x, 0.283, z);
-        mount.scale.setScalar(scale);
-        box(mount, 0x263a3d, 0, -0.089, 0, 2.43, 0.147, 1.43);
-        box(mount, 0x6a674f, 0, -0.018, 0, 2.31, 0.045, 1.37);
-        box(mount, 0x2d4444, 0, 0.01, 0.015, 2.2, 0.013, 1.26);
-        const fastener = 0xbb9d6b;
-        for (const x of [-1.11, 1.11]) {
-          for (const z of [-0.62, 0.62])
-            ball(mount, fastener, x, 0.02, z, 0.026, 0.016, 0.026);
-        }
-        const proxy = new THREE.Mesh(
-          new THREE.PlaneGeometry(2.37, 1.37),
-          new THREE.MeshBasicMaterial({ visible: false }),
+    box(
+      lidFrame,
+      hardware,
+      0,
+      0.128,
+      -lidHeight / 2,
+      caseWidth - 0.34,
+      0.1,
+      lidHeight - 0.34,
+      0.049,
+    );
+    box(
+      lidFrame,
+      liner,
+      0,
+      0.171,
+      -lidHeight / 2,
+      caseWidth - 0.52,
+      0.047,
+      lidHeight - 0.52,
+      0.023,
+    );
+    box(lidFrame, 0x435050, 0, 0.205, -2.27, 3.34, 0.07, 0.42, 0.032);
+    const timerHousing = group(lidFrame, 0, 0.22, -1.49);
+    box(timerHousing, 0x232c2a, 0, 0.06, 0, 2.3, 0.205, 1.1, 0.09);
+    box(timerHousing, 0x929487, 0, 0.157, 0, 2.05, 0.097, 0.89, 0.045);
+    box(timerHousing, 0x26382a, 0, 0.194, 0, 1.86, 0.063, 0.74, 0.031);
+    const clockFace = group(timerHousing, 0, 0.195, 0);
+    const barrel = new THREE.CylinderGeometry(0.145, 0.145, 0.59, 16);
+    geometries.add(barrel);
+    for (const x of [-1.3, 0, 1.3]) {
+      const joint = new THREE.Mesh(barrel, material(0x424946));
+      joint.rotation.z = Math.PI / 2;
+      joint.position.set(x, lidFrame.position.y, lidFrame.position.z + 0.03);
+      machine.add(joint);
+    }
+    for (const [lane, tint] of [0xcd5a4a, 0xdbb84d, 0x5188ba].entries()) {
+      const z = -0.88 + lane * 0.1;
+      const end = 1.43 + lane * 0.14;
+      tube(lidFrame, tint, 0.036, [
+        [-end, 0.235, z - 0.64],
+        [-end, 0.246, z - 0.11],
+        [-end + 0.17, 0.252, z],
+        [end - 0.17, 0.252, z],
+        [end, 0.246, z - 0.11],
+        [end, 0.235, z - 0.64],
+      ]);
+    }
+    for (const side of [-1, 1]) {
+      box(
+        lidFrame,
+        0x222f2e,
+        side * 1.64,
+        0.245,
+        -1.44,
+        0.39,
+        0.12,
+        1.33,
+        0.05,
+      );
+      for (const z of [-0.83, -2.51])
+        ball(lidFrame, hardware, side * 1.77, 0.23, z, 0.057, 0.027, 0.057);
+    }
+    const slots = caseSlots(initial.face.modules.length);
+    const coverInsert = (
+      x: number,
+      z: number,
+      width: number,
+      depth: number,
+    ) => {
+      box(machine, 0x414c4b, x, 0.26, z, width, 0.1, depth, 0.045);
+      if (depth < 0.35) return;
+      for (const offset of [-0.15, 0, 0.15])
+        box(
+          machine,
+          0x4e5957,
+          x,
+          0.32,
+          z + offset * depth,
+          width * 0.66,
+          0.036,
+          0.056,
         );
-        geometries.add(proxy.geometry);
-        proxy.rotation.x = -Math.PI / 2;
-        proxy.userData.id = 'panel-' + index;
-        mount.add(proxy);
-        bayTargets.push(proxy);
-        return group(mount, 0, 0, 0);
-      },
-    );
+    };
+    if (slots.length === 1) {
+      for (const side of [-1, 1]) coverInsert(side * 1.47, 0, 0.82, 2.76);
+    }
+    if (slots.length > 0) {
+      const inside = caseDepth / 2 - shellWall;
+      const occupied = Math.max(
+        ...slots.map(({ z, scale }) => Math.abs(z) + 0.715 * scale),
+      );
+      const width = slots.length === 1 ? 1.98 : 3.81;
+      for (const side of [-1, 1])
+        coverInsert(
+          0,
+          (side * (inside + occupied)) / 2,
+          width,
+          inside - occupied - 0.115,
+        );
+    }
+    if (slots.length === 5) {
+      const { z, scale } = slots[4];
+      const inside = caseWidth / 2 - shellWall;
+      const occupied = slots[4].x + 1.215 * scale;
+      for (const side of [-1, 1])
+        coverInsert(
+          (side * (inside + occupied)) / 2,
+          z,
+          inside - occupied - 0.11,
+          1.43 * scale,
+        );
+    }
+    const bayTargets: THREE.Mesh[] = [];
+    const moduleMounts = slots.map(({ x, z, scale }, index) => {
+      const mount = group(machine, x, 0.283, z);
+      mount.scale.setScalar(scale);
+      box(mount, 0x243642, 0, -0.078, 0, 2.43, 0.175, 1.43, 0.075);
+      box(mount, 0x526a7c, 0, -0.031, 0, 2.34, 0.103, 1.36, 0.048);
+      box(mount, 0x455b6a, 0, 0.009, 0.015, 2.15, 0.035, 1.15, 0.01);
+      const fastener = 0xc2b8a5;
+      for (const x of [-1.11, 1.11]) {
+        for (const z of [-0.62, 0.62])
+          ball(mount, fastener, x, 0.027, z, 0.033, 0.014, 0.033);
+      }
+      const proxy = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.37, 1.37),
+        new THREE.MeshBasicMaterial({ visible: false }),
+      );
+      geometries.add(proxy.geometry);
+      proxy.rotation.x = -Math.PI / 2;
+      proxy.userData.id = 'panel-' + index;
+      mount.add(proxy);
+      bayTargets.push(proxy);
+      return group(mount, 0, 0, 0);
+    });
 
     const console = group(scene, -2.4, 0, -0.2);
-    console.visible = !lobbyMode;
+    console.visible =
+      !lobbyMode &&
+      !(
+        slots.length === 1 &&
+        initial.face.modules[0]?.text.some(({ style }) => style === 'lamp')
+      );
     console.rotation.y = -1.1;
     console.scale.setScalar(0.7);
     box(console, 0x403f30, 0, 0.105, -0.07, 2.4, 0.21, 0.87);
@@ -613,15 +863,35 @@ export default function WorkshopScene(props: Props) {
         ? group(scene, (index - 1) * 2.66, -1.01, -2.0)
         : group(scene, x, stageLayout.floor, z);
       chair.rotation.y = lobbyMode ? 0 : Math.atan2(-x, -z);
-      if (!lobbyMode) chair.scale.y = 2.65;
-      box(chair, 0x213546, 0, 0.7, 0, 1.1, 0.21, 0.96);
-      box(chair, 0x3d6474, 0, 0.82, 0, 1.06, 0.13, 0.9);
-      box(chair, 0x2e4e60, 0, 1.33, -0.43, 1.02, 0.87, 0.18);
-      box(chair, 0xc58b65, 0, 1.62, -0.328, 0.97, 0.087, 0.073);
+      const seatHeight = lobbyMode ? 0.82 : 3.67;
+      box(chair, 0x283e46, 0, seatHeight - 0.13, 0, 1.54, 0.21, 1.3);
+      box(chair, 0x759286, 0, seatHeight, 0, 1.48, 0.16, 1.22, 0.075);
+      box(chair, 0x425b5e, 0, seatHeight + 0.47, -0.62, 1.54, 1.11, 0.21, 0.1);
+      box(chair, 0xc58b65, 0, seatHeight + 0.7, -0.5, 1.4, 0.087, 0.065);
       for (const side of [-1, 1]) {
-        box(chair, 0x537787, side * 0.42, 0.4, 0.29, 0.092, 0.72, 0.1);
-        box(chair, 0x537787, side * 0.42, 0.75, -0.38, 0.092, 1.45, 0.1);
+        box(
+          chair,
+          0x537787,
+          side * 0.62,
+          seatHeight / 2,
+          0.43,
+          0.14,
+          seatHeight,
+          0.14,
+        );
+        box(
+          chair,
+          0x537787,
+          side * 0.62,
+          seatHeight / 2,
+          -0.52,
+          0.14,
+          seatHeight,
+          0.14,
+        );
       }
+      if (!lobbyMode)
+        box(chair, 0x536b67, 0, seatHeight - 0.96, 0.56, 1.45, 0.12, 0.29);
     }
     const avatars = stations
       .filter((role) => lobbyMode || role !== initial.role)
@@ -634,32 +904,20 @@ export default function WorkshopScene(props: Props) {
         root.scale.setScalar(lobbyMode ? 1.03 : 1.04);
         const tail = ball(root, skin, 0.42, 0.19, -0.32, 0.3, 0.062, 0.075);
         tail.rotation.z = 0.62;
-        if (!lobbyMode) {
-          ball(root, suit, 0, -0.5, -0.04, 0.38, 0.76, 0.32);
-          ball(root, 0x263549, 0, -1.36, -0.02, 0.39, 0.47, 0.36);
-        }
+        ball(root, 0x2c4345, 0, -0.18, -0.04, 0.56, 0.3, 0.43);
         for (const side of [-1, 1]) {
-          const hip = lobbyMode ? 0.02 : -1.53;
-          ball(root, 0x263549, side * 0.25, hip, 0.26, 0.26, 0.28, 0.44);
-          if (!lobbyMode)
-            ball(root, suit, side * 0.25, hip - 0.36, 0.48, 0.14, 0.39, 0.15);
-          ball(
-            root,
-            trim,
-            side * 0.25,
-            hip - (lobbyMode ? 0.45 : 0.68),
-            0.55,
-            0.17,
-            0.157,
-            0.22,
-          );
+          ball(root, suit, side * 0.32, -0.2, 0.28, 0.25, 0.24, 0.45);
+          ball(root, 0x2c4345, side * 0.32, -0.49, 0.61, 0.15, 0.29, 0.17);
+          ball(root, trim, side * 0.32, -0.76, 0.68, 0.204, 0.148, 0.3);
         }
-        ball(root, suit, 0, 0.51, 0, 0.5, 0.55, 0.404);
-        ball(root, color.cream, 0, 0.51, 0.374, 0.325, 0.306, 0.072);
-        const sash = box(root, trim, -0.11, 0.66, 0.435, 0.12, 0.39, 0.026);
+        ball(root, suit, 0, 0.38, -0.02, 0.72, 0.56, 0.46);
+        ball(root, skin, 0, 0.87, 0.09, 0.38, 0.3, 0.35);
+        ball(root, trim, 0, 0.68, 0.16, 0.5, 0.145, 0.36);
+        ball(root, color.cream, 0, 0.32, 0.389, 0.42, 0.317, 0.105);
+        const sash = box(root, trim, -0.13, 0.49, 0.479, 0.13, 0.38, 0.035);
         sash.rotation.z = -0.43;
         box(root, 0x364453, 0.14, 0.48, 0.441, 0.112, 0.082, 0.025);
-        const head = group(root, 0, 1.43, 0.14);
+        const head = group(root, 0, 1.33, 0.16);
         for (const i of [-1, 0, 1]) {
           const tuft = ball(
             head,
@@ -742,7 +1000,7 @@ export default function WorkshopScene(props: Props) {
           }
         }
         const arms = [-1, 1].map((side) => {
-          const arm = group(root, side * 0.45, 0.78, 0.12);
+          const arm = group(root, side * 0.64, 0.65, 0.11);
           ball(
             arm,
             suit,
@@ -750,21 +1008,31 @@ export default function WorkshopScene(props: Props) {
             -0.12,
             0.17,
             0.151,
-            0.33,
+            0.286,
             0.151,
           ).rotation.x = -0.6;
           ball(arm, suit, side * 0.11, -0.25, 0.33, 0.13, 0.14, 0.21);
           ball(arm, trim, side * 0.11, -0.242, 0.436, 0.128, 0.109, 0.048);
-          const hand = makeHand(arm, color.cream);
+          const hand = makeHand(arm, 0xfff8e9);
           hand.wrist.position.set(side * 0.11, -0.24, 0.47);
-          hand.wrist.scale.x = -side;
+          hand.wrist.scale.set(-side * 1.13, 1.13, 1.13);
           return { arm, hand };
         });
         return { role, head, mouth, eyes, arms, root, yaw };
       });
+    const operatorGlove = new THREE.MeshBasicMaterial({
+      color: 0xe8e8e8,
+      toneMapped: false,
+    });
     const localHands = [-1, 1].map((side) => {
       const { suit, trim } = crew[initial.role];
-      const hand = makeHand(scene, color.cream);
+      const hand = makeHand(scene, 0xfff8e9);
+      if (monochrome) {
+        hand.wrist.traverse((part) => {
+          if (part instanceof THREE.Mesh && part.material === silhouette)
+            part.material = operatorGlove;
+        });
+      }
       ball(hand.wrist, suit, 0, -0.045, -0.24, 0.124, 0.105, 0.32);
       ball(hand.wrist, trim, 0, -0.025, -0.035, 0.136, 0.103, 0.06);
       hand.wrist.scale.set(-side * 1.2, 1.2, 1.2);
@@ -832,7 +1100,7 @@ export default function WorkshopScene(props: Props) {
     const lookAngles = seatAngles.clone();
     const cameraWide = new THREE.Vector3();
     const handInView = localHands[1].wrist;
-    const sleeve = ball(scene, 0x956f46, 0, 0, 0, 0.095, 0.09, 0.3);
+    const sleeve = ball(scene, 0x375454, 0, 0, 0, 0.071, 0.068, 0.3);
     sleeve.visible = false;
     camera.position.copy(seated);
     camera.lookAt(cameraLook);
@@ -1363,10 +1631,10 @@ export default function WorkshopScene(props: Props) {
               worldText({
                 x: 0,
                 z: 0,
-                width: 0.75,
-                depth: 0.22,
+                width: 1.81,
+                depth: 0.69,
                 text: timerText,
-                style: 'title',
+                style: 'timer',
               }),
             );
         }
@@ -1562,7 +1830,7 @@ export default function WorkshopScene(props: Props) {
           : p.view === 'machine'
             ? 31
             : p.view === 'seat' && p.role !== 'blind'
-              ? 56
+              ? 61
               : 55;
       const horizontal =
         p.view === 'book'
@@ -1727,9 +1995,12 @@ export default function WorkshopScene(props: Props) {
               .multiply(handInView.scale)
               .applyQuaternion(quaternion),
           );
-        sleeve.position.copy(reachStart).lerp(handInView.position, 0.49);
+        sleeve.position.copy(reachStart).lerp(handInView.position, 0.77);
         vector.copy(handInView.position).sub(reachStart);
-        sleeve.scale.z = Math.max(0.015, vector.length() * 0.55);
+        sleeve.scale.z = Math.max(
+          0.015,
+          Math.min(0.74, vector.length() * 0.32),
+        );
         sleeve.quaternion.setFromUnitVectors(forward, vector.normalize());
         shapeHand(localHands[1], 'point', 1);
       } else {
@@ -1781,6 +2052,7 @@ export default function WorkshopScene(props: Props) {
       );
       disposeSurface(clockFace);
       silhouette.dispose();
+      operatorGlove.dispose();
       rim.dispose();
       sceneryLine.dispose();
       caseLine.dispose();
