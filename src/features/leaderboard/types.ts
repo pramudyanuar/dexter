@@ -25,12 +25,12 @@ export function isMinesLevel(level: unknown): level is Level {
 }
 
 export function isLowerBetter(gameId: string): boolean {
-  return gameId === 'minesweeper';
+  return gameId === 'minesweeper' || gameId === 'wordle';
 }
 
 export function scoreUnit(gameId: string): string {
   if (gameId === 'minesweeper') return 'detik';
-  if (gameId === 'wordle') return 'streak';
+  if (gameId === 'wordle') return 'tebakan';
   if (['2048', 'snake', 'tetris'].includes(gameId)) return 'skor';
   return 'menang';
 }

@@ -1,3 +1,4 @@
+import { dailyDate } from '@/features/games/logic/daily-date';
 import { seededRandom } from '@/features/games/logic/seeded-random';
 import {
   delayFor,
@@ -12,7 +13,6 @@ import {
 export const DAILY_DURATION_MS = 120_000;
 export const DAILY_RULES_VERSION = 1;
 const MAX_DAILY_TICKS = Math.ceil(DAILY_DURATION_MS / MIN_SNAKE_DELAY);
-const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
 const DAILY_GRACE_MS = 15 * 60 * 1000;
 
 export interface DailyChallenge {
@@ -27,8 +27,7 @@ export interface SnakeReplay {
 }
 
 export function dailyChallenge(now = Date.now()): DailyChallenge {
-  const day = new Date(now + WIB_OFFSET_MS).toISOString().slice(0, 10);
-  return challengeForDay(day);
+  return challengeForDay(dailyDate(now));
 }
 
 function challengeForDay(day: string): DailyChallenge {
