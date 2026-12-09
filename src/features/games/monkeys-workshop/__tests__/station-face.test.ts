@@ -126,6 +126,46 @@ it('only lights the surface that can receive a role’s data', () => {
   expect(diagram.diagram?.length).toBeGreaterThan(0);
 });
 
+it.each([
+  ['M44', false, 0.5],
+  ['M46', true, 0.75],
+] as const)(
+  'mounts the %s gauge in every seat and restricts the live needle',
+  (family, balance, value) => {
+    const { panel } = generate(family, 0, 3, () => 0.41);
+    const live = { ...panel, hazardLevel: 0.75 };
+    const room = {
+      ...props,
+      layout: [panel],
+      panels: [live],
+      observed: [live],
+    };
+    const gauge = (role: StationProps['role']) =>
+      stationFace({ ...room, role }, state).modules[0].text.find(
+        ({ style }) => style === 'gauge',
+      );
+    expect(gauge('blind')?.gauge).toEqual({ balance, value: undefined });
+    expect(gauge('mute')?.gauge).toEqual({ balance, value: undefined });
+    expect(gauge('deaf')?.gauge).toEqual({ balance, value });
+  },
+);
+
+it('only charts the Maze marker and destination in the Eyes view', () => {
+  const { panel } = generate('M42', 0, 3, () => 0.41);
+  const clue = {
+    prompt: 'Marker and destination',
+    marks: ['Marker: row 5, column 1', 'Goal: row 1, column 6'],
+  };
+  const display = (role: StationProps['role']) =>
+    stationFace(
+      { ...props, role, layout: [panel], clues: [clue] },
+      state,
+    ).modules[0].text.find(({ mazeDisplay }) => mazeDisplay)?.mazeDisplay;
+  expect(display('deaf')).toEqual({ columns: 6, marker: 24, destination: 5 });
+  expect(display('blind')).toEqual({ columns: 6 });
+  expect(display('mute')).toEqual({ columns: 6 });
+});
+
 it('opens the book by its cover and advances to the next panel at the outside edge', () => {
   const { rules } = generate('M01', 0, 3, () => 0.41);
   const manual: StationProps = { ...props, role: 'mute', rules };

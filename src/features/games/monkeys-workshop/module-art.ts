@@ -1,3 +1,4 @@
+import { drawPanelIllustration } from './panel-illustration';
 import { mazeWalls } from './shared';
 import type { SceneText } from './station-face';
 
@@ -32,7 +33,6 @@ export function drawModulePage(
   h: number,
   item: SceneText,
   colors: Readonly<Record<string, string>>,
-  drawPanel: () => void,
 ) {
   const kind = item.diagramKind ?? '';
   ctx.save();
@@ -192,12 +192,9 @@ export function drawModulePage(
   ctx.textAlign = 'left';
   if (item.x < 0) {
     label((item.heading ?? '').toUpperCase(), 28, 49, 42, 384);
-    drawPanel();
-    if (kind === 'M32') {
-      tile(267, 129, 106, 35, '#f6f4dd');
-      label('a + b', 284, 147, 22, 73);
-    }
-    wrap(item.text, 30, 365, 27, 379, 171);
+    line(30, 83, 411, 83, 2.4, accent);
+    drawPanelIllustration(ctx, item);
+    wrap(item.text, 30, 359, 27, 379, 177);
     ctx.restore();
     return;
   }

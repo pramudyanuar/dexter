@@ -62,9 +62,21 @@ export interface SceneText {
   width: number;
   depth: number;
   style?:
-    'title' | 'display' | 'paper' | 'indicator' | 'timer' | 'lamp' | 'tactile';
+    | 'title'
+    | 'display'
+    | 'paper'
+    | 'indicator'
+    | 'timer'
+    | 'lamp'
+    | 'tactile'
+    | 'gauge';
   tint?: string;
-  gauge?: number;
+  gauge?: { balance: boolean; value?: number };
+  mazeDisplay?: {
+    columns: number;
+    marker?: number;
+    destination?: number;
+  };
   heading?: string;
   active?: boolean;
   diagram?: readonly DiagramPart[];
@@ -458,21 +470,21 @@ export function stationFace(
           button.tint = localClue.marks[button.control.index + 1];
       }
     }
-    if (
-      panel?.hazardLevel !== undefined &&
-      p.role === 'deaf' &&
-      (profile.family === 'M44' || profile.family === 'M46')
-    ) {
+    const balance = profile.family === 'M46';
+    const hasGauge = balance || profile.family === 'M44';
+    if (hasGauge) {
+      const level = p.role === 'deaf' ? panel?.hazardLevel : undefined;
       mount.text.push({
         x: 0,
-        z: -0.26,
-        width: 0.84,
-        depth: 0.34,
-        text: '',
-        gauge:
-          profile.family === 'M44'
-            ? panel.hazardLevel * 2 - 1
-            : panel.hazardLevel,
+        z: -0.346,
+        width: 1.12,
+        depth: 0.32,
+        text: localClue?.marks[0] ?? '',
+        style: 'gauge',
+        gauge: {
+          balance,
+          value: level === undefined || balance ? level : level * 2 - 1,
+        },
       });
     }
     if (profile.family === 'M28') {
@@ -487,7 +499,33 @@ export function stationFace(
         tint: lamp,
       });
     }
-    if (localClue && !localClue.replay && profile.family !== 'M28') {
+    const maze = profile.family === 'M42';
+    if (maze) {
+      const columns = profile.limit;
+      const coordinate = (mark?: string) => {
+        const cell = mark?.match(/row (\d+), column (\d+)/);
+        if (cell) return (Number(cell[1]) - 1) * columns + Number(cell[2]) - 1;
+      };
+      mount.text.push({
+        x: -0.89,
+        z: -0.318,
+        width: 0.385,
+        depth: 0.27,
+        text: '',
+        mazeDisplay: {
+          columns,
+          marker: coordinate(localClue?.marks[0]),
+          destination: coordinate(localClue?.marks[1]),
+        },
+      });
+    }
+    if (
+      localClue &&
+      !localClue.replay &&
+      profile.family !== 'M28' &&
+      !hasGauge &&
+      !maze
+    ) {
       const marks = localClue.marks;
       const perRow = Math.min(4, marks.length);
       marks.forEach((mark, item) => {

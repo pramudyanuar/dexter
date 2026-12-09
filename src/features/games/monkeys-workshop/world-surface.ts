@@ -167,6 +167,128 @@ export function worldText(
 ) {
   const { width, depth, text, heading, style, active } = item;
   const inkSwatches = palettes[palette] ?? palettes.standard;
+  if (item.mazeDisplay) {
+    const { columns, marker, destination } = item.mazeDisplay;
+    const housing = new THREE.Mesh(
+      new RoundedBoxGeometry(width, 0.061, depth, 2, 0.022),
+      monochrome
+        ? silhouetteMaterial()
+        : new THREE.MeshStandardMaterial({ color: 0x455954 }),
+    );
+    housing.position.set(item.x, 0.052, item.z);
+    if (monochrome) {
+      housing.add(outline(housing.geometry, 0xa4a4a4));
+    } else if (marker !== undefined && destination !== undefined) {
+      const { ctx, map, w, h } = texture(width - 0.028, depth - 0.022, 640);
+      const inset = 4;
+      const cellWidth = (w - 2 * inset) / columns;
+      const cellHeight = (h - 2 * inset) / columns;
+      const displayCell = (index: number) =>
+        [
+          inset + ((index % columns) + 0.5) * cellWidth,
+          inset + (Math.floor(index / columns) + 0.5) * cellHeight,
+        ] as const;
+      ctx.fillStyle = '#c6d4a9';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = ruleInk;
+      ctx.lineWidth = 1.75;
+      ctx.beginPath();
+      for (let i = 0; i <= columns; i++) {
+        ctx.moveTo(inset + i * cellWidth, inset);
+        ctx.lineTo(inset + i * cellWidth, h - inset);
+        ctx.moveTo(inset, inset + i * cellHeight);
+        ctx.lineTo(w - inset, inset + i * cellHeight);
+      }
+      ctx.stroke();
+      const [gx, gy] = displayCell(destination);
+      ctx.strokeStyle = '#9b4936';
+      ctx.lineWidth = 2.6;
+      ctx.strokeRect(
+        gx - cellWidth * 0.26,
+        gy - cellHeight * 0.28,
+        cellWidth * 0.52,
+        cellHeight * 0.56,
+      );
+      const [px, py] = displayCell(marker);
+      ctx.fillStyle = ruleInk;
+      ctx.beginPath();
+      ctx.arc(px, py, cellHeight * 0.19, 0, 2 * Math.PI);
+      ctx.fill();
+      const display = plane(map, width - 0.028, depth - 0.022);
+      display.position.y = 0.032;
+      housing.add(display);
+    }
+    return housing;
+  }
+  if (item.gauge) {
+    const group = new THREE.Group();
+    group.position.set(item.x, 0, item.z);
+    const housing = new THREE.Mesh(
+      new RoundedBoxGeometry(width, 0.095, depth, 2, 0.031),
+      monochrome
+        ? silhouetteMaterial()
+        : new THREE.MeshStandardMaterial({ color: 0x455954 }),
+    );
+    housing.position.y = 0.067;
+    group.add(housing);
+    if (monochrome) {
+      housing.add(outline(housing.geometry, 0x999999));
+    } else if (item.gauge.value !== undefined) {
+      const { ctx, map, w, h } = texture(width - 0.078, depth - 0.055, 360);
+      const y = h - 12;
+      const radius = Math.min(w * 0.42, y - 8);
+      const x = w * 0.38;
+      ctx.fillStyle = '#ede6c9';
+      ctx.beginPath();
+      ctx.roundRect(0, 0, w, h, 12);
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = ruleInk;
+      for (let i = 0; i <= 8; i++) {
+        const angle = Math.PI * (1 + i / 8);
+        ctx.beginPath();
+        ctx.moveTo(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius);
+        ctx.lineTo(
+          x + Math.cos(angle) * (radius - 7),
+          y + Math.sin(angle) * (radius - 7),
+        );
+        ctx.stroke();
+      }
+      ctx.strokeStyle = '#bc5140';
+      ctx.lineWidth = 4;
+      for (const angle of item.gauge.balance ? [1.05, 1.95] : [1.95]) {
+        ctx.beginPath();
+        ctx.arc(
+          x,
+          y,
+          radius + 3,
+          (angle - 0.04) * Math.PI,
+          (angle + 0.04) * Math.PI,
+        );
+        ctx.stroke();
+      }
+      const angle = Math.PI * (1.5 + item.gauge.value * 0.45);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(
+        x + Math.cos(angle) * radius * 0.87,
+        y + Math.sin(angle) * radius * 0.87,
+      );
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y, 4, 0, 2 * Math.PI);
+      ctx.fillStyle = '#455954';
+      ctx.fill();
+      ctx.font = '800 ' + h * 0.25 + 'px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, w * 0.77, h * 0.53, w * 0.39);
+      const dial = plane(map, width - 0.078, depth - 0.055);
+      dial.position.y = 0.116;
+      group.add(dial);
+    }
+    return group;
+  }
   if (monochrome && style !== 'lamp') {
     const relief = new THREE.Group();
     if (style === 'tactile') {
@@ -230,9 +352,7 @@ export function worldText(
   if (illustratedPage && item.diagramKind === 'M28') {
     drawCablePage(ctx, w, h, item, inkSwatches);
   } else if (illustratedPage) {
-    drawModulePage(ctx, w, h, item, inkSwatches, () =>
-      drawSchematic(ctx, item, 440, 111, 211),
-    );
+    drawModulePage(ctx, w, h, item, inkSwatches);
   } else if (style === 'paper') {
     ctx.fillStyle = '#fcf9ec';
     ctx.strokeStyle = '#a6c0be';
@@ -342,36 +462,6 @@ export function worldText(
       ctx.font = '800 ' + h * 0.17 + 'px ui-monospace, monospace';
       ctx.fillText(hp, w / 2, h * 0.84);
     }
-  } else if (item.gauge !== undefined) {
-    const radius = Math.min(w * 0.45, h * 0.8);
-    const x = w / 2;
-    const y = h - 5;
-    ctx.fillStyle = '#ede6c9';
-    ctx.strokeStyle = ruleInk;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(x, y, radius, Math.PI, 0);
-    ctx.fill();
-    ctx.stroke();
-    for (let i = 0; i <= 8; i++) {
-      const angle = Math.PI + (i * Math.PI) / 8;
-      ctx.beginPath();
-      ctx.moveTo(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius);
-      ctx.lineTo(
-        x + Math.cos(angle) * (radius - 5),
-        y + Math.sin(angle) * (radius - 5),
-      );
-      ctx.stroke();
-    }
-    const angle = Math.PI * (1.5 + item.gauge * 0.45);
-    ctx.strokeStyle = '#bc5140';
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(
-      x + Math.cos(angle) * radius * 0.86,
-      y + Math.sin(angle) * radius * 0.86,
-    );
-    ctx.stroke();
   } else {
     if (style === 'indicator') {
       ctx.fillStyle = monochrome ? '#000000' : active ? gold : '#17343b';
