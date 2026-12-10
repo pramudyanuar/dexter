@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
 
 import { isAdminAuthed } from '@/features/rooms/admin-auth';
+import { advanceBot } from '@/features/rooms/bots';
 import { CODE_PATTERN, newToken, normalizeCode } from '@/features/rooms/codes';
 import {
+  addBot,
   join,
   kick,
   leaveRoom,
@@ -14,6 +16,7 @@ import {
   setOptions,
   start,
   sweep,
+  takeoverEnabled,
   toView,
 } from '@/features/rooms/engine';
 import { mutate } from '@/features/rooms/mutate';
@@ -74,16 +77,20 @@ export async function GET(req: Request, { params }: Context) {
     // Time passes even when nobody acts. A player who left and did not come
     // back, or one sitting on their turn, is dealt with here, by whichever
     // poll notices first. Nothing is written unless something changed.
-    const seat = seatOf(room, token);
-    let next = sweep(room, Date.now(), cryptoRng());
-    // whoever is asking is obviously here, so they are no longer "leaving"
-    if (seat !== null) next = revive(next, seat);
-    if (next !== room) {
-      const latest = (await store.saveIf(next, room.version))
-        ? next
-        : await store.get(code);
-      if (!latest) return notFound();
-      room = latest;
+    const now = Date.now();
+    const rng = cryptoRng();
+    room = await mutate(store, room, (current) => {
+      const seat = seatOf(current, token);
+      if (seat !== null && takeoverEnabled(current))
+        return sweep(revive(current, seat, now), now, rng);
+      const next = sweep(current, now, rng);
+      // whoever is asking is obviously here, so they are no longer "leaving"
+      return seat === null ? next : revive(next, seat, now);
+    });
+    if (seatOf(room, token) !== null || spectate) {
+      const next = await advanceBot(store, room, now);
+      if (!next) return notFound();
+      room = next;
     }
 
     const known = Number(reqUrl.searchParams.get('v'));
@@ -159,6 +166,15 @@ export async function POST(req: Request, { params }: Context) {
       case 'options': {
         const next = await mutate(store, room, (r) =>
           setOptions(r, body.token, body.options),
+        );
+        return NextResponse.json(
+          { room: toView(next, body.token) },
+          { headers: NO_STORE },
+        );
+      }
+      case 'add_bot': {
+        const next = await mutate(store, room, (r) =>
+          addBot(r, body.token, body.level, cryptoRng()),
         );
         return NextResponse.json(
           { room: toView(next, body.token) },

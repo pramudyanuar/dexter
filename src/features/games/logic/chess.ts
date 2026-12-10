@@ -45,6 +45,11 @@ export interface Castling {
   bQ: boolean;
 }
 
+export interface ChessHistoryEntry {
+  uci: string;
+  automatic: boolean;
+}
+
 export interface ChessState {
   board: Board;
   /** Seat whose turn it is. */
@@ -60,6 +65,7 @@ export interface ChessState {
   winner: 0 | 1 | null;
   check: boolean;
   last: ChessMove | null;
+  history?: ChessHistoryEntry[];
   /** Pieces taken so far, in order */
   taken: Piece[];
   /** The seat playing white. */
@@ -74,6 +80,45 @@ export interface ChessView extends ChessState {
   legal: ChessMove[];
   canClaimDraw: boolean;
   drawMoves: ChessMove[];
+}
+
+const square = ([row, column]: Point) => 'abcdefgh'[column] + (8 - row);
+
+export const chessUci = (move: ChessMove) =>
+  square(move.from) + square(move.to) + (move.promo?.toLowerCase() ?? '');
+
+export function chessPosition(state: ChessState) {
+  if (state.history) {
+    return [
+      'startpos',
+      ...(state.history.length
+        ? ['moves', ...state.history.map(({ uci }) => uci)]
+        : []),
+    ].join(' ');
+  }
+  const board = state.board
+    .map((rank) =>
+      rank
+        .map((piece) =>
+          piece ? (piece[0] === 'w' ? piece[1] : piece[1].toLowerCase()) : '1',
+        )
+        .join('')
+        .replace(/1+/g, (empty) => String(empty.length)),
+    )
+    .join('/');
+  const rights = (['wK', 'wQ', 'bK', 'bQ'] as const)
+    .filter((right) => state.castling[right])
+    .map(([side, piece]) => (side === 'w' ? piece : piece.toLowerCase()))
+    .join('');
+  return [
+    'fen',
+    board,
+    chessColor(state, state.turn),
+    rights || '-',
+    state.ep ? square(state.ep) : '-',
+    state.half,
+    1,
+  ].join(' ');
 }
 
 export const chessColor = (state: ChessState, seat: number): Color =>
@@ -367,6 +412,7 @@ const fresh = (
   winner: null,
   check: false,
   last: null,
+  history: [],
   taken: [],
   starter,
   ...(mode && {
@@ -538,6 +584,11 @@ export const chessGame: GameDef<ChessState> = {
         );
       return finish(state, 'draw', now);
     }
+    if (state.history)
+      next.history = [
+        ...state.history,
+        { uci: chessUci(chosen), automatic: ctx?.automatic === true },
+      ];
     const clock = clockAt(state, now);
     if (clock) {
       clock.remaining[state.turn] += CHESS_MODES[clock.mode].increment * 1000;
@@ -600,7 +651,7 @@ export const chessGame: GameDef<ChessState> = {
     finish(state, 'resigned', now, seat === 0 ? 1 : 0),
 
   view(state, seat, ctx): ChessView {
-    const { positions, ...view } = state;
+    const { positions, history, ...view } = state;
     const myTurn =
       seat !== null && state.status === 'playing' && state.turn === seat;
     const legal = myTurn ? legalMoves(state, seat) : [];
@@ -614,6 +665,7 @@ export const chessGame: GameDef<ChessState> = {
         : [];
     return {
       ...view,
+      ...(state.status !== 'playing' && history && { history }),
       clock: clockAt(state, ctx?.now ?? Date.now()),
       legal,
       canClaimDraw,

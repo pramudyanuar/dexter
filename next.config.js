@@ -1,6 +1,11 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  outputFileTracingIncludes: {
+    '/api/rooms/\\[code\\]': [
+      './public/chess-engine/stockfish-19-lite-single.*',
+    ],
+  },
   experimental: {
     agentUpgrade: 'security',
   },

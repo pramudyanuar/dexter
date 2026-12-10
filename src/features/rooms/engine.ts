@@ -3,6 +3,8 @@ import { GAMES } from '@/features/rooms/games';
 import { cleanName } from '@/features/rooms/player-name';
 import type { GameId } from '@/features/rooms/types';
 import {
+  BOT_LEVELS,
+  BotLevel,
   HOST_NOTICE_MS,
   LEAVE_GRACE_MS,
   MAX_STRIKES,
@@ -10,6 +12,7 @@ import {
   Room,
   RoomError,
   RoomView,
+  supportsBots,
 } from '@/features/rooms/types';
 
 export { cleanName, NAME_MAX } from '@/features/rooms/player-name';
@@ -48,7 +51,26 @@ export function seatOf(room: Room, token: unknown): number | null {
   return seat === -1 ? null : seat;
 }
 
-export const seated = (room: Room) => room.tokens.filter(Boolean).length;
+const occupied = (room: Room, seat: number) =>
+  Boolean(room.tokens[seat] || room.bots?.[seat]);
+
+export const seated = (room: Room) =>
+  room.tokens.filter((_, seat) => occupied(room, seat)).length;
+
+export const takeoverEnabled = (room: Room) =>
+  supportsBots(room.game) &&
+  (room.options as { botTakeover?: unknown } | null)?.botTakeover === true;
+
+const seenOf = (room: Room) =>
+  room.seen ?? Array<number | null>(room.tokens.length).fill(null);
+const botsOf = (room: Room): NonNullable<Room['bots']> =>
+  room.bots ?? Array<null>(room.tokens.length).fill(null);
+
+function initialPresence(room: Room, now: number) {
+  return takeoverEnabled(room)
+    ? room.tokens.map((token) => (token ? now : null))
+    : undefined;
+}
 
 const outOf = (room: Room) =>
   room.out ?? Array<boolean>(room.tokens.length).fill(false);
@@ -66,7 +88,7 @@ const put = <T>(items: T[], at: number, value: T) =>
 
 /** Closes the gaps left by players who went away, so seats run 0..n-1 again. */
 function compact(room: Room): Room {
-  const keep = room.tokens.flatMap((t, i) => (t ? [i] : []));
+  const keep = room.tokens.flatMap((_, i) => (occupied(room, i) ? [i] : []));
   if (keep.every((old, i) => old === i)) return room;
   const pad = <T>(items: T[], fill: T) => [
     ...keep.map((i) => items[i]),
@@ -75,6 +97,8 @@ function compact(room: Room): Room {
   return {
     ...room,
     tokens: pad(room.tokens, null),
+    bots: room.bots && pad(room.bots, null),
+    seen: room.seen && pad(room.seen, null),
     names: pad(namesOf(room), null),
     out: pad(outOf(room), false),
     strikes: pad(strikesOf(room), 0),
@@ -91,6 +115,7 @@ function begin(room: Room, rng?: () => number, now = Date.now()): Room {
   return {
     ...tidy,
     status: 'playing',
+    seen: initialPresence(tidy, now),
     state: GAMES[room.game].start(seated(tidy), rng, room.options, now),
     out: Array<boolean>(n).fill(false),
     strikes: Array<number>(n).fill(0),
@@ -106,7 +131,7 @@ function handOverHost(room: Room, now: number): Room {
   const out = outOf(room);
   const left = leftOf(room);
   const others = room.tokens.flatMap((t, i) =>
-    t && i !== hostOf(room) ? [i] : [],
+    t && i !== hostOf(room) && !room.bots?.[i] ? [i] : [],
   );
   const next =
     others.find((i) => !out[i] && left[i] === null) ??
@@ -117,10 +142,12 @@ function handOverHost(room: Room, now: number): Room {
 
 /** Takes a seat out of the room altogether (it can be taken by someone else). */
 function removeSeat(room: Room, seat: number, now: number): Room {
-  if (!room.tokens[seat]) return room;
+  if (!occupied(room, seat)) return room;
   const emptied: Room = {
     ...room,
     tokens: put(room.tokens, seat, null),
+    bots: room.bots && put(room.bots, seat, null),
+    seen: room.seen && put(room.seen, seat, null),
     names: put(namesOf(room), seat, null),
     out: put(outOf(room), seat, false),
     strikes: put(strikesOf(room), seat, 0),
@@ -147,7 +174,7 @@ export function join(
   const seat = seatOf(room, existingToken);
   if (seat !== null) {
     return {
-      room: revive(room, seat),
+      room: revive(room, seat, now),
       token: existingToken as string,
       you: seat,
     };
@@ -155,7 +182,7 @@ export function join(
 
   if (room.status !== 'waiting')
     throw new RoomError('Permainan sudah dimulai', 409);
-  const free = room.tokens.indexOf(null);
+  const free = room.tokens.findIndex((_, seat) => !occupied(room, seat));
   if (free === -1 || free >= capacityOf(room))
     throw new RoomError('Room sudah penuh', 409);
 
@@ -166,7 +193,7 @@ export function join(
   let next: Room = { ...room, tokens, names, version: room.version + 1 };
   // an empty room (everyone left) has no admin: the newcomer becomes it
   if (!room.tokens[hostOf(room)]) next = { ...next, host: free, hostAt: now };
-  if (GAMES[room.game].autoStart && tokens.every(Boolean))
+  if (GAMES[room.game].autoStart && seated(next) === next.tokens.length)
     next = begin(next, rng, now);
   return { room: next, token: newToken, you: free };
 }
@@ -205,12 +232,25 @@ function runClock(room: Room, now: number, rng?: () => number): Room {
 }
 
 /** A player is back: cancel their leaving. */
-export function revive(room: Room, seat: number): Room {
+export function revive(room: Room, seat: number, now = Date.now()): Room {
   const left = leftOf(room);
-  if (left[seat] === null) return room;
+  if (outOf(room)[seat]) return room;
+  const covering = Boolean(room.bots?.[seat] && room.tokens[seat]);
+  const seen = seenOf(room);
+  const heartbeat =
+    room.status === 'playing' &&
+    takeoverEnabled(room) &&
+    (seen[seat] === null ||
+      now - seen[seat]! >= 5_000 ||
+      left[seat] !== null ||
+      covering);
+  if (left[seat] === null && !covering && !heartbeat) return room;
   return {
     ...room,
     left: put(left, seat, null),
+    seen: heartbeat ? put(seen, seat, now) : room.seen,
+    bots: covering ? put(botsOf(room), seat, null) : room.bots,
+    strikes: covering ? put(strikesOf(room), seat, 0) : room.strikes,
     version: room.version + 1,
   };
 }
@@ -252,13 +292,13 @@ export function setOptions(
   if (room.status !== 'waiting')
     throw new RoomError('Pengaturan hanya bisa diubah sebelum mulai', 409);
   const def = GAMES[room.game];
-  if (!def.sanitizeOptions)
+  if (!def.sanitizeOptions && !supportsBots(room.game))
     throw new RoomError('Game ini tidak punya pengaturan', 400);
   const prev =
     room.options && typeof room.options === 'object'
       ? (room.options as Record<string, unknown>)
       : {};
-  const sanitized = def.sanitizeOptions(raw);
+  const sanitized = def.sanitizeOptions ? def.sanitizeOptions(raw) : prev;
   const nextOpts =
     sanitized && typeof sanitized === 'object'
       ? { ...(sanitized as Record<string, unknown>) }
@@ -280,9 +320,44 @@ export function setOptions(
     stamp: now,
     version: room.version + 1,
   };
+  if (supportsBots(room.game)) {
+    const requested = (raw as { botTakeover?: unknown } | null)?.botTakeover;
+    const previous = (prev as { botTakeover?: unknown }).botTakeover;
+    if (typeof requested === 'boolean' || typeof previous === 'boolean')
+      next.options = {
+        ...(nextOpts && typeof nextOpts === 'object' ? nextOpts : {}),
+        botTakeover: typeof requested === 'boolean' ? requested : previous,
+      };
+  }
   if (seated(next) > capacityOf(next))
     throw new RoomError('Kapasitas tidak boleh kurang dari jumlah pemain', 409);
   return next;
+}
+
+export function addBot(
+  room: Room,
+  token: unknown,
+  level: unknown,
+  rng?: () => number,
+  now = Date.now(),
+): Room {
+  requireHost(room, token, 'menambah bot');
+  if (!supportsBots(room.game) || room.status !== 'waiting')
+    throw new RoomError(
+      'Bot hanya bisa ditambah di lobby Mahjong atau catur.',
+      409,
+    );
+  if (typeof level !== 'string' || !Object.hasOwn(BOT_LEVELS, level))
+    throw new RoomError('Level bot tidak valid.');
+  const seat = room.tokens.findIndex((_, i) => !occupied(room, i));
+  if (seat < 0 || seat >= capacityOf(room))
+    throw new RoomError('Room sudah penuh.', 409);
+  const next = {
+    ...room,
+    bots: put(botsOf(room), seat, { level: level as BotLevel, since: now }),
+    version: room.version + 1,
+  };
+  return seated(next) === capacityOf(next) ? begin(next, rng, now) : next;
 }
 
 export function act(
@@ -314,11 +389,12 @@ export function resolveMove(
 
   const def = GAMES[room.game];
   // anything that came due while nobody was looking happens first
-  const clocked = runClock(room, now, rng);
+  const present = takeoverEnabled(room) ? revive(room, seat, now) : room;
+  const clocked = runClock(present, now, rng);
   const timed = sweepSeats(clocked, now, rng);
   if (
     timed !== clocked ||
-    (def.fixedTurnClock && timed !== room) ||
+    (def.fixedTurnClock && timed !== present) ||
     timed.status !== 'playing'
   )
     return { room: timed, applied: false };
@@ -390,7 +466,9 @@ export function kick(
   const target = seat as number;
   if (target === host)
     throw new RoomError('Admin tidak bisa mengeluarkan dirinya sendiri', 400);
-  if (!room.tokens[target]) return room; // seat already empty
+  if (!occupied(room, target)) return room;
+  if (room.status === 'playing' && room.bots?.[target] && !room.tokens[target])
+    throw new RoomError('Bot hanya bisa dihapus dari lobby.', 409); // seat already empty
 
   if (room.status === 'playing' && !outOf(room)[target]) {
     return eliminate(room, target, rng, now, 'kicked');
@@ -415,9 +493,13 @@ export function rematch(
   // players who were removed during the game do not come back for the next one
   const out = outOf(room);
   const def = GAMES[room.game];
-  const fullTable = room.tokens.every((token, i) => token && !out[i]);
+  const fullTable = room.tokens.every((_, i) => occupied(room, i) && !out[i]);
   if (fullTable && def.rematchVote) {
-    const vote = def.rematchVote(room.state, seat);
+    const botReady = room.bots?.reduce(
+      (state, bot, i) => (bot ? def.rematchVote!(state, i).state : state),
+      room.state,
+    );
+    const vote = def.rematchVote(botReady ?? room.state, seat);
     if (!vote.unanimous)
       return vote.state === room.state
         ? room
@@ -426,10 +508,12 @@ export function rematch(
   const tidy = compact({
     ...room,
     tokens: room.tokens.map((t, i) => (out[i] ? null : t)),
+    bots: room.bots?.map((bot, i) => (out[i] ? null : bot)),
   });
   const n0 = tidy.tokens.length;
   const next: Room = {
     ...tidy,
+    seen: initialPresence(tidy, now),
     out: Array<boolean>(n0).fill(false),
     strikes: Array<number>(n0).fill(0),
     left: Array<number | null>(n0).fill(null),
@@ -494,7 +578,11 @@ function autoplay(
     const move = def.autoMove?.(state, seat, rng);
     if (move == null) break;
     try {
-      state = def.move(state, seat, move, rng, { host: hostOf(room), now });
+      state = def.move(state, seat, move, rng, {
+        host: hostOf(room),
+        now,
+        automatic: true,
+      });
     } catch {
       break;
     }
@@ -571,9 +659,19 @@ function sweepSeats(room: Room, now: number, rng?: () => number): Room {
   const left = leftOf(room);
   for (let seat = 0; seat < room.tokens.length; seat++) {
     if (next.status !== 'playing') break;
+    if (next.bots?.[seat] || outOf(next)[seat] || !next.tokens[seat]) continue;
     const at = left[seat];
-    if (at !== null && now - at > tuning.leaveGraceMs) {
-      next = eliminate(next, seat, rng, now, 'left');
+    const seen = next.seen?.[seat];
+    const leftExpired = at !== null && now - at > tuning.leaveGraceMs;
+    const canCover = takeoverEnabled(next);
+    const lostConnection =
+      canCover &&
+      seen != null &&
+      now - seen >= Math.max(20_000, tuning.leaveGraceMs);
+    if (leftExpired || lostConnection) {
+      next = canCover
+        ? coverSeat(next, seat, now)
+        : eliminate(next, seat, rng, now, 'left');
     }
   }
   if (next.status !== 'playing') return next;
@@ -596,10 +694,53 @@ function sweepSeats(room: Room, now: number, rng?: () => number): Room {
     }
     for (const seat of waiting.seats) {
       if (next.status !== 'playing') break;
-      if (!outOf(next)[seat]) next = penalize(next, seat, rng, now);
+      if (next.bots?.[seat]) {
+        const state = autoplay(next, seat, now, rng);
+        if (state !== next.state) next = withBotState(next, state, now);
+      } else if (!outOf(next)[seat]) {
+        next = penalize(next, seat, rng, now);
+      }
     }
   }
   return next;
+}
+
+function coverSeat(room: Room, seat: number, now: number): Room {
+  const next = {
+    ...room,
+    bots: put(botsOf(room), seat, { level: 'medium', since: now }),
+    left: put(leftOf(room), seat, null),
+    version: room.version + 1,
+  } satisfies Room;
+  return seat === hostOf(room) ? handOverHost(next, now) : next;
+}
+
+function withBotState(room: Room, state: unknown, now: number): Room {
+  return {
+    ...room,
+    state,
+    status: GAMES[room.game].isOver(state) ? 'over' : 'playing',
+    stamp: now,
+    version: room.version + 1,
+  };
+}
+
+export function applyBotMove(
+  room: Room,
+  seat: number,
+  move: unknown,
+  rng: () => number,
+  now: number,
+): Room {
+  if (room.status !== 'playing' || !room.bots?.[seat]) return room;
+  const ticked = sweep(room, now, rng);
+  if (ticked !== room) return ticked;
+  const state = GAMES[room.game].move(room.state, seat, move, rng, {
+    host: hostOf(room),
+    now,
+    automatic: true,
+  });
+  return withBotState(room, state, now);
 }
 
 /** The only way a room reaches a client: shaped for one viewer. */
@@ -623,8 +764,16 @@ export function toView(
     game: room.game,
     status: room.status,
     seat,
-    joined: room.tokens.map(Boolean),
-    names: namesOf(room),
+    joined: room.tokens.map((_, i) => occupied(room, i)),
+    ...(room.bots?.some(Boolean) && {
+      bots: room.bots.map((bot) => bot?.level ?? null),
+    }),
+    names: namesOf(room).map((name, i) => {
+      const bot = room.bots?.[i];
+      if (!bot) return name;
+      if (room.tokens[i]) return `${name || `Pemain ${i + 1}`} (Bot)`;
+      return `Bot ${BOT_LEVELS[bot.level]}`;
+    }),
     capacity: capacityOf(room),
     minPlayers: def.minPlayers,
     version: room.version,

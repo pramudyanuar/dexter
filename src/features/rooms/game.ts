@@ -11,6 +11,7 @@ export interface GameCtx {
   host: number;
   /** The moment the move is made, for games that run on a clock */
   now?: number;
+  automatic?: boolean;
 }
 
 /** Who may talk and who may read, in a game that restricts its chat. */

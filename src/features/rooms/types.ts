@@ -21,6 +21,15 @@ export type GameId =
   | 'monkeys'
   | 'karambol'
   | 'gelud';
+export const BOT_LEVELS = {
+  easy: 'Pemula',
+  medium: 'Menengah',
+  hard: 'Mahir',
+} as const;
+export type BotLevel = keyof typeof BOT_LEVELS;
+export const supportsBots = (game: GameId) =>
+  game === 'mahjong-hk' || game === 'chess';
+
 export type RoomStatus = 'waiting' | 'playing' | 'over';
 
 export interface PublicRoom {
@@ -41,6 +50,9 @@ export interface Room {
   tokens: (string | null)[];
   /** Display name per seat, chosen by the player (older rooms may lack it) */
   names?: (string | null)[];
+  /** A bot without a token is a lobby opponent. A bot with a token is covering that player. */
+  bots?: ({ level: BotLevel; since: number } | null)[];
+  seen?: (number | null)[];
   status: RoomStatus;
   /** Game-specific, null until the game starts */
   state: unknown | null;
@@ -85,6 +97,7 @@ export interface RoomView<V = unknown> {
   seat: number | null;
   /** Whether each seat is taken */
   joined: boolean[];
+  bots?: (BotLevel | null)[];
   /** Each seat's display name, or null when the player gave none */
   names: (string | null)[];
   capacity: number;

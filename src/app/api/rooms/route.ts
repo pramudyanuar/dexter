@@ -4,11 +4,12 @@ import { geludConnection } from '@/features/games/components/gelud/network';
 import { chessOptions } from '@/features/games/logic/chess';
 import { workshopOptions } from '@/features/games/monkeys-workshop/shared';
 import { newCode, newToken } from '@/features/rooms/codes';
-import { capacityOf, newRoom, toView } from '@/features/rooms/engine';
+import { capacityOf, newRoom, seated, toView } from '@/features/rooms/engine';
 import { getGameConfig } from '@/features/rooms/game-config-store';
 import { GAMES, isGameId } from '@/features/rooms/games';
 import { createLimiter } from '@/features/rooms/rate-limit';
 import { getRoomStore } from '@/features/rooms/store';
+import { supportsBots } from '@/features/rooms/types';
 
 const limiter = createLimiter(20, 60 * 60 * 1000);
 
@@ -31,9 +32,15 @@ export async function GET(req: Request) {
   const loaded = await Promise.all(codes.map((c) => store.get(c)));
   const openRooms = loaded
     .flatMap((r) => {
-      if (!r || r.status !== 'waiting' || r.public === false) return [];
+      if (
+        !r ||
+        r.status !== 'waiting' ||
+        r.public === false ||
+        !r.tokens.some(Boolean)
+      )
+        return [];
       if (game && r.game !== game) return [];
-      const players = r.tokens.filter(Boolean).length;
+      const players = seated(r);
       const capacity = capacityOf(r);
       if (players === 0 || players >= capacity) return [];
       const hostSeat = r.host ?? 0;
@@ -108,6 +115,9 @@ export async function POST(req: Request) {
       ...(game === 'chess' ? chessOptions(body?.options) : {}),
       ...(game === 'gelud'
         ? { connection: geludConnection(body?.options) }
+        : {}),
+      ...(supportsBots(game) && body?.options?.botTakeover === true
+        ? { botTakeover: true }
         : {}),
       ...roomOpts,
     };
