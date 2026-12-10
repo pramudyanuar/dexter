@@ -2,6 +2,7 @@ import type { Play, TableView } from '@/features/games/logic/hk-mahjong/game';
 import {
   type Meld,
   meldTiles,
+  PAYMENTS,
   scoreHand,
 } from '@/features/games/logic/hk-mahjong/score';
 import type { BotLevel } from '@/features/rooms/types';
@@ -133,22 +134,15 @@ export function chooseMahjongMove(
       for (let tile = 0; tile < 34; tile++) {
         const remaining = 4 - visible[tile];
         if (remaining <= 0) continue;
-        const drawn = [...hand, tile];
-        const ctx = {
+        const score = scoreHand([...hand, tile], melds, {
           wind,
           flowers: own.flowers,
           winningTile: tile,
           last: false,
-        } as const;
-        if (
-          (scoreHand(drawn, melds, { ...ctx, source: 'discard' })?.faan ?? 0) >=
-          3
-        )
-          outs += remaining;
-        else if (
-          (scoreHand(drawn, melds, { ...ctx, source: 'draw' })?.faan ?? 0) >= 3
-        )
-          outs += remaining * 0.4;
+          source: 'discard',
+        });
+        if (score)
+          outs += remaining * (1 + Math.log2(score.units / PAYMENTS[0]) * 0.25);
       }
     }
     const closed = melds.every((m) => m.concealed);

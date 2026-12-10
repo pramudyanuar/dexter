@@ -291,7 +291,7 @@ const ALL_GAMES: readonly GameEntry[] = [
     online: true,
     href: '/games/mahjong-hk',
     description:
-      'Meja empat pemain dengan pembagian ubin otomatis dan aturan Hong Kong tiga faan.',
+      'Meja empat pemain dengan pembagian ubin otomatis dan skor Hong Kong Old Style.',
     controls:
       'pilih ubin untuk dibuang, atau klaim buangan untuk melengkapi tanganmu',
   },

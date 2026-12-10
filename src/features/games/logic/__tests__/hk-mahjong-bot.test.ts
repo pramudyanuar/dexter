@@ -30,3 +30,30 @@ it('takes a legal win and otherwise preserves a high-value wait', () => {
     revision: view.revision,
   });
 });
+
+it('keeps a live low-faan wait over an exhausted wait', () => {
+  const table = hkMahjongGame.start(4, () => 0.4);
+  const seat = table.turn;
+  table.players[seat].hand = [0, 1, 2, 30, 33];
+  table.players[seat].melds = [0, 9, 18].map((tile) => ({
+    kind: 'chow',
+    tile,
+  }));
+  table.players[seat].flowers = [35];
+  table.players[(seat + 1) % 4].river = [33, 33, 33];
+  const view = tableView(table, seat);
+  expect(
+    chooseMahjongMove(
+      {
+        ...view,
+        actions: [
+          { type: 'discard', tile: 30 },
+          { type: 'discard', tile: 33 },
+        ],
+      },
+      seat,
+      'easy',
+      () => 0,
+    ),
+  ).toEqual({ type: 'discard', tile: 33, revision: view.revision });
+});
