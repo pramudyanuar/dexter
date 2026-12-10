@@ -321,7 +321,7 @@ it('rotates all roles atomically and invalidates actions from the prior assignme
   expect(blind.observed).toBeUndefined();
 });
 
-it('expires an emote at the authored end and enforces the neutral interval', () => {
+it('holds gestures per actor, replaces them immediately, and clears them only on release or lifecycle change', () => {
   const config = sanitizeMonkeys({ mode: 'custom', roles: 'host' });
   const settings = workshopOptions({ assist: false })!;
   const armed = armWorkshop(
@@ -333,24 +333,65 @@ it('expires an emote at the authored end and enforces the neutral interval', () 
   const deaf = playing.roles.indexOf('deaf');
   const blind = playing.roles.indexOf('blind');
   const mute = playing.roles.indexOf('mute');
-  const move = { t: 'emote', sign: 'Quiet', module: 0, round: playing.round };
-  const posed = moveWorkshop(
+  const move = { t: 'emote', module: 0, round: playing.round };
+  const count = moveWorkshop(
     playing,
-    deaf,
-    { ...move, id: 'first' },
+    mute,
+    { ...move, sign: '1', id: 'first' },
     startedAt,
   );
-
-  expect(viewWorkshop(posed, blind, startedAt).signals).toHaveLength(0);
-  expect(viewWorkshop(posed, mute, startedAt + 1579).signals).toHaveLength(1);
-  expect(viewWorkshop(posed, mute, startedAt + 1580).signals).toHaveLength(0);
-  expect(() =>
-    moveWorkshop(posed, deaf, { ...move, id: 'second' }, startedAt + 1699),
-  ).toThrow('Wait for the current gesture');
+  const concurrent = moveWorkshop(
+    count,
+    deaf,
+    { ...move, sign: 'Yes', id: 'first' },
+    startedAt + 1,
+  );
   expect(
-    moveWorkshop(posed, deaf, { ...move, id: 'second' }, startedAt + 1700)
+    viewWorkshop(concurrent, blind, startedAt + 9000).signals,
+  ).toHaveLength(0);
+  expect(
+    viewWorkshop(concurrent, deaf, startedAt + 9000).signals.map(
+      ({ sign }) => sign,
+    ),
+  ).toEqual(['1', 'Yes']);
+
+  const replaced = moveWorkshop(
+    concurrent,
+    mute,
+    { ...move, sign: 'Repeat', id: 'second' },
+    startedAt + 2,
+  );
+  expect(
+    viewWorkshop(replaced, deaf, startedAt + 9000).signals.map(
+      ({ sign }) => sign,
+    ),
+  ).toEqual(['Yes', 'Repeat']);
+  expect(
+    moveWorkshop(
+      replaced,
+      mute,
+      { ...move, sign: '1', id: 'first' },
+      startedAt + 3,
+    ),
+  ).toBe(replaced);
+
+  const lowered = moveWorkshop(
+    replaced,
+    mute,
+    { ...move, sign: null, id: 'lower' },
+    startedAt + 4,
+  );
+  expect(
+    viewWorkshop(lowered, deaf, startedAt + 9000).signals.map(
+      ({ sign }) => sign,
+    ),
+  ).toEqual(['Yes']);
+  const disconnected = tickWorkshop(replaced, startedAt + 5000, [mute])!;
+  expect(disconnected.activeEmotes?.map(({ from }) => from)).toEqual(['deaf']);
+  expect(
+    viewWorkshop({ ...replaced, phase: 'lost' }, deaf, startedAt + 9000)
       .signals,
-  ).toHaveLength(2);
+  ).toHaveLength(0);
 });
 
 it('opens the next Endless case immediately and carries the remaining clock', () => {

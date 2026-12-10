@@ -39,7 +39,7 @@ type Api = ReturnType<typeof useRoom>;
 const GUIDE: Record<Role, string> = {
   blind: 'Operate the case using the directions from Eyes & voice.',
   mute: 'Look up the panel in your rulebook and use gestures to share the rule.',
-  deaf: 'Read the panel, ask Manual for its rule, and guide Hands.',
+  deaf: 'Watch Manual?s hands, read the panel, and talk Hands through the next move.',
 };
 
 const pianoSemitones = [0, 2, 4, 5, 7, 9, 11];
@@ -300,8 +300,14 @@ export default function WorkshopTable({
     view.manual?.[active] ??
     view.reference?.[active - view.layout.length]?.rules;
   const disabled = pending || view.paused || !playing;
+  const assistSignals = view.signals.filter(
+    ({ startedAt }) => startedAt === undefined,
+  );
+  const holdingEmote = view.signals.some(
+    ({ from, startedAt }) => from === role && startedAt !== undefined,
+  );
   const lastSent = (to: Role) =>
-    view.signals.findLast(
+    assistSignals.findLast(
       (item) => item.from === role && item.to === to && item.module === active,
     )?.sign;
   const standardModules = view.layout.filter(
@@ -362,21 +368,15 @@ export default function WorkshopTable({
   const operate: Operate = (...action) => operateModule(active, ...action);
   const sign = (sign: string, to?: Role) =>
     void send({ t: 'signal', module: active, sign, to });
-  const emote = (sign: string) =>
+  const emote = (sign: string | null) =>
     void send({ t: 'emote', module: currentModule, sign });
 
   if (!role)
     return (
       <p role='status'>Only seated teammates can see the live workshop.</p>
     );
-  const channels: Channel[] = !view.assist
-    ? [
-        {
-          label: 'Emotes',
-          signs: EMOTES,
-          send: emote,
-        },
-      ]
+  const assistChannels: Channel[] = !view.assist
+    ? []
     : role === 'mute'
       ? [{ label: 'Signal to Eyes & voice', signs: SIGNS, send: sign }]
       : role === 'blind'
@@ -389,6 +389,10 @@ export default function WorkshopTable({
               send: (s) => sign(s, 'blind'),
             },
           ];
+  const channels: Channel[] = [
+    { label: 'Emotes', signs: EMOTES, send: emote },
+    ...assistChannels,
+  ];
   const panelLabels = bookSections.map((item, index) =>
     index >= view.layout.length
       ? FAMILIES[item.family]
@@ -602,6 +606,7 @@ export default function WorkshopTable({
             locked={disabled}
             signals={view.signals}
             channels={playing ? channels : undefined}
+            lowerEmote={holdingEmote ? () => emote(null) : undefined}
             bookOpen={Boolean(playing && bookOpen)}
             setBookOpen={setBookOpen}
             status={pending ? 'Waiting for confirmation…' : eventStatus}
@@ -737,50 +742,59 @@ export default function WorkshopTable({
               reduced={reduced || motionPreference}
             />
           )}
-          {!view.assist ? (
-            <WorkshopSignals
-              title='Emotes'
-              signs={EMOTES}
+          <WorkshopSignals
+            title='Emotes'
+            signs={EMOTES}
+            disabled={disabled}
+            send={emote}
+          />
+          {holdingEmote && (
+            <button
+              type='button'
               disabled={disabled}
-              send={emote}
-            />
-          ) : role === 'deaf' ? (
-            <>
-              <WorkshopSignals
-                title='Ask Manual'
-                signs={QUERY}
-                last={lastSent('mute')}
-                disabled={disabled}
-                send={(s) => sign(s, 'mute')}
-              />
-              <WorkshopSignals
-                title='Direct Hands'
-                signs={ASSIST}
-                last={lastSent('blind')}
-                disabled={disabled}
-                send={(s) => sign(s, 'blind')}
-              />
-            </>
-          ) : (
-            <WorkshopSignals
-              title={
-                role === 'mute'
-                  ? 'Signal to Eyes & voice'
-                  : 'Acknowledge Eyes & voice'
-              }
-              signs={role === 'mute' ? SIGNS : ACK}
-              last={lastSent('deaf')}
-              disabled={disabled}
-              send={sign}
-            />
+              onClick={() => emote(null)}
+            >
+              Lower hands
+            </button>
           )}
+          {view.assist &&
+            (role === 'deaf' ? (
+              <>
+                <WorkshopSignals
+                  title='Ask Manual'
+                  signs={QUERY}
+                  last={lastSent('mute')}
+                  disabled={disabled}
+                  send={(s) => sign(s, 'mute')}
+                />
+                <WorkshopSignals
+                  title='Direct Hands'
+                  signs={ASSIST}
+                  last={lastSent('blind')}
+                  disabled={disabled}
+                  send={(s) => sign(s, 'blind')}
+                />
+              </>
+            ) : (
+              <WorkshopSignals
+                title={
+                  role === 'mute'
+                    ? 'Signal to Eyes & voice'
+                    : 'Acknowledge Eyes & voice'
+                }
+                signs={role === 'mute' ? SIGNS : ACK}
+                last={lastSent('deaf')}
+                disabled={disabled}
+                send={sign}
+              />
+            ))}
           {view.assist && (
             <div
               className={styles.radio}
               role='log'
               aria-label='Recent signals'
             >
-              {view.signals.slice(-8).map((s) => (
+              {assistSignals.slice(-8).map((s) => (
                 <p key={s.seq}>
                   {stationNames[s.from]} · Panel {s.module + 1} ·{' '}
                   <strong>{s.sign}</strong>

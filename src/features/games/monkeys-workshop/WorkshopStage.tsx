@@ -38,6 +38,7 @@ interface StageProps extends StationProps {
   powerInterrupted?: boolean;
   palette?: Palette;
   onUnavailable: () => void;
+  lowerEmote?: () => void;
 }
 
 const seats = Object.keys(stationNames) as Role[];
@@ -181,8 +182,19 @@ export default function WorkshopStage(props: StageProps) {
         )
           return;
         const key = event.key.toLowerCase();
-        if (key === 'e' && emotes && !wheel && !event.repeat && !props.locked) {
+        if (
+          key === 'e' &&
+          props.channels?.[0]?.label === 'Emotes' &&
+          !wheel &&
+          !event.repeat &&
+          !props.locked
+        ) {
           event.preventDefault();
+          if (channelIndex !== 0) {
+            setChannel(0);
+            setCategory('');
+            setPage(0);
+          }
           holding.current = true;
           setHistory(false);
           setWheel(true);
@@ -315,6 +327,19 @@ export default function WorkshopStage(props: StageProps) {
             onClick={toggleWheel}
           >
             <Hand size={18} /> Gestures
+          </button>
+        )}
+        {props.lowerEmote && (
+          <button
+            type='button'
+            className={styles.radioTrigger}
+            disabled={props.locked}
+            onClick={() => {
+              props.lowerEmote?.();
+              trigger.current?.focus({ preventScroll: true });
+            }}
+          >
+            Lower hands
           </button>
         )}
       </div>
@@ -472,7 +497,9 @@ export default function WorkshopStage(props: StageProps) {
                     }}
                   >
                     <Hand size={21} />
-                    {choice ? 'Send ' + choice : 'Pick a sign'}
+                    {choice
+                      ? (emotes ? 'Hold ' : 'Send ') + choice
+                      : 'Pick a sign'}
                   </button>
                 )}
               </div>

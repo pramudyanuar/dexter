@@ -8,7 +8,12 @@ import styles from './tools.module.css';
 import type { Role } from '@/features/games/logic/monkeys-config';
 
 import { cabinWindow } from './cabin-window';
-import { actorEmote, emoteDuration, gestureWeight, handPose } from './gestures';
+import {
+  advanceEmote,
+  gestureWeight,
+  handPose,
+  type HeldPose,
+} from './gestures';
 import { caseSlots, stageLayout } from './scene-layout';
 import type { Cabin, Signal } from './shared';
 import type { SceneButton, stationFace } from './station-face';
@@ -1065,30 +1070,47 @@ export default function WorkshopScene(props: Props) {
       { fingers, thumb }: ReturnType<typeof makeHand>,
       shape: 'rest' | 'open' | 'point' | 'thumb' | 'middle' | number,
       weight: number,
+      ease = 1,
     ) => {
+      const { lerp } = THREE.MathUtils;
       fingers.forEach(({ base, middle, tip }, index) => {
         const extended =
           shape === 'open' ||
           (shape === 'point' && index === 0) ||
           (shape === 'middle' && index === 1) ||
           (typeof shape === 'number' && shape > index);
-        base.rotation.x = 0.38 + weight * ((extended ? 0.06 : 0.92) - 0.38);
-        base.rotation.y = extended ? (index - 1.5) * 0.13 * weight : 0;
-        middle.rotation.x = THREE.MathUtils.lerp(
-          0.39,
-          extended ? 0.06 : 0.88,
-          weight,
+        base.rotation.x = lerp(
+          base.rotation.x,
+          lerp(0.38, extended ? 0.06 : 0.92, weight),
+          ease,
         );
-        tip.rotation.x = THREE.MathUtils.lerp(
-          0.18,
-          extended ? 0.04 : 0.53,
-          weight,
+        base.rotation.y = lerp(
+          base.rotation.y,
+          extended ? (index - 1.5) * 0.13 * weight : 0,
+          ease,
+        );
+        middle.rotation.x = lerp(
+          middle.rotation.x,
+          lerp(0.39, extended ? 0.06 : 0.88, weight),
+          ease,
+        );
+        tip.rotation.x = lerp(
+          tip.rotation.x,
+          lerp(0.18, extended ? 0.04 : 0.53, weight),
+          ease,
         );
       });
-      thumb.rotation.z = shape === 'thumb' ? -0.9 * weight : 0;
-      thumb.rotation.y =
-        (shape === 'thumb' || shape === 'open' || shape === 5 ? 0.66 : -0.52) *
-        weight;
+      thumb.rotation.z = lerp(
+        thumb.rotation.z,
+        shape === 'thumb' ? -0.9 * weight : 0,
+        ease,
+      );
+      const thumbOut = shape === 'thumb' || shape === 'open' || shape === 5;
+      thumb.rotation.y = lerp(
+        thumb.rotation.y,
+        (thumbOut ? 0.66 : -0.52) * weight,
+        ease,
+      );
     };
 
     const ray = new THREE.Raycaster();
@@ -1149,7 +1171,12 @@ export default function WorkshopScene(props: Props) {
     let hitOffset: THREE.Vector3 | undefined;
     let reachedModule = -1;
     let lastPressed: string | undefined;
-    const initialSignal = initial.signals.at(-1);
+    const initialSignal = initial.signals.findLast(
+      ({ startedAt }) => startedAt === undefined,
+    );
+    const heldPoses: Partial<Record<Role, HeldPose>> = {};
+    const ownWristTarget = new THREE.Quaternion();
+    const ownWristAngles = new THREE.Euler();
     let lastSignal = initialSignal?.seq ?? 0;
     const queue: Signal[] =
       initialSignal?.startedAt === undefined && initialSignal
@@ -1686,7 +1713,9 @@ export default function WorkshopScene(props: Props) {
           );
       }
       lastPressed = p.pressed;
-      const latest = p.signals.at(-1);
+      const latest = p.signals.findLast(
+        ({ startedAt }) => startedAt === undefined,
+      );
       if (latest && latest.seq > lastSignal) {
         queue.push(
           ...p.signals.filter(
@@ -1701,39 +1730,30 @@ export default function WorkshopScene(props: Props) {
         signAt = t;
         lastReplay = p.replay.count;
       }
-      const elapsedSign = (signal?: Signal) =>
-        signal?.startedAt === undefined
-          ? t - signAt
-          : Math.max(0, (Date.now() - signal.startedAt) / 1000);
       const durationOf = (signal?: Signal) =>
-        signal?.startedAt !== undefined
-          ? emoteDuration(signal.sign) / 1000
-          : signal && Number(signal.sign) > 10
-            ? 3
-            : 2.2;
-      if (elapsedSign(playingGesture) >= durationOf(playingGesture)) {
-        do {
-          playingGesture = queue.shift();
-        } while (
-          playingGesture?.startedAt !== undefined &&
-          elapsedSign(playingGesture) >= durationOf(playingGesture)
-        );
+        signal && Number(signal.sign) > 10 ? 3 : 2.2;
+      if (t - signAt >= durationOf(playingGesture)) {
+        playingGesture = queue.shift();
         if (playingGesture) signAt = t;
       }
-      const gestureAt = Date.now();
+      for (const role of ['blind', 'deaf', 'mute'] as const) {
+        const signal = p.signals.find(
+          (entry) => entry.from === role && entry.startedAt !== undefined,
+        );
+        heldPoses[role] = advanceEmote(heldPoses[role], signal, dt, p.reduced);
+      }
       const gestureFrom = (role: Role) => {
-        const emote = actorEmote(p.signals, role, gestureAt, p.reduced);
-        if (emote) return emote;
+        const held = heldPoses[role];
+        if (held) return { ...held, pose: handPose(held.signal.sign) };
         const signal =
           playingGesture?.from === role ? playingGesture : undefined;
-        const age = elapsedSign(signal);
-        const weight = signal
-          ? gestureWeight(age / durationOf(signal), p.reduced)
-          : 0;
+        const age = t - signAt;
         return {
           signal,
           age,
-          weight,
+          weight: signal
+            ? gestureWeight(age / durationOf(signal), p.reduced)
+            : 0,
           pose: signal ? handPose(signal.sign) : null,
         };
       };
@@ -1743,6 +1763,7 @@ export default function WorkshopScene(props: Props) {
         pageAt = p.bookOpen ? t : -10;
       }
       const ease = p.reduced ? 1 : 1 - Math.exp(-dt * 12);
+      const handEase = p.reduced ? 1 : 1 - Math.exp(-dt * 22);
       const reading = p.face.book && p.bookOpen;
       if (opened !== reading) {
         coverAt = t;
@@ -1798,7 +1819,7 @@ export default function WorkshopScene(props: Props) {
                     : 'open';
         const wave =
           (kind === 'wave' || kind === 'confused') && !p.reduced
-            ? Math.sin(age * 20) * 0.26
+            ? Math.sin(age * 14) * 0.18
             : 0;
         const circle =
           kind === 'repeat' && !p.reduced ? (age - 0.36) * 10 : null;
@@ -1814,9 +1835,15 @@ export default function WorkshopScene(props: Props) {
         return {
           raised,
           shape,
-          direction: kind === 'quiet' ? -0.78 : direction,
+          direction:
+            kind === 'quiet' ? -0.78 : kind === 'confused' ? -0.42 : direction,
           wrist,
-          elbow: kind === 'point' ? 0.32 : kind === 'quiet' ? -0.58 : -0.32,
+          elbow:
+            kind === 'point'
+              ? 0.32
+              : kind === 'quiet' || kind === 'confused'
+                ? -0.58
+                : -0.32,
           travel: kind === 'confused' || kind === 'wave' ? swing * 0.12 : 0,
           pitch:
             kind === 'down'
@@ -2018,14 +2045,31 @@ export default function WorkshopScene(props: Props) {
             (direction * 0.98 + side * 0.43) * raisedWeight,
             ease,
           );
-          arm.rotation.z = side * 0.19 * raisedWeight;
-          elbow.rotation.x = bend * raisedWeight;
-          hand.wrist.rotation.z = wrist * raisedWeight;
-          hand.wrist.rotation.x = 0.35 * raisedWeight;
+          arm.rotation.z = THREE.MathUtils.lerp(
+            arm.rotation.z,
+            side * 0.19 * raisedWeight,
+            ease,
+          );
+          elbow.rotation.x = THREE.MathUtils.lerp(
+            elbow.rotation.x,
+            bend * raisedWeight,
+            ease,
+          );
+          hand.wrist.rotation.z = THREE.MathUtils.lerp(
+            hand.wrist.rotation.z,
+            wrist * raisedWeight,
+            handEase,
+          );
+          hand.wrist.rotation.x = THREE.MathUtils.lerp(
+            hand.wrist.rotation.x,
+            0.35 * raisedWeight,
+            handEase,
+          );
           shapeHand(
             hand,
             reaction ? 'open' : shape,
             Math.max(raisedWeight, reaction),
+            handEase,
           );
         });
       });
@@ -2078,6 +2122,7 @@ export default function WorkshopScene(props: Props) {
             own.age,
             own.pose,
           );
+          const wasVisible = hand.wrist.visible;
           hand.wrist.visible = raised && own.weight > 0.04;
           hand.wrist.position
             .copy(camera.position)
@@ -2086,14 +2131,18 @@ export default function WorkshopScene(props: Props) {
                 .set(side * 0.39, -0.73 + own.weight * (0.39 + travel), -0.85)
                 .applyQuaternion(camera.quaternion),
             );
-          hand.wrist.quaternion
+          ownWristTarget
             .copy(camera.quaternion)
             .multiply(
               quaternion.setFromEuler(
-                new THREE.Euler(pitch * 0.64, direction * 0.5, wrist),
+                ownWristAngles.set(pitch * 0.64, direction * 0.5, wrist),
               ),
             );
-          shapeHand(hand, shape, own.weight);
+          hand.wrist.quaternion.slerp(
+            ownWristTarget,
+            wasVisible ? handEase : 1,
+          );
+          shapeHand(hand, shape, own.weight, handEase);
         });
       } else {
         localHands[0].wrist.visible = false;

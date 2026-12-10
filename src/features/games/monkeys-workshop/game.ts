@@ -28,7 +28,6 @@ import {
   maintainHazard,
   viewHazard,
 } from './chaos';
-import { emoteDuration } from './gestures';
 
 export const WORKSHOP_GRACE = 30_000;
 const START_DELAY = 3_000;
@@ -69,6 +68,7 @@ export interface WorkshopState {
   hazardSample?: number;
   puzzles: Puzzle[];
   signals: Signal[];
+  activeEmotes?: Signal[];
   sentAt: number[];
   actionIds: string[];
   event: {
@@ -303,6 +303,17 @@ export function tickWorkshop(
   away: number[],
 ): WorkshopState | null {
   if (workshopOver(s)) return null;
+  const initial = s;
+  if (
+    s.activeEmotes?.some(({ from }) => away.includes(s.roles.indexOf(from)))
+  ) {
+    s = {
+      ...s,
+      activeEmotes: s.activeEmotes.filter(
+        ({ from }) => !away.includes(s.roles.indexOf(from)),
+      ),
+    };
+  }
   const lost = workshopTimeout(s, now);
   if (lost) return lost;
   if (s.lobbyStarted) {
@@ -408,6 +419,7 @@ export function tickWorkshop(
       swapAt: undefined,
       revision: s.revision + 1,
       signals: [],
+      activeEmotes: [],
       sentAt: [-1, -1, -1],
       event: null,
     };
@@ -419,7 +431,7 @@ export function tickWorkshop(
     sample !== s.hazardSample
   )
     return { ...s, hazardSample: sample };
-  return null;
+  return s === initial ? null : s;
 }
 
 function workshopTimeout(s: WorkshopState, now: number): WorkshopState | null {
@@ -550,29 +562,26 @@ export function moveWorkshop(
     };
   }
   if (move.t === 'emote') {
-    const to: Role = role === 'deaf' ? 'mute' : 'deaf';
-    if (typeof move.sign !== 'string' || !EMOTES.includes(move.sign))
+    const sign = move.sign;
+    if (sign !== null && (typeof sign !== 'string' || !EMOTES.includes(sign)))
       return fail('Unknown emote.');
-    const last = s.signals.findLast((signal) => signal.from === role);
-    const cooldown =
-      last?.startedAt === undefined ? 1950 : emoteDuration(last.sign) + 120;
-    if (s.sentAt[seat] >= 0 && now - s.sentAt[seat] < cooldown)
-      return fail('Wait for the current gesture to finish.', 429);
+    const activeEmotes = (s.activeEmotes ?? []).filter(
+      ({ from }) => from !== role,
+    );
+    if (sign !== null) {
+      activeEmotes.push({
+        seq: now,
+        from: role,
+        to: role === 'deaf' ? 'mute' : 'deaf',
+        sign,
+        module: panelId,
+        startedAt: now,
+      });
+    }
     return {
       ...s,
       actionIds: [...s.actionIds, key].slice(-64),
-      sentAt: s.sentAt.map((v, i) => (i === seat ? now : v)),
-      signals: [
-        ...s.signals,
-        {
-          seq: (s.signals.at(-1)?.seq ?? 0) + 1,
-          from: role,
-          to,
-          sign: move.sign,
-          module: panelId,
-          startedAt: now,
-        },
-      ].slice(-32),
+      activeEmotes,
     };
   }
   if (move.t !== 'panel' || role !== 'blind')
@@ -620,6 +629,7 @@ export function moveWorkshop(
       endsAt,
       strikes: 0,
       signals: [],
+      activeEmotes: [],
       sentAt: [-1, -1, -1],
       actionIds: [],
       event: null,
@@ -805,12 +815,17 @@ export function viewWorkshop(
               !s.puzzles.some(({ panel }) => panel.family === profile.family),
           )
         : undefined,
-    signals: s.signals.filter((sig) =>
-      sig.startedAt !== undefined
-        ? (role === 'deaf' || role === 'mute' || sig.from === role) &&
-          now - sig.startedAt < emoteDuration(sig.sign)
-        : sig.to === role || sig.from === role,
-    ),
+    signals: [
+      ...s.signals.filter(
+        (sig) =>
+          sig.startedAt === undefined && (sig.to === role || sig.from === role),
+      ),
+      ...(s.phase === 'playing' && s.pausedAt === null
+        ? (s.activeEmotes ?? []).filter(
+            ({ from }) => role === 'deaf' || role === 'mute' || from === role,
+          )
+        : []),
+    ],
     event: role ? s.event : null,
     voice: seat === null ? null : workshopVoice(s, seat),
     calls: seat === null ? [] : workshopCalls(s, seat),

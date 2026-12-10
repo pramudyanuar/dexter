@@ -1,14 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import * as React from 'react';
 
-import {
-  actorEmote,
-  emoteDuration,
-  emoteWeight,
-  gestureWeight,
-  handPose,
-} from '../gestures';
-import type { Signal } from '../shared';
+import { advanceEmote, gestureWeight, handPose } from '../gestures';
+import { EMOTES, type Signal } from '../shared';
 import WorkshopStage from '../WorkshopStage';
 import { WorkshopBook, WorkshopSignals } from '../WorkshopTools';
 
@@ -170,35 +164,71 @@ it('distinguishes gesture shapes and holds a readable reduced-motion pose', () =
   expect(gestureWeight(1, true)).toBe(0);
 });
 
-it('uses the authored timing and distinct pose for Repeat', () => {
-  expect(handPose('Repeat')).toEqual({ kind: 'repeat' });
-  expect(emoteDuration('Repeat')).toBe(1820);
-  expect(emoteWeight('Repeat', 80, false)).toBe(0);
-  expect(emoteWeight('Repeat', 230, false)).toBeCloseTo(0.5);
-  expect(emoteWeight('Repeat', 1560, false)).toBe(1);
-  expect(emoteWeight('Repeat', 1690, false)).toBeCloseTo(0.5);
-  expect(emoteWeight('Repeat', 1820, true)).toBe(0);
-});
-
-it('animates two actors on separate timelines, including an overlapping cue', () => {
-  const signals: Signal[] = [
-    { seq: 1, from: 'mute', to: 'deaf', sign: '4', module: 0, startedAt: 1000 },
-    {
-      seq: 2,
-      from: 'blind',
+it.each(EMOTES)(
+  'keeps %s visible until the player lowers their hands',
+  (sign) => {
+    const signal: Signal = {
+      seq: 1,
+      from: 'mute',
       to: 'deaf',
-      sign: 'Point',
+      sign,
       module: 0,
-      startedAt: 1190,
-    },
-  ];
-  const raising = actorEmote(signals, 'mute', 1220, false);
-  const holding = actorEmote(signals, 'mute', 1550, false);
-  expect(raising?.weight).toBeCloseTo(0.5);
-  expect(holding?.weight).toBe(1);
-  expect(holding?.pose).toEqual({ kind: 'count', count: 4 });
-  expect(actorEmote(signals, 'blind', 1550, false)?.pose.kind).toBe('point');
-  expect(actorEmote(signals, 'deaf', 1550, false)).toBeUndefined();
-  expect(actorEmote(signals, 'mute', 2750, false)).toBeUndefined();
-  expect(actorEmote(signals, 'blind', 2750, false)).toBeDefined();
+      startedAt: 1000,
+    };
+    const raising = advanceEmote(undefined, signal, 0.14, false);
+    expect(raising?.weight).toBeCloseTo(0.5);
+    const held = advanceEmote(raising, signal, 10, false);
+    expect(held).toMatchObject({ age: 10, weight: 1 });
+    const changed = advanceEmote(
+      held,
+      { ...signal, seq: 2, sign: 'Repeat' },
+      0.016,
+      false,
+    );
+    expect(changed).toMatchObject({
+      signal: { sign: 'Repeat' },
+      age: 0,
+      weight: 1,
+    });
+    const lowering = advanceEmote(changed, undefined, 0.12, false);
+    expect(lowering?.weight).toBeCloseTo(0.5);
+    expect(advanceEmote(lowering, undefined, 0.13, false)).toBeUndefined();
+    expect(advanceEmote(undefined, signal, 0, true)?.weight).toBe(1);
+    expect(advanceEmote(held, undefined, 0, true)).toBeUndefined();
+  },
+);
+
+it('lets the sender lower a pose without translating a teammate pose', () => {
+  const lowerEmote = jest.fn();
+  const remote: Signal = {
+    seq: 1,
+    from: 'mute',
+    to: 'deaf',
+    sign: 'Repeat',
+    module: 0,
+    startedAt: 1000,
+  };
+  render(
+    <WorkshopStage
+      role='deaf'
+      active={0}
+      labels={[]}
+      layout={[]}
+      bookOpen={false}
+      setBookOpen={jest.fn()}
+      focus={jest.fn()}
+      operate={jest.fn()}
+      channels={[{ label: 'Emotes', signs: EMOTES, send: jest.fn() }]}
+      lowerEmote={lowerEmote}
+      signals={[remote]}
+      reduced
+      phase='playing'
+      talking={false}
+      onUnavailable={jest.fn()}
+    />,
+  );
+  expect(screen.queryByText('Repeat')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Recent gestures' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Lower hands' }));
+  expect(lowerEmote).toHaveBeenCalledTimes(1);
 });
