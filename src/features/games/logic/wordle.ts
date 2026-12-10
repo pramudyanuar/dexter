@@ -7,6 +7,7 @@ export const MAX_GUESSES = 6;
 export type LetterState = 'correct' | 'present' | 'absent';
 
 export type WordleLang = 'id' | 'en';
+export type ScoredGuess = { word: string; states: LetterState[] };
 
 /** The words of one language: what can be the answer, and what may be guessed. */
 export interface WordList {
@@ -85,10 +86,16 @@ export function keyboardStates(
   guesses: string[],
   answer: string,
 ): Record<string, LetterState> {
+  return scoredKeyboardStates(
+    guesses.map((word) => ({ word, states: evaluate(word, answer) })),
+  );
+}
+
+export function scoredKeyboardStates(guesses: readonly ScoredGuess[]) {
   const states: Record<string, LetterState> = {};
   for (const guess of guesses) {
-    evaluate(guess, answer).forEach((state, i) => {
-      const letter = guess[i];
+    guess.states.forEach((state, i) => {
+      const letter = guess.word[i];
       if (!states[letter] || RANK[state] > RANK[states[letter]]) {
         states[letter] = state;
       }

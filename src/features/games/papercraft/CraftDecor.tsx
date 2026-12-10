@@ -367,15 +367,15 @@ export function CraftDeskScenery({
   return (
     <div
       aria-hidden='true'
-      className={`craft-desk-scenery pointer-events-none fixed inset-0 z-0 hidden overflow-hidden select-none ${
+      className={`craft-desk-scenery pointer-events-none fixed inset-0 z-0 hidden overflow-hidden opacity-55 select-none ${
         ultraWideOnly ? 'min-[1680px]:block' : 'xl:block'
       }`}
     >
       {/* Left diorama wing */}
       <svg
         viewBox='0 0 220 900'
-        preserveAspectRatio='xMinYMax slice'
-        className='absolute top-0 bottom-0 left-0 h-full w-44 opacity-90 2xl:w-56'
+        preserveAspectRatio='xMinYMax meet'
+        className='absolute bottom-0 left-0 h-full max-h-[54rem] w-44 2xl:w-56'
       >
         {/* Hanging string + cut-paper cloud */}
         <line
@@ -517,8 +517,8 @@ export function CraftDeskScenery({
       {/* Right diorama wing */}
       <svg
         viewBox='0 0 220 900'
-        preserveAspectRatio='xMaxYMax slice'
-        className='absolute top-0 right-0 bottom-0 h-full w-44 opacity-90 2xl:w-56'
+        preserveAspectRatio='xMaxYMax meet'
+        className='absolute right-0 bottom-0 h-full max-h-[54rem] w-44 2xl:w-56'
       >
         {/* Corner bunting ribbon */}
         <path

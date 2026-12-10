@@ -2,6 +2,8 @@
 
 import * as React from 'react';
 
+import styles from './board.module.css';
+
 import useMounted from '@/hooks/useMounted';
 import useStoredState from '@/hooks/useStoredState';
 
@@ -38,39 +40,6 @@ const KEYS: Record<string, Move> = {
 function fresh(): Game {
   const seed = crypto.getRandomValues(new Uint32Array(1))[0];
   return { seed, moves: [], run: start2048(seed) };
-}
-
-const TILE_BG: Record<number, string> = {
-  2: '#FFF8EA',
-  4: '#F8E9C8',
-  8: '#FFD666',
-  16: '#FF8A61',
-  32: '#D94B4B',
-  64: '#B63434',
-  128: '#8CBF5A',
-  256: '#2BAA92',
-  512: '#1A6E5E',
-  1024: '#8B5CCB',
-  2048: '#6D42AB',
-};
-
-/** Papercraft Style Guide tile tones with high-contrast ink and tactile rim. */
-function tileStyle(value: number): React.CSSProperties {
-  if (!value)
-    return {
-      background: '#EAD5AD',
-      border: '2px dashed #C4A57B',
-    };
-  const lightTile = value <= 16 || value === 128 || value === 256;
-  return {
-    background: TILE_BG[value] ?? '#3B281B',
-    color: lightTile ? '#3B281B' : '#FFF8EA',
-    border: '2px solid #3B281B',
-    boxShadow:
-      value >= 128
-        ? '0 3px 0 #62472F, 0 6px 12px rgba(59, 40, 27, 0.22)'
-        : '0 3px 0 #8B6A4A',
-  };
 }
 
 function Game2048() {
@@ -202,7 +171,7 @@ function Game2048() {
             };
           }}
           onTouchEnd={onTouchEnd}
-          className='paper-kraft relative grid touch-none grid-cols-4 gap-2.5 p-3 sm:gap-3 sm:p-4'
+          className={`${styles.board} relative grid touch-none grid-cols-4 gap-2.5 p-3 sm:gap-3 sm:p-4`}
         >
           {game.moves.at(-1) === 'undo' && (
             <span
@@ -214,8 +183,8 @@ function Game2048() {
             <div
               key={`${i}-${value}`}
               role='gridcell'
-              style={tileStyle(value)}
-              className={`flex aspect-square items-center justify-center rounded-xl font-black ${
+              data-value={value}
+              className={`${styles.tile} flex aspect-square items-center justify-center rounded-xl font-black ${
                 value ? 'a-pop' : ''
               } ${
                 value >= 1000
@@ -265,9 +234,6 @@ function Game2048() {
           <CraftTape tone='teal' className='text-xs'>
             Tangga Ubin
           </CraftTape>
-          <p className='mt-2 text-xs text-mute'>
-            Gabungkan angka yang sama hingga mencapai 2048.
-          </p>
         </div>
 
         <div className='grid grid-cols-4 gap-1.5'>
@@ -276,11 +242,11 @@ function Game2048() {
             return (
               <span
                 key={n}
-                style={unlocked ? tileStyle(n) : undefined}
+                data-value={n}
                 className={`flex h-9 items-center justify-center rounded-lg text-xs font-black ${
                   unlocked
-                    ? ''
-                    : 'border border-dashed border-line-strong bg-paper text-mute opacity-55'
+                    ? styles.tile
+                    : 'border border-dashed border-line-strong bg-paper text-mute'
                 }`}
               >
                 {n}

@@ -7,18 +7,26 @@ import useStoredState from '@/hooks/useStoredState';
 import Confetti from '@/features/games/components/Confetti';
 import GameShell from '@/features/games/components/GameShell';
 import WordDefinition from '@/features/games/components/WordDefinition';
+import usePlayerName, {
+  PLAYER_NAME_MAX,
+} from '@/features/games/hooks/usePlayerName';
 import {
   evaluate,
   indonesianWords,
-  keyboardStates,
   LetterState,
   loadWordList,
   MAX_GUESSES,
+  scoredKeyboardStates,
   WORD_LENGTH,
   WordleLang,
   WordList,
 } from '@/features/games/logic/wordle';
 import { CraftTape } from '@/features/games/papercraft/CraftDecor';
+import {
+  DailyRankings,
+  DailyStats,
+} from '@/features/games/wordle/DailyDetails';
+import useWordleDaily from '@/features/games/wordle/useWordleDaily';
 
 interface Game {
   answer: string;
@@ -70,7 +78,13 @@ const LANGS: { id: WordleLang; label: string }[] = [
   { id: 'en', label: 'English' },
 ];
 
-function Wordle() {
+function Wordle({
+  dailyMode,
+  setDailyMode,
+}: {
+  dailyMode: boolean;
+  setDailyMode: (daily: boolean) => void;
+}) {
   const [lang, setLang] = useStoredState<WordleLang>('wordle-lang', 'id');
   const [darkKeys, setDarkKeys] = useStoredState('wordle-dark-keys', false);
   // each language has its own game in progress and its own record; Indonesian
@@ -90,8 +104,11 @@ function Wordle() {
     Partial<Record<WordleLang, WordList>>
   >({ id: indonesianWords });
   const words = lists[lang];
+  const daily = useWordleDaily(lang, dailyMode);
+  const [playerName, setPlayerName] = usePlayerName();
+  const dailyData = dailyMode ? daily.data : null;
   React.useEffect(() => {
-    if (lists[lang]) return;
+    if (dailyMode || lists[lang]) return;
     let cancelled = false;
     loadWordList(lang).then((list) => {
       if (!cancelled) setLists((prev) => ({ ...prev, [lang]: list }));
@@ -99,7 +116,7 @@ function Wordle() {
     return () => {
       cancelled = true;
     };
-  }, [lang, lists]);
+  }, [dailyMode, lang, lists]);
   const [current, setCurrent] = React.useState('');
   const [message, setMessage] = React.useState('');
   const [shake, setShake] = React.useState(0);
@@ -111,13 +128,20 @@ function Wordle() {
     [],
   );
 
-  const guesses = React.useMemo(() => game?.guesses ?? [], [game]);
-  const answer = game?.answer ?? '';
-  const won = guesses.includes(answer) && answer !== '';
+  const practiceGuesses = React.useMemo(() => game?.guesses ?? [], [game]);
+  const answer = (dailyMode ? dailyData?.answer : game?.answer) ?? '';
+  const guesses = dailyMode
+    ? (dailyData?.guesses ?? [])
+    : practiceGuesses.map((word) => ({ word, states: evaluate(word, answer) }));
+  const won = dailyMode
+    ? dailyData?.won === true
+    : practiceGuesses.includes(answer) && answer !== '';
   const lost = !won && guesses.length >= MAX_GUESSES;
   const over = won || lost;
-  const letters = keyboardStates(guesses, answer);
+  const letters = scoredKeyboardStates(guesses);
   const keyStyle = darkKeys ? DARK_KEY : KEY;
+  const blocked = over || (dailyMode && (!dailyData || daily.saving));
+  const [dailyError, setDailyError] = React.useState('');
 
   const flash = (text: string) => {
     setShake((n) => n + 1);
@@ -130,13 +154,29 @@ function Wordle() {
   };
 
   const submit = () => {
-    if (over) return;
+    if (blocked) return;
     if (current.length < WORD_LENGTH) return flash('Kurang huruf');
+    if (dailyMode) {
+      if (!playerName.trim())
+        return flash('Isi nama pemain untuk ikut peringkat.');
+      setDailyError('');
+      void daily
+        .submit(current, playerName)
+        .then((sent) => {
+          if (sent) setCurrent('');
+        })
+        .catch((error) => {
+          setDailyError(
+            error instanceof Error ? error.message : 'Gagal mengirim tebakan.',
+          );
+        });
+      return;
+    }
     if (!words) return flash('Memuat kamus…');
     if (!words.isValid(current)) return flash('Bukan kata dalam kamus');
 
     const secret = game?.answer ?? words.pick();
-    const next = [...guesses, current];
+    const next = [...practiceGuesses, current];
     setGame({ answer: secret, guesses: next });
     setCurrent('');
 
@@ -153,7 +193,7 @@ function Wordle() {
   };
 
   const type = (letter: string) => {
-    if (!over) setCurrent((c) => (c.length < WORD_LENGTH ? c + letter : c));
+    if (!blocked) setCurrent((c) => (c.length < WORD_LENGTH ? c + letter : c));
   };
 
   const handleKey = (e: KeyboardEvent) => {
@@ -164,7 +204,8 @@ function Wordle() {
     if (e.key === 'Enter') {
       if (e.repeat || target?.closest('button, a[href]')) return;
       submit();
-    } else if (e.key === 'Backspace') setCurrent((c) => c.slice(0, -1));
+    } else if (e.key === 'Backspace' && !blocked)
+      setCurrent((c) => c.slice(0, -1));
     else if (/^[a-z]$/i.test(e.key)) type(e.key.toLowerCase());
   };
 
@@ -176,8 +217,8 @@ function Wordle() {
 
   const rows = Array.from({ length: MAX_GUESSES }, (_, i) => {
     if (i < guesses.length) {
-      const states = evaluate(guesses[i], answer);
-      return guesses[i].split('').map((ch, j) => ({ ch, state: states[j] }));
+      const { word, states } = guesses[i];
+      return word.split('').map((ch, j) => ({ ch, state: states[j] }));
     }
     const typed = i === guesses.length ? current : '';
     return Array.from({ length: WORD_LENGTH }, (_, j) => ({
@@ -206,6 +247,29 @@ function Wordle() {
 
         <div
           role='group'
+          aria-label='Mode Wordle'
+          className='grid grid-cols-2 gap-2'
+        >
+          <button
+            type='button'
+            aria-pressed={!dailyMode}
+            onClick={() => setDailyMode(false)}
+            className={`paper-btn text-sm ${dailyMode ? 'paper-btn-cream' : 'paper-btn-teal'}`}
+          >
+            Latihan
+          </button>
+          <button
+            type='button'
+            aria-pressed={dailyMode}
+            onClick={() => setDailyMode(true)}
+            className={`paper-btn text-sm ${dailyMode ? 'paper-btn-teal' : 'paper-btn-cream'}`}
+          >
+            Harian
+          </button>
+        </div>
+
+        <div
+          role='group'
           aria-label='Bahasa kata'
           className='grid grid-cols-2 gap-1.5 rounded-xl border-2 border-line-strong bg-surface p-1'
         >
@@ -214,9 +278,11 @@ function Wordle() {
               key={l.id}
               type='button'
               aria-pressed={lang === l.id}
+              disabled={dailyMode && daily.saving}
               onClick={() => {
                 setLang(l.id);
                 setCurrent('');
+                setDailyError('');
               }}
               className={`min-h-10 rounded-lg px-2 py-1 text-sm font-extrabold transition-all ${
                 lang === l.id
@@ -229,34 +295,54 @@ function Wordle() {
           ))}
         </div>
 
-        <div className='grid grid-cols-2 gap-2'>
-          <div className='rounded-xl border-2 border-line bg-paper px-2.5 py-2 text-center'>
-            <p className='text-[10px] font-bold text-mute uppercase'>Main</p>
-            <p className='font-mono text-xl font-black text-ink'>
-              {stats.played}
-            </p>
+        {dailyMode ? (
+          <>
+            <label className='grid gap-1 text-sm font-bold'>
+              Nama di peringkat
+              <input
+                type='text'
+                maxLength={PLAYER_NAME_MAX}
+                value={playerName}
+                autoComplete='nickname'
+                onChange={(event) => setPlayerName(event.target.value)}
+                className='min-h-11 min-w-0 rounded-lg border border-line-strong bg-paper px-3 font-normal text-ink'
+              />
+            </label>
+          </>
+        ) : (
+          <div className='grid grid-cols-2 gap-2'>
+            <div className='rounded-xl border-2 border-line bg-paper px-2.5 py-2 text-center'>
+              <p className='text-[10px] font-bold text-mute uppercase'>Main</p>
+              <p className='font-mono text-xl font-black text-ink'>
+                {stats.played}
+              </p>
+            </div>
+            <div className='rounded-xl border-2 border-line bg-paper px-2.5 py-2 text-center'>
+              <p className='text-[10px] font-bold text-mute uppercase'>
+                Menang
+              </p>
+              <p className='font-mono text-xl font-black text-accent'>
+                {stats.won}
+              </p>
+            </div>
+            <div className='rounded-xl border-2 border-line bg-paper px-2.5 py-2 text-center'>
+              <p className='text-[10px] font-bold text-mute uppercase'>
+                Beruntun
+              </p>
+              <p className='font-mono text-xl font-black text-ink'>
+                {stats.streak}
+              </p>
+            </div>
+            <div className='rounded-xl border-2 border-line bg-paper px-2.5 py-2 text-center'>
+              <p className='text-[10px] font-bold text-mute uppercase'>
+                Terbaik
+              </p>
+              <p className='font-mono text-xl font-black text-ink'>
+                {stats.best}
+              </p>
+            </div>
           </div>
-          <div className='rounded-xl border-2 border-line bg-paper px-2.5 py-2 text-center'>
-            <p className='text-[10px] font-bold text-mute uppercase'>Menang</p>
-            <p className='font-mono text-xl font-black text-accent'>
-              {stats.won}
-            </p>
-          </div>
-          <div className='rounded-xl border-2 border-line bg-paper px-2.5 py-2 text-center'>
-            <p className='text-[10px] font-bold text-mute uppercase'>
-              Beruntun
-            </p>
-            <p className='font-mono text-xl font-black text-ink'>
-              {stats.streak}
-            </p>
-          </div>
-          <div className='rounded-xl border-2 border-line bg-paper px-2.5 py-2 text-center'>
-            <p className='text-[10px] font-bold text-mute uppercase'>Terbaik</p>
-            <p className='font-mono text-xl font-black text-ink'>
-              {stats.best}
-            </p>
-          </div>
-        </div>
+        )}
       </aside>
 
       {/* Center stage: cut-paper 6x5 board + tactile QWERTY keyboard */}
@@ -278,6 +364,11 @@ function Wordle() {
                 <div
                   key={`${j}-${tile.ch}`}
                   role='gridcell'
+                  aria-label={
+                    tile.state
+                      ? `${tile.ch.toUpperCase()}, ${KEY_LABEL[tile.state]}`
+                      : undefined
+                  }
                   data-state={tile.state ?? (tile.ch ? 'typing' : 'empty')}
                   style={
                     tile.state && i === guesses.length - 1
@@ -314,7 +405,13 @@ function Wordle() {
             </p>
           )}
           {!over && message && <p className='font-bold text-hash'>{message}</p>}
-          {over && (
+          {!over && dailyError && (
+            <p className='font-bold text-err'>{dailyError}</p>
+          )}
+          {dailyMode && daily.saving && (
+            <p className='text-mute'>Memeriksa tebakan…</p>
+          )}
+          {over && !dailyMode && (
             <button
               type='button'
               onClick={playAgain}
@@ -336,6 +433,7 @@ function Wordle() {
                 <button
                   type='button'
                   aria-label='Kirim tebakan'
+                  disabled={dailyMode && blocked}
                   onClick={submit}
                   className={`rounded-lg border-2 border-b-3 px-2.5 text-xs font-black ${keyStyle.enter}`}
                 >
@@ -346,6 +444,7 @@ function Wordle() {
                 <button
                   key={key}
                   type='button'
+                  disabled={dailyMode && blocked}
                   aria-label={
                     letters[key]
                       ? `${key.toUpperCase()}, ${KEY_LABEL[letters[key]]}`
@@ -361,6 +460,7 @@ function Wordle() {
                 <button
                   type='button'
                   aria-label='Hapus'
+                  disabled={dailyMode && blocked}
                   onClick={() => setCurrent((c) => c.slice(0, -1))}
                   className={`rounded-lg border-2 border-b-3 px-2.5 text-xs font-black ${keyStyle.unused}`}
                 >
@@ -382,35 +482,55 @@ function Wordle() {
 
       {/* Right panel: color legend, attempt counter & post-game dictionary */}
       <aside className='paper-panel order-3 flex flex-col gap-4 p-4'>
-        <div>
-          <CraftTape tone='yellow' className='text-xs'>
-            Panduan Warna
-          </CraftTape>
-          <p className='mt-2 text-xs font-bold text-mute'>
-            Percobaan {Math.min(guesses.length, MAX_GUESSES)} / {MAX_GUESSES}
-          </p>
-        </div>
+        {dailyMode ? (
+          <>
+            <DailyRankings
+              data={dailyData}
+              failed={daily.failed}
+              saving={daily.saving}
+              refresh={() => {
+                daily.refresh();
+                setDailyError('');
+              }}
+            />
+            <div className='border-t border-line pt-3'>
+              <DailyStats lang={lang} data={dailyData} />
+            </div>
+          </>
+        ) : (
+          <>
+            <div>
+              <CraftTape tone='yellow' className='text-xs'>
+                Panduan Warna
+              </CraftTape>
+              <p className='mt-2 text-xs font-bold text-mute'>
+                Percobaan {Math.min(guesses.length, MAX_GUESSES)} /{' '}
+                {MAX_GUESSES}
+              </p>
+            </div>
 
-        <ul className='space-y-2.5 text-xs text-ink'>
-          <li className='flex items-center gap-2.5'>
-            <span className='flex size-8 shrink-0 items-center justify-center rounded-lg border-2 border-[#3B281B] bg-[#1A6E5E] font-black text-[#FFF8EA]'>
-              R
-            </span>
-            <span>Huruf benar dan berada di posisi tepat.</span>
-          </li>
-          <li className='flex items-center gap-2.5'>
-            <span className='flex size-8 shrink-0 items-center justify-center rounded-lg border-2 border-[#3B281B] bg-[#FFD666] font-black text-[#3B281B]'>
-              U
-            </span>
-            <span>Huruf ada di kata, tetapi beda posisi.</span>
-          </li>
-          <li className='flex items-center gap-2.5'>
-            <span className='flex size-8 shrink-0 items-center justify-center rounded-lg border-2 border-line-strong bg-surface font-black text-mute'>
-              K
-            </span>
-            <span>Huruf tidak ada di kata rahasia.</span>
-          </li>
-        </ul>
+            <ul className='space-y-2.5 text-xs text-ink'>
+              <li className='flex items-center gap-2.5'>
+                <span className='flex size-8 shrink-0 items-center justify-center rounded-lg border-2 border-[#3B281B] bg-[#1A6E5E] font-black text-[#FFF8EA]'>
+                  R
+                </span>
+                <span>Huruf benar dan berada di posisi tepat.</span>
+              </li>
+              <li className='flex items-center gap-2.5'>
+                <span className='flex size-8 shrink-0 items-center justify-center rounded-lg border-2 border-[#3B281B] bg-[#FFD666] font-black text-[#3B281B]'>
+                  U
+                </span>
+                <span>Huruf ada di kata, tetapi beda posisi.</span>
+              </li>
+              <li className='flex items-center gap-2.5'>
+                <span className='flex size-8 shrink-0 items-center justify-center rounded-lg border-2 border-line-strong bg-surface font-black text-mute'>
+                  K
+                </span>
+                <span>Huruf tidak ada di kata rahasia.</span>
+              </li>
+            </ul>
+          </>
+        )}
 
         {over && (
           <div className='border-t-2 border-dashed border-line pt-3'>
@@ -423,9 +543,14 @@ function Wordle() {
 }
 
 export default function WordlePage() {
+  const [dailyMode, setDailyMode] = useStoredState('wordle-daily-mode', false);
   return (
-    <GameShell name='wordle' xwide fit>
-      <Wordle />
+    <GameShell name='wordle' xwide fit bugReportFooter>
+      <Wordle
+        key={dailyMode ? 'daily' : 'practice'}
+        dailyMode={dailyMode}
+        setDailyMode={setDailyMode}
+      />
     </GameShell>
   );
 }
