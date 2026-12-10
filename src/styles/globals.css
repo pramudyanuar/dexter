@@ -332,8 +332,23 @@ html[data-craft-theme='dark'] .games-ui {
   color-scheme: dark;
 }
 
+.craft-desk-scenery {
+  --craft-scenery-width: min(12vw, 29vh, 14rem);
+
+  background-image:
+    url('/games/arcade/desk-woodland.webp'),
+    url('/games/arcade/desk-windmill.webp');
+  background-position:
+    left 1.5vw bottom 1.5rem,
+    right 1.5vw bottom 1.5rem;
+  background-size: var(--craft-scenery-width) auto;
+  background-repeat: no-repeat;
+  opacity: 0.8;
+}
+
 html[data-craft-theme='dark'] .games-ui .craft-desk-scenery {
-  filter: brightness(0.75) saturate(0.7);
+  filter: brightness(0.82) saturate(0.8);
+  opacity: 0.55;
 }
 
 html[data-craft-theme='dark'] .games-ui .paper-kraft {
