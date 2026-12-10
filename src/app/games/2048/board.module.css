@@ -1,19 +1,19 @@
 .board {
-  background: light-dark(#dac7aa, #2b221d);
-  border: 2px solid light-dark(#a18566, #604a3a);
+  background: light-dark(#bbada0, #2b221d);
+  border: 2px solid light-dark(#a99b8f, #604a3a);
   border-radius: 1rem;
   box-shadow:
     inset 0 2px 5px light-dark(#6e513329, #0d090780),
-    0 4px 0 light-dark(#a18566, #17110e);
+    0 4px 0 light-dark(#a99b8f, #17110e);
 }
 
 .tile {
-  --tile-face: light-dark(#493930, #cfbdac);
-  --tile-ink: light-dark(#fff7ed, #2e2119);
-  --tile-edge: light-dark(#77583d, #1b140f);
+  --tile-face: #3c3a32;
+  --tile-edge: #564940;
 
   background: var(--tile-face);
-  color: var(--tile-ink);
+  color: #f9f6f2;
+  text-shadow: 0 1px 2px rgb(60 42 28 / 0.88);
   border: 1px solid color-mix(in srgb, var(--tile-face), var(--tile-edge) 36%);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.16),
@@ -21,56 +21,56 @@
 }
 
 .tile[data-value='0'] {
-  background: light-dark(#cbb595, #382d25);
-  border-color: light-dark(#bb9f7d, #4b3b30);
+  background: light-dark(#cdc1b4, #382d25);
+  border-color: light-dark(#bbada0, #4b3b30);
   box-shadow: inset 0 1px 3px light-dark(#72553829, #120c0970);
 }
 
+.tile:is([data-value='2'], [data-value='4']) {
+  color: #776e65;
+  text-shadow: none;
+}
+
 .tile[data-value='2'] {
-  --tile-face: light-dark(#f7eed9, #49392e);
-  --tile-ink: light-dark(#33271f, #fff7ed);
+  --tile-face: #eee4da;
 }
 
 .tile[data-value='4'] {
-  --tile-face: light-dark(#ead7b3, #594332);
-  --tile-ink: light-dark(#33271f, #fff7ed);
+  --tile-face: #ede0c8;
 }
 
 .tile[data-value='8'] {
-  --tile-face: light-dark(#e7bd7c, #6d4c32);
-  --tile-ink: light-dark(#33271f, #fff7ed);
+  --tile-face: #f2b179;
 }
 
 .tile[data-value='16'] {
-  --tile-face: light-dark(#dfa061, #854e35);
-  --tile-ink: light-dark(#33271f, #fff7ed);
+  --tile-face: #f59563;
 }
 
 .tile[data-value='32'] {
-  --tile-face: light-dark(#a24b32, #975538);
-  --tile-ink: #fff7ed;
+  --tile-face: #f67c5f;
 }
 
 .tile[data-value='64'] {
-  --tile-face: light-dark(#873e31, #d0845e);
+  --tile-face: #f65e3b;
 }
 
 .tile[data-value='128'] {
-  --tile-face: light-dark(#85511e, #d39354);
+  --tile-face: #edcf72;
 }
 
 .tile[data-value='256'] {
-  --tile-face: light-dark(#725826, #dbb367);
+  --tile-face: #edcc61;
 }
 
 .tile[data-value='512'] {
-  --tile-face: light-dark(#486051, #7c9c80);
+  --tile-face: #edc850;
 }
 
 .tile[data-value='1024'] {
-  --tile-face: light-dark(#3d526e, #88a5be);
+  --tile-face: #edc53f;
 }
 
 .tile[data-value='2048'] {
-  --tile-face: light-dark(#583c63, #bea1cf);
+  --tile-face: #edc22e;
 }
