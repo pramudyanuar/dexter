@@ -64,6 +64,38 @@ export const hostOf = (room: Room) => room.host ?? 0;
 const put = <T>(items: T[], at: number, value: T) =>
   items.map((v, i) => (i === at ? value : v));
 
+function lobbyReadiness(room: Room) {
+  const options = room.options;
+  if (
+    room.game === 'monkeys' &&
+    options &&
+    typeof options === 'object' &&
+    'lobbyReady' in options &&
+    Array.isArray(options.lobbyReady)
+  ) {
+    return { ...options, lobbyReady: options.lobbyReady as boolean[] };
+  }
+  return null;
+}
+
+export function setLobbyReady(
+  room: Room,
+  token: unknown,
+  ready: unknown,
+): Room {
+  const seat = seatOf(room, token);
+  if (seat === null) throw new RoomError('Kamu tidak punya kursi', 403);
+  const options = lobbyReadiness(room);
+  if (!options || room.status !== 'waiting' || typeof ready !== 'boolean')
+    throw new RoomError('Kesiapan hanya bisa diubah di lobby', 409);
+  if (options.lobbyReady[seat] === ready) return room;
+  return {
+    ...room,
+    options: { ...options, lobbyReady: put(options.lobbyReady, seat, ready) },
+    version: room.version + 1,
+  };
+}
+
 /** Closes the gaps left by players who went away, so seats run 0..n-1 again. */
 function compact(room: Room): Room {
   const keep = room.tokens.flatMap((t, i) => (t ? [i] : []));
@@ -118,9 +150,13 @@ function handOverHost(room: Room, now: number): Room {
 /** Takes a seat out of the room altogether (it can be taken by someone else). */
 function removeSeat(room: Room, seat: number, now: number): Room {
   if (!room.tokens[seat]) return room;
+  const lobby = lobbyReadiness(room);
   const emptied: Room = {
     ...room,
     tokens: put(room.tokens, seat, null),
+    options: lobby
+      ? { ...lobby, lobbyReady: put(lobby.lobbyReady, seat, false) }
+      : room.options,
     names: put(namesOf(room), seat, null),
     out: put(outOf(room), seat, false),
     strikes: put(strikesOf(room), seat, 0),
@@ -238,6 +274,12 @@ export function start(
   }
   if (seated(room) > capacityOf(room))
     throw new RoomError('Jumlah pemain melebihi kapasitas room', 409);
+  const lobby = lobbyReadiness(room);
+  if (
+    lobby &&
+    !room.tokens.every((token, seat) => token && lobby.lobbyReady[seat])
+  )
+    throw new RoomError('Tunggu sampai semua pemain siap', 409);
   return begin(room, rng, now);
 }
 
@@ -264,6 +306,14 @@ export function setOptions(
       ? { ...(sanitized as Record<string, unknown>) }
       : sanitized;
   if (nextOpts && typeof nextOpts === 'object') {
+    const lobby = lobbyReadiness(room);
+    if (lobby) {
+      if (!('workshop' in nextOpts) || !nextOpts.workshop)
+        throw new RoomError('Room ini menggunakan Three Monkeys V8', 400);
+      (nextOpts as Record<string, unknown>).lobbyReady = lobby.lobbyReady.map(
+        () => false,
+      );
+    }
     for (const key of [
       'maxStrikes',
       'leaveGraceSeconds',
@@ -681,9 +731,11 @@ export function chatPolicy(room: Room, seat: number | null): ChatPolicy {
 export function voiceOf(
   room: Room,
   seat: number | null,
+  peer?: number,
 ): { peer: number; dir: 'send' | 'receive' } | null {
   const def = GAMES[room.game];
   if (seat === null || !def.voice || room.status === 'waiting') return null;
   if (room.state === null) return null;
-  return def.voice(room.state, seat);
+  const call = def.voice(room.state, seat, peer);
+  return call && (peer === undefined || call.peer === peer) ? call : null;
 }

@@ -24,7 +24,7 @@ const outline =
  * The admin's way to remove a player in the middle of a game: a gear in the top
  * bar that opens a small menu. Asks twice, in place, since it cannot be undone.
  */
-function AdminMenu({
+export function AdminMenu({
   room,
   you,
   busy,

@@ -4,6 +4,7 @@ import {
   sanitizeMonkeys,
 } from '@/features/games/logic/monkeys';
 import {
+  armWorkshop,
   beginWorkshop,
   moveWorkshop,
   restartWorkshop,
@@ -18,15 +19,22 @@ import { workshopOptions } from '@/features/games/monkeys-workshop/shared';
 import type { GameDef } from '@/features/rooms/game';
 
 type State = WorkshopState | MonkeyState;
-const enabledWorkshop = (raw: unknown) =>
-  process.env.MONKEYS_WORKSHOP === 'off' ? null : workshopOptions(raw);
+const enabledWorkshop = (raw: unknown, authoredOnly = false) =>
+  process.env.MONKEYS_WORKSHOP === 'off'
+    ? null
+    : workshopOptions(raw, authoredOnly);
 const isWorkshop = (state: State | null): state is WorkshopState =>
   state !== null && 'version' in state && state.version === 2;
 
 export const monkeysRoom: GameDef<State> = {
   ...monkeysGame,
   get defaultOptions() {
-    return { ...sanitizeMonkeys(undefined), workshop: enabledWorkshop({}) };
+    const workshop = enabledWorkshop({});
+    return {
+      ...sanitizeMonkeys(undefined),
+      workshop,
+      ...(workshop ? { lobbyReady: [false, false, false] } : {}),
+    };
   },
   sanitizeOptions(raw) {
     const options = sanitizeMonkeys(raw);
@@ -37,13 +45,25 @@ export const monkeysRoom: GameDef<State> = {
     return { ...options, workshop: settings };
   },
   start(players, rng, raw, now) {
+    const inV8Lobby = Boolean(
+      raw && typeof raw === 'object' && 'lobbyReady' in raw,
+    );
     const settings =
       typeof raw === 'object' && raw !== null && 'workshop' in raw
-        ? enabledWorkshop(raw.workshop)
+        ? enabledWorkshop(raw.workshop, inV8Lobby)
         : null;
-    return settings
-      ? beginWorkshop(players, sanitizeMonkeys(raw), settings, rng, now)
-      : monkeysGame.start(players, rng, raw, now);
+    if (!settings) return monkeysGame.start(players, rng, raw, now);
+    const clock = now ?? Date.now();
+    const round = beginWorkshop(
+      players,
+      sanitizeMonkeys(raw),
+      settings,
+      rng,
+      clock,
+    );
+    return inV8Lobby
+      ? armWorkshop({ ...round, lobbyStarted: true }, clock)
+      : round;
   },
   restart(state, players, rng, raw, now) {
     return isWorkshop(state)
@@ -57,7 +77,7 @@ export const monkeysRoom: GameDef<State> = {
   },
   move(state, seat, input, rng, ctx) {
     return isWorkshop(state)
-      ? moveWorkshop(state, seat, input, ctx?.now ?? Date.now())
+      ? moveWorkshop(state, seat, input, ctx?.now ?? Date.now(), rng)
       : monkeysGame.move(state, seat, input, rng, ctx);
   },
   view(state, seat, ctx) {
@@ -80,9 +100,9 @@ export const monkeysRoom: GameDef<State> = {
           finishedAt: now ?? Date.now(),
         };
   },
-  voice(state, seat) {
+  voice(state, seat, peer) {
     return isWorkshop(state)
-      ? workshopVoice(state, seat)
+      ? workshopVoice(state, seat, peer)
       : (monkeysGame.voice?.(state, seat) ?? null);
   },
   chat(state, seat) {

@@ -12,7 +12,8 @@ class FakePC {
   connectionState = 'new';
   localDescription: unknown = null;
   remoteDescription: unknown = null;
-  tracks: unknown[] = [];
+  transceivers: { track: MediaStreamTrack; options: RTCRtpTransceiverInit }[] =
+    [];
   closed = false;
   onicecandidate: ((e: unknown) => void) | null = null;
   ontrack: ((e: unknown) => void) | null = null;
@@ -20,8 +21,8 @@ class FakePC {
   constructor() {
     FakePC.all.push(this);
   }
-  addTrack(t: unknown) {
-    this.tracks.push(t);
+  addTransceiver(track: MediaStreamTrack, options: RTCRtpTransceiverInit) {
+    this.transceivers.push({ track, options });
   }
   async createOffer() {
     return { type: 'offer', sdp: 'o' };
@@ -116,7 +117,9 @@ describe('the Deaf Monkey’s microphone', () => {
     expect(FakePC.all).toHaveLength(0);
     incoming = [{ id: 'b', kind: 'hello', from: 0, to: 2, data: '' }];
     await waitFor(() => expect(FakePC.all).toHaveLength(1), { timeout: 3000 });
-    expect(FakePC.all[0].tracks).toHaveLength(1);
+    expect(FakePC.all[0].transceivers).toEqual([
+      { track, options: { direction: 'sendonly', streams: [fakeStream] } },
+    ]);
     await waitFor(() =>
       expect(calls.some((c) => c.body?.kind === 'offer')).toBe(true),
     );

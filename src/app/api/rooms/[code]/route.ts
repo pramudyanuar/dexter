@@ -11,6 +11,7 @@ import {
   resolveMove,
   revive,
   seatOf,
+  setLobbyReady,
   setOptions,
   start,
   sweep,
@@ -144,6 +145,15 @@ export async function POST(req: Request, { params }: Context) {
             you: existing ?? seatOf(next, candidate),
             room: toView(next, token),
           },
+          { headers: NO_STORE },
+        );
+      }
+      case 'lobby-ready': {
+        const next = await mutate(store, room, (r) =>
+          setLobbyReady(r, body.token, body.ready),
+        );
+        return NextResponse.json(
+          { room: toView(next, body.token) },
           { headers: NO_STORE },
         );
       }

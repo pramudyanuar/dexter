@@ -12,6 +12,9 @@ const groups = [
       'Leaf',
       'Star',
       'Wave',
+      'Quiet',
+      'Middle finger',
+      'Confused',
     ],
   },
   {
@@ -36,6 +39,7 @@ const groups = [
     signs: [
       'Set',
       'Tap',
+      'Cut',
       'Place',
       'Confirm',
       'Clear',
@@ -46,6 +50,7 @@ const groups = [
       'Double',
       'Oldest',
       'Smallest',
+      'Largest',
     ],
   },
 ] as const;

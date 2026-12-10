@@ -11,6 +11,9 @@
 .canvas canvas {
   touch-action: pan-y pinch-zoom;
 }
+.stage[data-view='seat'] .canvas canvas {
+  touch-action: pinch-zoom;
+}
 .stage {
   position: absolute;
   inset: 0;
@@ -97,14 +100,6 @@
   font-size: 0.8rem;
   font-weight: 750;
 }
-.pages {
-  display: grid;
-  gap: 0.32rem;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-radius: 0.48rem;
-  background: #aa8967;
-  animation: turn 200ms ease-out both;
-}
 .page {
   padding: clamp(0.7rem, 2vw, 1.2rem);
   border: 1px solid #a98560;
@@ -112,11 +107,9 @@
   background: #fff1d7;
   font-size: 1rem;
   line-height: 1.5;
+  animation: turn 200ms ease-out both;
 }
 .page h3 {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
   margin-bottom: 0.3rem;
   font-weight: 800;
 }
@@ -164,19 +157,14 @@
     transform: translateX(0);
   }
 }
-@media (max-width: 34rem) {
-  .pages {
-    grid-template-columns: 1fr;
-  }
-}
-[data-reduced='true'] .pages {
+[data-reduced='true'] .page {
   animation: none;
 }
 [data-reduced='true'] .chevron {
   transition: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .pages {
+  .page {
     animation: none;
   }
   .chevron {
@@ -354,6 +342,20 @@
   color: #dfd5ba;
   background: #425342;
 }
+.stage .orbit[data-emotes='true'] .orbitItem {
+  display: grid;
+  place-items: center;
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0.3rem;
+  border: 2px solid #72584a;
+  border-radius: 50%;
+  color: #354b56;
+  background: #fff5de;
+}
+.stage .orbit[data-emotes='true'] .orbitItem[aria-pressed='true'] {
+  background: #ffd576;
+}
 .wheelChoices {
   display: flex;
   flex-wrap: wrap;
@@ -386,6 +388,14 @@
   border-radius: 0.48rem;
   font-size: 0.83rem;
 }
+.stage[data-view='book'] .moduleSelect:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  clip-path: inset(50%);
+}
 .stage select:focus-visible {
   outline: 3px solid #f8ce76;
   outline-offset: 3px;
@@ -405,6 +415,9 @@
   z-index: 2;
   inset: 0.75rem 0.75rem auto auto;
   max-width: calc(100% - 1.5rem);
+}
+[data-immersive='true'] .pageReader {
+  top: 4.25rem;
 }
 .pageReader > summary {
   width: max-content;
@@ -428,8 +441,9 @@
   color: #36271d;
   background: #f6e3be;
 }
-.pageReader section + section {
-  margin-top: 0.8rem;
+.page p,
+.pageReader p {
+  white-space: pre-line;
 }
 .pageReader h2 {
   font-weight: 700;

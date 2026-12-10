@@ -7,6 +7,9 @@ import {
   FAMILIES,
   type Panel,
   type PanelProfile,
+  rulebookInstruction,
+  rulebookSpread,
+  type Rules,
   type Signal,
 } from './shared';
 
@@ -14,6 +17,10 @@ export type Surface = 'machine' | 'instrument' | 'book';
 export type ControlShape =
   | 'key'
   | 'pad'
+  | 'cable'
+  | 'piano'
+  | 'wheel'
+  | 'counter'
   | 'ribbon'
   | 'switch'
   | 'block'
@@ -43,6 +50,8 @@ export interface SceneButton {
   selected?: boolean;
   expanded?: boolean;
   control?: Pick<PanelAction, 'action' | 'index' | 'value'>;
+  tint?: string;
+  drag?: (value: number) => void;
   press: () => void;
 }
 
@@ -52,13 +61,36 @@ export interface SceneText {
   z: number;
   width: number;
   depth: number;
-  style?: 'title' | 'display' | 'paper' | 'indicator';
+  style?:
+    | 'title'
+    | 'display'
+    | 'paper'
+    | 'indicator'
+    | 'timer'
+    | 'lamp'
+    | 'tactile'
+    | 'gauge';
+  tint?: string;
+  gauge?: { balance: boolean; value?: number };
+  mazeDisplay?: {
+    columns: number;
+    marker?: number;
+    destination?: number;
+  };
   heading?: string;
   active?: boolean;
   diagram?: readonly DiagramPart[];
+  diagramDetents?: readonly Pick<
+    Detent,
+    'shape' | 'vertical' | 'x' | 'z' | 'radius'
+  >[];
+  diagramKind?: PanelProfile['family'];
+  maps?: string[];
+  table?: ReturnType<typeof rulebookSpread>['table'];
 }
 
 interface DiagramPart {
+  label: string;
   x: number;
   z: number;
   width: number;
@@ -78,11 +110,16 @@ export interface StationProps {
   active: number;
   labels: string[];
   layout: readonly PanelProfile[];
+  bookSections?: readonly PanelProfile[];
   panels?: readonly Panel[];
+  observed?: readonly Panel[];
   clue?: Clue;
-  rules?: readonly [string, string];
+  clues?: readonly Clue[];
+  rules?: Rules;
   bookOpen: boolean;
   setBookOpen: (open: boolean) => void;
+  bookIndex?: boolean;
+  setBookIndex?: (open: boolean) => void;
   locked?: boolean;
   reduced?: boolean;
   timer?: string;
@@ -103,6 +140,7 @@ export const stationNames: Record<Role, string> = {
 
 interface Detent {
   shape: 'slider' | 'wheel' | 'gear' | 'rotor';
+  vertical?: boolean;
   x: number;
   z: number;
   radius: number;
@@ -135,6 +173,16 @@ function moduleFace(p: StationProps, panel: Panel, live: boolean) {
     p.operate(panel.id, action, index, value);
   };
   const face = panelFace(panel);
+  if (live && panel.tactile) {
+    text.push({
+      text: panel.tactile,
+      x: 0,
+      z: 0.47,
+      width: 1.37,
+      depth: 0.14,
+      style: 'tactile',
+    });
+  }
   const action = (
     entry: PanelAction,
     shape: ControlShape,
@@ -166,11 +214,55 @@ function moduleFace(p: StationProps, panel: Panel, live: boolean) {
         index: entry.index,
         value: entry.value,
       },
-      disabled: !live || entry.disabled || p.locked || panel.solved,
+      disabled:
+        p.role !== 'blind' ||
+        !live ||
+        entry.disabled ||
+        p.locked ||
+        panel.solved,
       press: () => operate(entry.action, entry.index, entry.value),
     });
   const kind = panel.control;
-  if (face.rowLabels) {
+  if (kind === 'rising-slider') {
+    const z = -0.1;
+    const radius = 0.34;
+    const value = 1 - (panel.hazardLevel ?? 0);
+    detents.push({
+      shape: 'slider',
+      vertical: true,
+      x: 0,
+      z,
+      radius,
+      count: 2,
+      index: 0,
+      value,
+    });
+    action(
+      face.rows[0][0],
+      'detent',
+      0,
+      z + (2 * value - 1) * radius,
+      0.36,
+      0.22,
+    );
+    buttons[buttons.length - 1].drag = (value) => operate('drag', 0, value);
+  } else if (kind === 'arrows' || panel.family === 'M42') {
+    const positions = [
+      [0, -0.33],
+      [0.6, -0.04],
+      [0, 0.25],
+      [-0.6, -0.04],
+    ];
+    face.rows[0].forEach((entry, index) => {
+      const [x, z] = positions[index];
+      action(entry, 'key', x, z, 0.39, 0.22);
+    });
+  } else if (kind === 'symbol-wheel') {
+    face.rows[0].forEach((entry, i) =>
+      action(entry, 'pad', (i - 1) * 0.54, 0.33, 0.3, 0.24),
+    );
+    action(face.commands[0], 'wheel', 0, -0.17, 0.59, 0.52);
+  } else if (face.rowLabels) {
     const shape =
       kind === 'sliders' || kind === 'relay'
         ? 'slider'
@@ -181,22 +273,28 @@ function moduleFace(p: StationProps, panel: Panel, live: boolean) {
             : 'wheel';
     face.rows.forEach((items, index) => {
       const slider = shape === 'slider';
+      const vertical = panel.family === 'M30';
       const compact = face.rows.length === 4 && !slider;
-      const x = slider
-        ? 0
-        : compact
-          ? ((index % 2) - 0.5) * 0.91 + (index < 2 ? -0.09 : 0.09)
-          : (index - (face.rows.length - 1) / 2) * 0.72;
-      const z = slider
-        ? (index - (face.rows.length - 1) / 2) * 0.215 - 0.035
-        : compact
-          ? index < 2
-            ? -0.24
-            : 0.2
-          : -0.025;
-      const radius = slider ? 0.74 : compact ? 0.177 : 0.267;
+      const x = vertical
+        ? (index - (face.rows.length - 1) / 2) * 0.5
+        : slider
+          ? 0
+          : compact
+            ? ((index % 2) - 0.5) * 0.91 + (index < 2 ? -0.09 : 0.09)
+            : (index - (face.rows.length - 1) / 2) * 0.72;
+      const z = vertical
+        ? -0.04
+        : slider
+          ? (index - (face.rows.length - 1) / 2) * 0.215 - 0.035
+          : compact
+            ? index < 2
+              ? -0.24
+              : 0.2
+            : -0.025;
+      const radius = vertical ? 0.37 : slider ? 0.74 : compact ? 0.177 : 0.267;
       detents.push({
         shape,
+        vertical,
         x,
         z,
         radius,
@@ -206,14 +304,12 @@ function moduleFace(p: StationProps, panel: Panel, live: boolean) {
       });
       items.forEach((item, i) => {
         const angle = (2 * Math.PI * i) / items.length;
+        const offset = radius * ((2 * i) / (items.length - 1) - 1);
         action(
           item,
           'detent',
-          x +
-            (slider
-              ? radius * ((2 * i) / (items.length - 1) - 1)
-              : Math.sin(angle) * radius),
-          z + (slider ? 0 : -Math.cos(angle) * radius),
+          x + (vertical ? 0 : slider ? offset : Math.sin(angle) * radius),
+          z + (vertical ? offset : slider ? 0 : -Math.cos(angle) * radius),
           slider ? 0.26 : 0.15,
           slider ? 0.18 : 0.15,
         );
@@ -254,14 +350,32 @@ function moduleFace(p: StationProps, panel: Panel, live: boolean) {
             ? 'token'
             : kind === 'ribbons'
               ? 'ribbon'
-              : ['pads', 'rhythm', 'path'].includes(kind)
-                ? 'pad'
-                : 'key';
+              : kind === 'cables'
+                ? 'cable'
+                : kind === 'piano'
+                  ? 'piano'
+                  : kind === 'counters'
+                    ? 'counter'
+                    : [
+                          'pads',
+                          'rhythm',
+                          'path',
+                          'soundboard',
+                          'alarm',
+                          'pressure',
+                          'stabilizer',
+                        ].includes(kind)
+                      ? 'pad'
+                      : 'key';
     const rows = ['switches', 'balance', 'ribbons'].includes(kind)
       ? [face.rows.flat()]
       : face.rows;
     const height =
-      shape === 'ribbon' ? 0.56 : Math.min(0.27, 0.65 / rows.length);
+      shape === 'cable'
+        ? 0.78
+        : shape === 'ribbon' || shape === 'piano'
+          ? 0.56
+          : Math.min(0.27, 0.65 / rows.length);
     rows.forEach((items, row) => {
       const width = Math.min(0.48, 2.12 / items.length);
       items.forEach((item, column) => {
@@ -269,7 +383,8 @@ function moduleFace(p: StationProps, panel: Panel, live: boolean) {
         action(
           item,
           form,
-          width * (column - (items.length - 1) / 2),
+          width * (column - (items.length - 1) / 2) -
+            (shape === 'cable' ? 0.14 : 0),
           (row - (rows.length - 1) / 2) * (height + 0.022) - 0.055,
           width - 0.038,
           height - 0.018,
@@ -278,13 +393,15 @@ function moduleFace(p: StationProps, panel: Panel, live: boolean) {
             form === 'switch' ||
             form === 'block'
             ? String((item.index ?? 0) + 1)
-            : item.label,
+            : shape === 'cable' && panel.family === 'M28'
+              ? String(column + 1)
+              : item.label,
         );
       });
     });
   }
 
-  if (!p.demo)
+  if (!p.demo && kind !== 'symbol-wheel')
     face.commands.forEach((item) =>
       action(
         item,
@@ -297,7 +414,14 @@ function moduleFace(p: StationProps, panel: Panel, live: boolean) {
     );
   const status = live && !panel.solved ? face.status : undefined;
   if (status) label(status, 0.34, 2.11, 0.115);
-  return { buttons, text, detents, status, panel: live ? panel : undefined };
+  return {
+    family: panel.family,
+    buttons,
+    text,
+    detents,
+    status,
+    panel: live ? panel : undefined,
+  };
 }
 
 export function stationFace(
@@ -327,13 +451,97 @@ export function stationFace(
   const profile = p.layout[p.active];
 
   const modules = p.layout.map((profile, index) => {
-    const operable = p.role === 'blind' && p.panels?.[index];
+    const panel =
+      p.role === 'blind'
+        ? p.panels?.[index]
+        : p.role === 'deaf'
+          ? p.observed?.[index]
+          : undefined;
     const template = {
       ...profile,
       selected: null,
       values: initialValues(profile.control, profile.size),
     };
-    const mount = moduleFace(p, operable || template, Boolean(operable));
+    const mount = moduleFace(p, panel ?? template, Boolean(panel));
+    const localClue = p.role === 'deaf' ? p.clues?.[index] : undefined;
+    if (localClue && profile.family === 'M28') {
+      for (const button of mount.buttons) {
+        if (button.shape === 'cable' && button.control?.index !== undefined)
+          button.tint = localClue.marks[button.control.index + 1];
+      }
+    }
+    const balance = profile.family === 'M46';
+    const hasGauge = balance || profile.family === 'M44';
+    if (hasGauge) {
+      const level = p.role === 'deaf' ? panel?.hazardLevel : undefined;
+      mount.text.push({
+        x: 0,
+        z: -0.346,
+        width: 1.12,
+        depth: 0.32,
+        text: localClue?.marks[0] ?? '',
+        style: 'gauge',
+        gauge: {
+          balance,
+          value: level === undefined || balance ? level : level * 2 - 1,
+        },
+      });
+    }
+    if (profile.family === 'M28') {
+      const lamp = localClue?.marks[0]?.split(' ').at(-1);
+      mount.text.push({
+        text: lamp ?? '',
+        x: 0.9,
+        z: -0.11,
+        width: 0.29,
+        depth: 0.29,
+        style: 'lamp',
+        tint: lamp,
+      });
+    }
+    const maze = profile.family === 'M42';
+    if (maze) {
+      const columns = profile.limit;
+      const coordinate = (mark?: string) => {
+        const cell = mark?.match(/row (\d+), column (\d+)/);
+        if (cell) return (Number(cell[1]) - 1) * columns + Number(cell[2]) - 1;
+      };
+      mount.text.push({
+        x: -0.89,
+        z: -0.318,
+        width: 0.385,
+        depth: 0.27,
+        text: '',
+        mazeDisplay: {
+          columns,
+          marker: coordinate(localClue?.marks[0]),
+          destination: coordinate(localClue?.marks[1]),
+        },
+      });
+    }
+    if (
+      localClue &&
+      !localClue.replay &&
+      profile.family !== 'M28' &&
+      !hasGauge &&
+      !maze
+    ) {
+      const marks = localClue.marks;
+      const perRow = Math.min(4, marks.length);
+      marks.forEach((mark, item) => {
+        const width = 2.12 / perRow;
+        const lastColor = mark.split(' ').at(-1)?.toLowerCase();
+        mount.text.push({
+          text: mark,
+          x: ((item % perRow) + 0.5 - perRow / 2) * width,
+          z: -0.445 + Math.floor(item / perRow) * 0.112,
+          width: width - 0.025,
+          depth: 0.105,
+          style: 'indicator',
+          tint: lastColor,
+        });
+      });
+    }
     const name = moduleName(profile);
     const current = p.active === index;
     mount.buttons.push({
@@ -344,10 +552,10 @@ export function stationFace(
         (p.role === 'blind' ? 'Panel ' + (index + 1) : name) +
         (profile.solved ? ' · Solved' : ''),
       label:
-        (p.role === 'blind'
-          ? 'Panel ' + (index + 1)
-          : 'Panel ' + (index + 1) + ' · ' + profile.family) +
-        (profile.solved ? '  ✓' : current ? '  •' : ''),
+        p.role === 'blind'
+          ? ''
+          : FAMILIES[profile.family] +
+            (profile.solved ? '  ✓' : current ? '  •' : ''),
       shape: 'nameplate',
       x: 0,
       z: -0.565,
@@ -396,6 +604,8 @@ export function stationFace(
   }
 
   if (rules) {
+    const sections = p.bookSections ?? p.layout;
+    const section = sections[p.active];
     add({
       id: 'book-toggle',
       label: p.bookOpen ? 'Close rulebook' : 'Open rulebook',
@@ -407,45 +617,133 @@ export function stationFace(
       depth: p.bookOpen ? 0.16 : 1.44,
       press: () => {
         if (!p.bookOpen) state.inspect('book');
+        p.setBookIndex?.(false);
         p.setBookOpen(!p.bookOpen);
       },
     });
     if (p.bookOpen) {
-      rules.forEach((rule, index) => {
-        const side = index === 0 ? -1 : 1;
-        text.push({
-          x: side * 0.587,
+      const book = rulebookSpread(rulebookInstruction(rules));
+      const authored = section && Number(section.family.slice(1)) >= 28;
+      const template = section && {
+        ...section,
+        values: initialValues(section.control, section.size),
+        selected: null,
+      };
+      const schematic =
+        modules[p.active] ?? (template && moduleFace(p, template, false));
+      const diagram = schematic?.buttons.filter(
+        ({ control, shape }) => control && shape !== 'detent',
+      );
+      const diagramDetents = schematic?.detents.map(
+        ({ shape, vertical, x, z, radius }) => ({
+          shape,
+          vertical,
+          x,
+          z,
+          radius,
+        }),
+      );
+      text.push(
+        {
+          x: -0.587,
           z: 0,
           width: 1.116,
           depth: 1.45,
-          heading: (index === 0 ? 'Sun' : 'Moon') + ' · ' + p.labels[p.active],
-          diagram:
-            index === 1 && profile
-              ? modules[p.active]?.buttons.filter(({ control }) => control)
-              : undefined,
-          text: rule,
+          heading: p.bookIndex
+            ? 'Case index'
+            : authored
+              ? FAMILIES[section.family]
+              : p.labels[p.active],
+          text: p.bookIndex
+            ? 'Use a numbered tab to open its module.'
+            : book.text,
+          diagram: authored && !p.bookIndex ? diagram : undefined,
+          diagramDetents: authored && !p.bookIndex ? diagramDetents : undefined,
+          diagramKind: p.bookIndex ? undefined : section?.family,
           style: 'paper',
-        });
+        },
+        {
+          x: 0.587,
+          z: 0,
+          width: 1.116,
+          depth: 1.45,
+          diagram: authored || p.bookIndex ? undefined : diagram,
+          diagramDetents: authored || p.bookIndex ? undefined : diagramDetents,
+          maps: p.bookIndex ? undefined : book.maps,
+          table: p.bookIndex ? undefined : book.table,
+          diagramKind: !p.bookIndex && authored ? section.family : undefined,
+          heading: p.bookIndex
+            ? 'All modules'
+            : book.notes
+              ? 'Reference'
+              : undefined,
+          text: p.bookIndex
+            ? sections
+                .map(
+                  ({ family }, index) => index + 1 + ' · ' + FAMILIES[family],
+                )
+                .join('\n')
+            : book.notes,
+          style: 'paper',
+        },
+      );
+      for (const side of [-1, 1]) {
         add({
-          id: index === 0 ? 'book-prev' : 'book-next',
-          label: index === 0 ? 'Previous page' : 'Next page',
+          id: side === -1 ? 'book-prev' : 'book-next',
+          label: side === -1 ? 'Previous page' : 'Next page',
           shape: 'edge',
           x: side * 1.075,
           z: 0.25,
           width: 0.18,
           depth: 0.94,
-          disabled:
-            index === 0 ? p.active === 0 : p.active >= p.labels.length - 1,
-          press: () => p.focus(p.active + side),
+          disabled: p.active + side < 0 || p.active + side >= p.labels.length,
+          press: () => {
+            p.setBookIndex?.(false);
+            p.focus(p.active + side);
+          },
         });
-      });
+      }
+      if (authored && p.setBookIndex) {
+        add({
+          id: 'book-index',
+          label: p.bookIndex ? 'Close index' : 'Index',
+          expanded: p.bookIndex,
+          shape: 'nameplate',
+          x: -0.76,
+          z: 0.75,
+          width: 0.43,
+          depth: 0.15,
+          press: () => p.setBookIndex?.(!p.bookIndex),
+        });
+        const groupStart = Math.floor(p.active / 6) * 6;
+        sections
+          .slice(groupStart, groupStart + 6)
+          .forEach(({ family }, offset) => {
+            const index = groupStart + offset;
+            add({
+              id: 'book-tab-' + index,
+              label: String(index + 1),
+              name: 'Open ' + FAMILIES[family],
+              shape: 'nameplate',
+              x: 1.27,
+              z: -0.59 + offset * 0.22,
+              width: 0.23,
+              depth: 0.15,
+              selected: !p.bookIndex && p.active === index,
+              press: () => {
+                p.setBookIndex?.(false);
+                p.focus(index);
+              },
+            });
+          });
+      }
     }
   }
 
   if (clue) {
     label(
-      clue.badge +
-        ' · Panel ' +
+      (clue.badge ? clue.badge + ' · ' : '') +
+        'Panel ' +
         (p.active + 1) +
         (profile ? ' · ' + profile.family : ''),
       -0.52,
@@ -496,7 +794,9 @@ export function stationFace(
         });
     }
   }
-  const latest = p.signals.at(-1);
+  const latest = p.signals
+    .filter((signal) => signal.startedAt === undefined)
+    .at(-1);
   const receipt = latest
     ? stationNames[latest.from] +
       ' · ' +

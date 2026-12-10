@@ -14,7 +14,7 @@ import styles from './tools.module.css';
 
 import type { Role } from '@/features/games/logic/monkeys-config';
 
-import type { Signal } from './shared';
+import type { Cabin, Signal } from './shared';
 import { signalGroups } from './signal-groups';
 import {
   stationFace,
@@ -22,23 +22,37 @@ import {
   type StationProps,
   type Surface,
 } from './station-face';
+import { gestureIcon, RulebookMaps, RulebookTable } from './WorkshopTools';
 import WorkshopViewport from './WorkshopViewport';
+import type { Palette } from './world-surface';
 
 export type View = 'seat' | Surface | Role;
 
 interface StageProps extends StationProps {
+  cabin?: Cabin;
   reduced: boolean;
   event?: { seq: number; module: number; type: string } | null;
   phase: string;
   talking: boolean;
+  speakers?: readonly Role[];
+  powerInterrupted?: boolean;
+  palette?: Palette;
   onUnavailable: () => void;
+  lowerEmote?: () => void;
 }
 
 const seats = Object.keys(stationNames) as Role[];
 
 export default function WorkshopStage(props: StageProps) {
-  const [view, setView] = React.useState<View>('seat');
+  const [view, setView] = React.useState<View>(
+    props.role === 'mute' &&
+      !props.demo &&
+      (props.phase === 'countdown' || props.phase === 'playing')
+      ? 'book'
+      : 'seat',
+  );
   const [wheel, setWheel] = React.useState(false);
+  const [bookIndex, setBookIndex] = React.useState(false);
   const [channelIndex, setChannel] = React.useState(0);
   const [category, setCategory] = React.useState('');
   const [page, setPage] = React.useState(0);
@@ -56,6 +70,8 @@ export default function WorkshopStage(props: StageProps) {
   const trigger = React.useRef<HTMLButtonElement>(null);
   const wheelTitle = React.useRef<HTMLHeadingElement>(null);
   const lastFocused = React.useRef<HTMLButtonElement>(null);
+  const holding = React.useRef(false);
+  const selectedGesture = React.useRef<string | undefined>(undefined);
   const wheelId = React.useId();
   const marks = props.clue?.marks.length ?? 0;
   React.useEffect(() => {
@@ -72,25 +88,41 @@ export default function WorkshopStage(props: StageProps) {
     setFocusModule(undefined);
     setView(next);
   };
-  const face = stationFace(props, {
-    pulse:
-      !props.reduced && flash?.active === props.active ? flash.index : null,
-    inspect: look,
-    replayClue: () => setFlash({ active: props.active, index: 0 }),
-  });
+  const face = stationFace(
+    { ...props, bookIndex, setBookIndex },
+    {
+      pulse:
+        !props.reduced && flash?.active === props.active ? flash.index : null,
+      inspect: look,
+      replayClue: () => setFlash({ active: props.active, index: 0 }),
+    },
+  );
   const progress = face.modules[props.active]?.status;
   const channel = props.channels?.[channelIndex];
+  const emotes = channel?.label === 'Emotes';
   const groups = channel ? signalGroups(channel.signs) : [];
   const group = groups.find(({ id }) => id === category) ?? groups[0];
-  const recent = props.signals.slice(-8).reverse();
-  const pageCount = Math.max(1, Math.ceil((group?.signs.length ?? 0) / 8));
+  const recent = props.signals
+    .filter((signal) => signal.startedAt === undefined)
+    .slice(-8)
+    .reverse();
+  const pageSize = emotes ? 10 : 8;
+  const pageCount = Math.max(
+    1,
+    Math.ceil((group?.signs.length ?? 0) / pageSize),
+  );
   const items = history
     ? recent
-    : (group?.signs.slice(page * 8, page * 8 + 8) ?? []);
+    : (group?.signs.slice(page * pageSize, (page + 1) * pageSize) ?? []);
   const canSignal = Boolean(props.channels?.length || recent.length);
+  const chooseGesture = (sign: string | undefined) => {
+    selectedGesture.current = sign;
+    setChoice(sign);
+  };
   const closeWheel = () => {
+    holding.current = false;
     setWheel(false);
-    setChoice(undefined);
+    chooseGesture(undefined);
     trigger.current?.focus({ preventScroll: true });
   };
   const toggleWheel = () => {
@@ -100,6 +132,11 @@ export default function WorkshopStage(props: StageProps) {
     }
     setHistory(!channel);
     setWheel(true);
+  };
+  const sendEmote = (sign: string | undefined) => {
+    if (sign && channel?.signs.includes(sign) && !props.locked)
+      channel.send(sign);
+    closeWheel();
   };
   React.useEffect(() => {
     if (wheel) wheelTitle.current?.focus({ preventScroll: true });
@@ -119,7 +156,14 @@ export default function WorkshopStage(props: StageProps) {
       data-view={view}
       data-role={props.role}
       data-reduced={props.reduced}
+      onKeyUp={(event) => {
+        if (event.key.toLowerCase() === 'e' && holding.current) {
+          event.preventDefault();
+          sendEmote(selectedGesture.current);
+        }
+      }}
       onKeyDown={(event) => {
+        if (event.defaultPrevented) return;
         if (event.key === 'Escape') {
           if (wheel) closeWheel();
           else if (view !== 'seat') {
@@ -127,21 +171,60 @@ export default function WorkshopStage(props: StageProps) {
             lastFocused.current?.focus({ preventScroll: true });
           } else return;
           event.preventDefault();
+          return;
+        }
+        if (
+          event.ctrlKey ||
+          event.altKey ||
+          event.metaKey ||
+          (event.target instanceof HTMLElement &&
+            event.target.closest('input, select, textarea, [contenteditable]'))
+        )
+          return;
+        const key = event.key.toLowerCase();
+        if (
+          key === 'e' &&
+          props.channels?.[0]?.label === 'Emotes' &&
+          !wheel &&
+          !event.repeat &&
+          !props.locked
+        ) {
+          event.preventDefault();
+          if (channelIndex !== 0) {
+            setChannel(0);
+            setCategory('');
+            setPage(0);
+          }
+          holding.current = true;
+          setHistory(false);
+          setWheel(true);
+          return;
+        }
+        if ((key === 'e' || key === 'g') && canSignal && !event.repeat) {
+          event.preventDefault();
+          toggleWheel();
+          return;
+        }
+        if (key === 'f' && !wheel && face.book && !event.repeat) {
+          event.preventDefault();
+          face.buttons.find(({ id }) => id === 'book-toggle')?.press();
+          return;
         }
         if (
           !wheel &&
           face.book &&
           props.bookOpen &&
-          (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
+          ['a', 'd', 'arrowleft', 'arrowright'].includes(key)
         ) {
           event.preventDefault();
           if (view !== 'book') look('book');
-          turn(event.key === 'ArrowLeft' ? -1 : 1);
+          turn(key === 'a' || key === 'arrowleft' ? -1 : 1);
         }
       }}
     >
       <WorkshopViewport
         role={props.role}
+        cabin={props.cabin}
         active={props.active}
         bookOpen={props.bookOpen}
         signals={props.signals}
@@ -149,6 +232,9 @@ export default function WorkshopStage(props: StageProps) {
         event={props.event}
         phase={props.phase}
         talking={props.talking}
+        speakers={props.speakers}
+        powerInterrupted={props.powerInterrupted}
+        palette={props.palette}
         reduced={props.reduced}
         face={face}
         inspectModule={focusModule ?? props.active}
@@ -185,6 +271,7 @@ export default function WorkshopStage(props: StageProps) {
         {((view === 'book' && props.bookOpen && face.book) ||
           view === 'machine' ||
           view === 'instrument') &&
+          props.role !== 'blind' &&
           props.labels.length > 1 && (
             <select
               className={styles.moduleSelect}
@@ -242,17 +329,35 @@ export default function WorkshopStage(props: StageProps) {
             <Hand size={18} /> Gestures
           </button>
         )}
+        {props.lowerEmote && (
+          <button
+            type='button'
+            className={styles.radioTrigger}
+            disabled={props.locked}
+            onClick={() => {
+              props.lowerEmote?.();
+              trigger.current?.focus({ preventScroll: true });
+            }}
+          >
+            Lower hands
+          </button>
+        )}
       </div>
       {view === 'book' && props.bookOpen && face.book && (
         <details className={styles.pageReader}>
           <summary>Larger text</summary>
           <div>
             {face.text
-              .filter(({ style }) => style === 'paper')
-              .map(({ heading, text }) => (
-                <section key={heading}>
-                  <h2>{heading}</h2>
-                  <p>{text}</p>
+              .filter(
+                ({ style, text, maps, table }) =>
+                  style === 'paper' && (text || maps?.length || table),
+              )
+              .map(({ heading, text, x, z, maps, table }) => (
+                <section key={x + ':' + z}>
+                  {heading && <h2>{heading}</h2>}
+                  {text && <p>{text}</p>}
+                  {maps?.length ? <RulebookMaps maps={maps} /> : null}
+                  {table && <RulebookTable table={table} />}
                 </section>
               ))}
           </div>
@@ -292,7 +397,7 @@ export default function WorkshopStage(props: StageProps) {
                       setChannel(index);
                       setCategory('');
                       setPage(0);
-                      setChoice(undefined);
+                      chooseGesture(undefined);
                     }}
                   >
                     {label}
@@ -300,10 +405,31 @@ export default function WorkshopStage(props: StageProps) {
                 ))}
               </div>
             )}
-            <div className={styles.orbit}>
+            <div
+              className={styles.orbit}
+              data-emotes={emotes}
+              onPointerMove={(event) => {
+                if (!holding.current || !items.length || history) return;
+                const { left, top, width, height } =
+                  event.currentTarget.getBoundingClientRect();
+                const x = event.clientX - left - width / 2;
+                const y = event.clientY - top - height / 2;
+                const angle = (Math.atan2(x, -y) + 2 * Math.PI) % (2 * Math.PI);
+                const sector =
+                  Math.round((angle * items.length) / (2 * Math.PI)) %
+                  items.length;
+                const sign = items[sector];
+                chooseGesture(
+                  Math.hypot(x, y) < width * 0.11 || typeof sign !== 'string'
+                    ? undefined
+                    : sign,
+                );
+              }}
+            >
               {items.map((item, index) => {
                 const angle = (index / items.length) * Math.PI * 2;
                 const sign = typeof item === 'string' ? item : item.sign;
+                const Icon = gestureIcon(sign);
                 return (
                   <button
                     type='button'
@@ -312,7 +438,9 @@ export default function WorkshopStage(props: StageProps) {
                     data-sign={sign}
                     aria-label={
                       typeof item === 'string'
-                        ? undefined
+                        ? emotes
+                          ? sign
+                          : undefined
                         : 'Replay ' +
                           sign +
                           ' from ' +
@@ -325,9 +453,13 @@ export default function WorkshopStage(props: StageProps) {
                       left: 50 + Math.sin(angle) * 37 + '%',
                       top: 50 - Math.cos(angle) * 37 + '%',
                     }}
-                    onClick={() => {
+                    onClick={(event) => {
                       if (typeof item === 'string') {
-                        setChoice(item);
+                        if (emotes && event.detail > 0 && !holding.current) {
+                          sendEmote(item);
+                          return;
+                        }
+                        chooseGesture(item);
                         return;
                       }
                       setReplayed((previous) => ({
@@ -338,7 +470,11 @@ export default function WorkshopStage(props: StageProps) {
                       closeWheel();
                     }}
                   >
-                    {sign}
+                    {emotes && group?.id !== 'number' ? (
+                      <Icon size={23} aria-hidden='true' />
+                    ) : (
+                      sign
+                    )}
                   </button>
                 );
               })}
@@ -361,7 +497,9 @@ export default function WorkshopStage(props: StageProps) {
                     }}
                   >
                     <Hand size={21} />
-                    {choice ? 'Send ' + choice : 'Pick a sign'}
+                    {choice
+                      ? (emotes ? 'Hold ' : 'Send ') + choice
+                      : 'Pick a sign'}
                   </button>
                 )}
               </div>
@@ -376,7 +514,7 @@ export default function WorkshopStage(props: StageProps) {
                     onClick={() => {
                       setCategory(id);
                       setPage(0);
-                      setChoice(undefined);
+                      chooseGesture(undefined);
                     }}
                   >
                     {label}
@@ -388,7 +526,7 @@ export default function WorkshopStage(props: StageProps) {
                     aria-label='More gestures'
                     onClick={() => {
                       setPage((page + 1) % pageCount);
-                      setChoice(undefined);
+                      chooseGesture(undefined);
                     }}
                   >
                     <ArrowRight size={17} />
@@ -410,7 +548,11 @@ export default function WorkshopStage(props: StageProps) {
         </div>
       )}
       {face.status && (
-        <p key={face.status} role='status' className={styles.sceneStatus}>
+        <p
+          key={face.status}
+          role='status'
+          className={props.role === 'blind' ? 'sr-only' : styles.sceneStatus}
+        >
           {face.status}
         </p>
       )}
@@ -474,8 +616,8 @@ export default function WorkshopStage(props: StageProps) {
           {face.book && props.bookOpen && <p>{props.labels[props.active]}</p>}
           {face.text
             .filter(({ style }) => style === 'paper')
-            .map(({ heading, text }) => (
-              <p key={heading}>
+            .map(({ heading, text, x, z }) => (
+              <p key={x + ':' + z}>
                 <strong>{heading}</strong> {text}
               </p>
             ))}
@@ -485,7 +627,8 @@ export default function WorkshopStage(props: StageProps) {
           face.modules.map((mount, module) =>
             mount.text
               .filter(
-                ({ text }) => module !== props.active || text !== progress,
+                ({ text }) =>
+                  text && (module !== props.active || text !== progress),
               )
               .map(({ text, x, z }) => (
                 <p key={module + ':' + x + ':' + z}>

@@ -1,9 +1,19 @@
+import type { Signal } from './shared';
+
 export function handPose(sign: string) {
   if (/^\d+$/.test(sign)) {
     const count = Number(sign);
     return { kind: 'count', count } as const;
   }
   switch (sign) {
+    case 'Quiet':
+      return { kind: 'quiet' } as const;
+    case 'Middle finger':
+      return { kind: 'middle' } as const;
+    case 'Confused':
+      return { kind: 'confused' } as const;
+    case 'Repeat':
+      return { kind: 'repeat' } as const;
     case 'Yes':
     case 'On':
     case 'Confirm':
@@ -21,9 +31,11 @@ export function handPose(sign: string) {
     case 'Up':
     case 'Add':
     case 'Star':
+    case 'Largest':
       return { kind: 'up' } as const;
     case 'Down':
     case 'Subtract':
+    case 'Smallest':
       return { kind: 'down' } as const;
     case 'Point':
     case 'Tap':
@@ -39,11 +51,38 @@ export function handPose(sign: string) {
     case 'Mirror rows':
     case 'Mirror columns':
     case 'Double':
-    case 'Repeat':
+    case 'Cut':
       return { kind: 'both' } as const;
     default:
       return { kind: 'wave' } as const;
   }
+}
+
+export interface HeldPose {
+  signal: Signal;
+  age: number;
+  weight: number;
+}
+
+export function advanceEmote(
+  previous: HeldPose | undefined,
+  signal: Signal | undefined,
+  delta: number,
+  reduced: boolean,
+): HeldPose | undefined {
+  if (!signal) {
+    if (reduced || !previous) return;
+    const weight = previous.weight - delta / 0.24;
+    if (weight > 0) return { ...previous, weight };
+    return;
+  }
+  const same =
+    previous?.signal.seq === signal.seq && previous.signal.sign === signal.sign;
+  return {
+    signal,
+    age: same ? previous.age + delta : 0,
+    weight: reduced ? 1 : Math.min(1, (previous?.weight ?? 0) + delta / 0.28),
+  };
 }
 
 export function gestureWeight(age: number, reduced: boolean) {
