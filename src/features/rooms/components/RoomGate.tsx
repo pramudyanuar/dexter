@@ -10,7 +10,13 @@ import RoomInviteQr from '@/features/rooms/components/RoomInviteQr';
 import RoomLobby from '@/features/rooms/components/RoomLobby';
 import RoomNotice from '@/features/rooms/components/RoomNotice';
 import { NAME_MAX } from '@/features/rooms/player-name';
-import type { RoomView } from '@/features/rooms/types';
+import {
+  BOT_LEVELS,
+  type BotLevel,
+  type GameId,
+  type RoomView,
+  supportsBots,
+} from '@/features/rooms/types';
 import type { useRoom } from '@/features/rooms/useRoom';
 
 /** "Kamu" for yourself, otherwise the player's name (or "Pemain N"). */
@@ -113,6 +119,8 @@ interface WaitingApi {
     joined: boolean[];
     names: (string | null)[];
     capacity: number;
+    game?: GameId;
+    options?: unknown;
     minPlayers: number;
     /** Seat of the admin */
     host: number;
@@ -123,6 +131,8 @@ interface WaitingApi {
   rename: (name: string) => unknown;
   kick: (seat: number) => unknown;
   start: () => unknown;
+  addBot?: (level: BotLevel) => unknown;
+  setOptions?: (options: unknown) => unknown;
   leave: () => void;
 }
 
@@ -142,6 +152,7 @@ export function WaitingRoom({
   guide?: React.ReactNode;
 }) {
   const { copied, copy } = useCopy();
+  const [level, setLevel] = React.useState<BotLevel>('medium');
   if (!r.session || !r.room) return null;
   const { code, you } = r.session;
   const { room } = r;
@@ -294,6 +305,57 @@ export function WaitingRoom({
             )}
           </div>
 
+          {you === host &&
+            empty > 0 &&
+            room.game &&
+            supportsBots(room.game) && (
+              <fieldset className='mt-5 space-y-3 border-t border-line pt-4'>
+                <div className='flex flex-wrap items-end gap-2'>
+                  <label className='flex min-w-36 flex-1 flex-col gap-1 text-sm text-ink'>
+                    Level bot
+                    <select
+                      value={level}
+                      onChange={(event) =>
+                        setLevel(event.target.value as BotLevel)
+                      }
+                      disabled={r.busy}
+                      className='min-h-11 rounded-lg border border-line-strong bg-card px-3 text-ink'
+                    >
+                      {Object.entries(BOT_LEVELS).map(([id, label]) => (
+                        <option key={id} value={id}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    type='button'
+                    disabled={r.busy}
+                    onClick={() => r.addBot?.(level)}
+                    className={outline + ' min-h-11'}
+                  >
+                    Tambah bot
+                  </button>
+                </div>
+                <label className='flex min-h-11 items-center gap-2 text-sm text-ink'>
+                  <input
+                    type='checkbox'
+                    checked={
+                      (room.options as { botTakeover?: boolean } | null)
+                        ?.botTakeover === true
+                    }
+                    disabled={r.busy}
+                    onChange={(event) =>
+                      r.setOptions?.({
+                        ...(room.options as Record<string, unknown> | null),
+                        botTakeover: event.target.checked,
+                      })
+                    }
+                  />
+                  Bot lanjutkan permainan saat pemain keluar atau putus koneksi
+                </label>
+              </fieldset>
+            )}
           <NameEditor r={r} />
           {r.error && (
             <p

@@ -11,7 +11,7 @@ import {
   recallSeat,
   rememberSeat,
 } from '@/features/rooms/seat-memory';
-import type { GameId, RoomView } from '@/features/rooms/types';
+import type { BotLevel, GameId, RoomView } from '@/features/rooms/types';
 
 export interface RoomSession {
   code: string;
@@ -42,6 +42,7 @@ export function useRoom<V>(game: GameId) {
   const [busy, setBusy] = React.useState(false);
   const [spectateCode, setSpectateCode] = React.useState('');
   const version = React.useRef(0);
+  const backgroundPoll = React.useRef(false);
   const roomEpoch = React.useRef(0);
 
   React.useEffect(() => {
@@ -58,6 +59,9 @@ export function useRoom<V>(game: GameId) {
   const adopt = (next: RoomView<V>) => {
     if (next.version < version.current) return;
     version.current = next.version;
+    backgroundPoll.current =
+      next.status === 'playing' &&
+      (next.options as { botTakeover?: boolean } | null)?.botTakeover === true;
     setRoom(next);
     setReceivedAt(Date.now());
   };
@@ -69,6 +73,7 @@ export function useRoom<V>(game: GameId) {
       setSpectateCode('');
       setRoom(null);
       version.current = 0;
+      backgroundPoll.current = false;
       setError(message);
     },
     [setSession],
@@ -91,7 +96,11 @@ export function useRoom<V>(game: GameId) {
     let polling = false;
 
     const poll = async () => {
-      if (polling || !active() || document.visibilityState !== 'visible')
+      if (
+        polling ||
+        !active() ||
+        (!backgroundPoll.current && document.visibilityState !== 'visible')
+      )
         return;
       polling = true;
       try {
@@ -266,6 +275,7 @@ export function useRoom<V>(game: GameId) {
     create,
     join,
     start: () => act('start'),
+    addBot: (level: BotLevel) => act('add_bot', { level }),
     /** Admin: change the game's settings before it starts */
     setOptions: (options: unknown) => act('options', { options }),
     /** Host removes a waiting player by seat. */

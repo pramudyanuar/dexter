@@ -6,6 +6,7 @@ import useMounted from '@/hooks/useMounted';
 
 import ConfirmDialog from '@/components/ConfirmDialog';
 
+import ChessReview from '@/features/games/components/chess/ChessReview';
 import DrawMenu from '@/features/games/components/chess/DrawMenu';
 import Confetti from '@/features/games/components/Confetti';
 import { useRemainingMs } from '@/features/games/components/Countdown';
@@ -558,7 +559,18 @@ function Chess() {
               </div>
             )}
 
-            {room.status === 'over' && <Rematch r={r} />}
+            {room.status === 'over' && (
+              <>
+                {!!s.history?.length && (
+                  <ChessReview
+                    history={s.history}
+                    renderPiece={(piece) => <Glyph piece={piece} />}
+                    pieceLabel={label}
+                  />
+                )}
+                <Rematch r={r} />
+              </>
+            )}
             <p className='mt-auto pt-4 text-center text-xs text-mute'>
               Geser bidak atau klik bidak lalu petak tujuan. Titik hijau
               menandai langkah yang sah. Room hilang sendiri setelah 2 jam.

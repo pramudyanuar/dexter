@@ -42,3 +42,4 @@ pnpm-lock.yaml
 
 # Supabase CLI-generated local configuration
 /supabase/config.jsonc
+public/chess-engine/
