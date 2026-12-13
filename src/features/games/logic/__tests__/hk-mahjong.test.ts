@@ -10,10 +10,12 @@ import {
   meldTiles,
   scoreHand,
   type ScoringContext,
+  standardHandProgress,
 } from '@/features/games/logic/hk-mahjong/score';
 import {
   act,
   join,
+  kick,
   leaveRoom,
   newRoom,
   rematch,
@@ -169,6 +171,87 @@ const play = (s: TableState, seat: number, action: Play) =>
 const actions = (s: TableState, seat: number) => tableView(s, seat).actions;
 
 describe('four-seat Mahjong table', () => {
+  it('requires a fourth set even with a pair and flowers on the rack', () => {
+    const s = fixture();
+    const player = s.players[0];
+    player.melds = [
+      { kind: 'chow', tile: 14 },
+      { kind: 'chow', tile: 6 },
+    ];
+    player.flowers = [34, 35, 40, 41];
+    player.hand = [20, 21, 22, 27, 28, 29, 29, 31];
+    s.drawn = 29;
+    expect(standardHandProgress(player.hand, player.melds)).toEqual({
+      sets: 3,
+      pair: true,
+    });
+    expect(actions(s, 0)).not.toContainEqual({ type: 'win' });
+
+    player.hand = [20, 21, 22, 29, 29, 31, 31, 31];
+    s.drawn = 31;
+    expect(standardHandProgress(player.hand, player.melds)).toEqual({
+      sets: 4,
+      pair: true,
+    });
+    expect(actions(s, 0)).toContainEqual({ type: 'win' });
+    expect(play(s, 0, { type: 'win' }).result?.kind).toBe('win');
+  });
+
+  it('skips the kicked player and keeps a bot in the same seat', () => {
+    const room = newRoom('mahjong-hk', 'ABCDE', 'a', 1000);
+    const state = fixture();
+    state.turn = 1;
+    state.players[1].hand = [4];
+    const playing = {
+      ...room,
+      status: 'playing' as const,
+      state,
+      tokens: ['a', 'b', 'c', 'd'],
+    };
+    const continued = kick(playing, 'a', 1, () => 0.2, 1100);
+    expect(continued.status).toBe('playing');
+    expect(continued.tokens).toEqual(['a', null, 'c', 'd']);
+    expect(continued.bots?.[1]?.level).toBe('medium');
+    expect(continued.state).toMatchObject({
+      turn: 2,
+      lastDiscard: { seat: 1, tile: 4 },
+      result: null,
+    });
+    expect(toView(continued, 'b').seat).toBeNull();
+    expect(() => join(continued, 'b', 'retry')).toThrow();
+  });
+
+  it('passes the pending claim of a kicked player and preserves other claims', () => {
+    const room = newRoom('mahjong-hk', 'ABCDE', 'a', 1000);
+    const state = fixture();
+    state.players[0].hand = [4];
+    state.players[1].hand = [4, 4];
+    state.players[2].hand = [4, 4];
+    const waitingForClaims = play(state, 0, { type: 'discard', tile: 4 });
+    const playing = {
+      ...room,
+      status: 'playing' as const,
+      state: waitingForClaims,
+      tokens: ['a', 'b', 'c', 'd'],
+    };
+    const continued = kick(playing, 'a', 1, () => 0.2, 1100);
+    expect((continued.state as TableState).offer?.replies[1]).toEqual({
+      type: 'pass',
+    });
+    const completed = act(
+      continued,
+      'c',
+      { type: 'pong', revision: waitingForClaims.revision },
+      () => 0.2,
+      1200,
+    );
+    expect(completed.state).toMatchObject({
+      turn: 2,
+      offer: null,
+      result: null,
+    });
+  });
+
   it('shows and enforces 25 seconds for a discard, even with a global override or a late move before the next poll', () => {
     const tokens = ['a', 'b', 'c', 'd'];
     const started = 10_000;

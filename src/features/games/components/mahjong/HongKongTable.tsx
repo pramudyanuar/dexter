@@ -11,6 +11,7 @@ import type { Play, TableView } from '@/features/games/logic/hk-mahjong/game';
 import { tileLabel } from '@/features/games/logic/hk-mahjong/rules';
 import {
   meldTiles,
+  standardHandProgress,
   TILE_CODES,
   WIND_NAMES,
 } from '@/features/games/logic/hk-mahjong/score';
@@ -145,6 +146,8 @@ export default function HongKongTable({
   const facing = spectating ? 0 : you;
   const wind = (i: number) => (i - v.dealer + 4) % 4;
   const mayDiscard = v.actions.some((a) => a.type === 'discard');
+  const canWin = v.actions.some((a) => a.type === 'win');
+  const progress = standardHandProgress(v.hand, v.players[you]?.melds ?? []);
   const actions = v.actions.filter(
     (a) => a.type !== 'discard' && a.type !== 'next',
   );
@@ -316,6 +319,18 @@ export default function HongKongTable({
                     : 'Menunggu giliran'}
             </span>
           </div>
+          <div className={styles.handProgress}>
+            <strong>
+              {canWin
+                ? 'Mahjong tersedia'
+                : progress.sets +
+                  '/4 set · ' +
+                  (progress.pair ? 'pasangan siap' : 'pasangan belum siap')}
+            </strong>
+            <span>
+              Menang biasa perlu 4 set dan 1 pasangan. Bunga memberi bonus.
+            </span>
+          </div>
           <div className={styles.rack} aria-label='Ubin kamu'>
             {hand.map((id, i) => (
               <button
@@ -400,6 +415,7 @@ export default function HongKongTable({
                   type='button'
                   key={a.type + ('tile' in a ? a.tile : '')}
                   data-secondary={a.type === 'pass'}
+                  data-win={a.type === 'win'}
                   disabled={busy}
                   onClick={() => play(a)}
                 >

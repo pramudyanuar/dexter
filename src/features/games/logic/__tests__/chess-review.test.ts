@@ -1,4 +1,9 @@
 import {
+  chessGame,
+  type ChessView,
+  previewChessMove,
+} from '@/features/games/logic/chess';
+import {
   moveAccuracy,
   replayChess,
   summarizeChess,
@@ -15,6 +20,7 @@ it('uses the winning chance lost from the moving side and excludes automatic mov
   ];
   const replay = replayChess(history);
   expect(replay.at(-1)?.board[2][2]).toBe('bN');
+  expect(replayChess(history, replay.slice(0, 3))).toEqual(replay);
   const result = summarizeChess(history, [
     { cp: 0, best: 'e2e4' },
     { cp: -30, best: 'c7c5' },
@@ -24,4 +30,17 @@ it('uses the winning chance lost from the moving side and excludes automatic mov
   ]);
   expect(result.scores).toEqual([100, null]);
   expect(result.moves[1].category).toBe('Blunder');
+});
+
+it('previews only a legal move while keeping the approved board available', () => {
+  const state = chessGame.start(2, undefined, { mode: 'rapid' }, 1000);
+  const view = chessGame.view(state, 0, { host: 0, now: 1000 }) as ChessView;
+  const move = { from: [6, 4], to: [4, 4] } as const;
+  const chosen = view.legal.find(
+    ({ from, to }) =>
+      from.join() === move.from.join() && to.join() === move.to.join(),
+  )!;
+  expect(previewChessMove(view, chosen).board[4][4]).toBe('wP');
+  expect(view.board[6][4]).toBe('wP');
+  expect(previewChessMove(view, { from: [6, 4], to: [3, 4] })).toBe(view);
 });

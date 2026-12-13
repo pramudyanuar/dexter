@@ -79,7 +79,8 @@ it('adds a chess bot from the lobby and commits a search only once across simult
   for (const view of views) {
     expect(view.state.turn).toBe(0);
     expect(view.state.last).toMatchObject({ from: [6, 4], to: [4, 4] });
-    expect(view.state.history).toBeUndefined();
+    expect(view.practice).toBe(true);
+    expect(view.state.history).toEqual([{ uci: 'e2e4', automatic: true }]);
   }
   const ended = await (
     await post(code, { action: 'move', token, move: { type: 'resign' } })
@@ -100,7 +101,10 @@ it('covers a missing player and drops a chess search when the player reclaims fi
     now += 5_000;
     await poll(code, token);
   }
-  expect((await poll(code, token)).bots).toEqual([null, 'medium']);
+  const covered = await poll(code, token);
+  expect(covered.bots).toEqual([null, 'medium']);
+  expect(covered.practice).toBeUndefined();
+  expect(covered.state.history).toBeUndefined();
   now += 2_000;
   let release!: () => void;
   let searching!: () => void;

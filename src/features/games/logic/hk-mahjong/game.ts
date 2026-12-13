@@ -422,6 +422,32 @@ function newMatch(players: number, rng = cryptoRng(), options?: unknown) {
   return deal(rng, Math.floor(rng() * 4), decisionSeconds);
 }
 
+function fallbackDiscard(s: TableState, seat: number) {
+  return seat === s.turn && !s.offer && !s.result
+    ? {
+        type: 'discard',
+        tile: s.drawn ?? s.players[seat].hand[0],
+        revision: s.revision,
+      }
+    : null;
+}
+
+export function skipMahjongDecision(
+  state: TableState,
+  seat: number,
+  rng: (() => number) | undefined,
+  now: number,
+) {
+  const table = hkMahjongGame.tick?.(state, now) ?? state;
+  const action = options(table, seat).find(
+    ({ type }) => type === 'pass' || type === 'next',
+  );
+  const input = action
+    ? { ...action, revision: table.revision }
+    : fallbackDiscard(table, seat);
+  return input ? move(table, seat, input, rng, now) : table;
+}
+
 export const hkMahjongGame: GameDef<TableState> = {
   id: 'mahjong-hk',
   minPlayers: 4,
@@ -441,14 +467,7 @@ export const hkMahjongGame: GameDef<TableState> = {
     s.offer || s.result
       ? null
       : { seats: [s.turn], seconds: s.decisionSeconds ?? DECISION_SECONDS },
-  autoMove: (s, seat) =>
-    seat === s.turn && !s.offer && !s.result
-      ? {
-          type: 'discard',
-          tile: s.drawn ?? s.players[seat].hand[0],
-          revision: s.revision,
-        }
-      : null,
+  autoMove: fallbackDiscard,
   tick: (state, now) => {
     if (!state.offer || state.offer.until > now) return null;
     const s = structuredClone(state);

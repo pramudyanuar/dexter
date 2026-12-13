@@ -45,6 +45,43 @@ function total(patterns: Pattern[]): Score {
 }
 const limit = (label: string) => total([{ label, faan: 10 }]);
 
+function afterChow(tiles: number[]) {
+  const tile = tiles[0];
+  if (
+    tile >= 27 ||
+    tile % 9 > 6 ||
+    !tiles.includes(tile + 1) ||
+    !tiles.includes(tile + 2)
+  )
+    return null;
+  const rest = tiles.slice(1);
+  rest.splice(rest.indexOf(tile + 1), 1);
+  rest.splice(rest.indexOf(tile + 2), 1);
+  return rest;
+}
+
+export function standardHandProgress(hand: number[], melds: Meld[]) {
+  let best = { sets: melds.length, pair: false };
+  function visit(tiles: number[], sets: number, pair: boolean) {
+    if (sets > best.sets || (sets === best.sets && pair && !best.pair))
+      best = { sets, pair };
+    if (tiles.length < 2 || (best.sets === 4 && best.pair)) return;
+    if (sets < 4) {
+      if (tiles[0] === tiles[2]) visit(tiles.slice(3), sets + 1, pair);
+      const rest = afterChow(tiles);
+      if (rest) visit(rest, sets + 1, pair);
+    }
+    if (!pair && tiles[0] === tiles[1]) visit(tiles.slice(2), sets, true);
+    visit(tiles.slice(1), sets, pair);
+  }
+  visit(
+    [...hand].sort((a, b) => a - b),
+    melds.length,
+    false,
+  );
+  return best;
+}
+
 // Taking the first remaining tile bounds the search while still finding every
 // decomposition, including tiles which can be used in either a chow or a pong.
 function partitions(
@@ -60,17 +97,8 @@ function partitions(
   if (tiles[2] === tile) {
     partitions(tiles.slice(3), [...sets, { kind: 'pong', tile }], visit);
   }
-  if (
-    tile >= 27 ||
-    tile % 9 > 6 ||
-    !tiles.includes(tile + 1) ||
-    !tiles.includes(tile + 2)
-  )
-    return;
-  const rest = tiles.slice(1);
-  rest.splice(rest.indexOf(tile + 1), 1);
-  rest.splice(rest.indexOf(tile + 2), 1);
-  partitions(rest, [...sets, { kind: 'chow', tile }], visit);
+  const rest = afterChow(tiles);
+  if (rest) partitions(rest, [...sets, { kind: 'chow', tile }], visit);
 }
 
 // Dexter uses an East-round HK Old Style table. See the in-game rule sheet.

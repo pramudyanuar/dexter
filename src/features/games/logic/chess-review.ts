@@ -11,13 +11,20 @@ import {
   stockfishMove,
 } from '@/features/games/logic/chess-stockfish';
 
-export function replayChess(history: ChessHistoryEntry[]) {
-  let state: ChessState = {
-    ...chessGame.start(2, undefined, undefined, 0),
-    history: undefined,
-  };
-  const positions = [state];
-  for (const entry of history) {
+export function replayChess(
+  history: ChessHistoryEntry[],
+  prefix?: ChessState[],
+) {
+  const positions: ChessState[] = prefix?.length
+    ? [...prefix]
+    : [
+        {
+          ...chessGame.start(2, undefined, undefined, 0),
+          history: undefined,
+        },
+      ];
+  let state = positions[positions.length - 1];
+  for (const entry of history.slice(positions.length - 1)) {
     const move = legalMoves(state, state.turn).find(
       (candidate) => chessUci(candidate) === entry.uci,
     );
@@ -31,7 +38,7 @@ export function replayChess(history: ChessHistoryEntry[]) {
   return positions;
 }
 
-const winChance = (cp: number) =>
+export const winChance = (cp: number) =>
   100 / (1 + Math.exp(-0.00368208 * Math.max(-1000, Math.min(1000, cp))));
 export const moveAccuracy = (loss: number) =>
   loss <= 0 ? 100 : Math.max(0, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669);
@@ -45,7 +52,12 @@ const category = (loss: number) => {
   return 'Terbaik';
 };
 
-type Evaluation = { cp: number; best?: string };
+export type Evaluation = {
+  cp: number;
+  best?: string;
+  line?: string[];
+  mate?: number;
+};
 const mean = (values: number[]) =>
   values.reduce((sum, value) => sum + value, 0) / values.length;
 
@@ -68,6 +80,7 @@ export function summarizeChess(
       ply: i + 1,
       color: whitePlayed ? ('w' as const) : ('b' as const),
       best,
+      line: evaluations[i].line,
       loss,
       accuracy: moveAccuracy(loss),
       category: category(loss),
@@ -104,7 +117,7 @@ export function summarizeChess(
         human.reduce((sum, { accuracy }) => sum + 1 / accuracy, 0);
     return (weighted / weights + harmonic) / 2;
   });
-  return { moves, scores };
+  return { moves, scores, evaluations, white };
 }
 
 export async function analyzeChess(
@@ -112,7 +125,10 @@ export async function analyzeChess(
   positions: ChessState[],
   signal: AbortSignal,
   onProgress: (count: number) => void,
+  cached: Evaluation[] = [],
 ) {
+  if (cached.length === positions.length)
+    return summarizeChess(history, cached);
   signal.throwIfAborted();
   const worker = new Worker('/chess-engine/' + STOCKFISH_JS);
   function command(
@@ -159,11 +175,13 @@ export async function analyzeChess(
     await command('uci', (line) => line === 'uciok');
     worker.postMessage('setoption name Hash value 16');
     await command('isready', (line) => line === 'readyok');
-    const played: string[] = [];
-    const evaluations: Evaluation[] = [];
-    for (const [i, position] of positions.entries()) {
+    const evaluations = [...cached];
+    const played = history.slice(0, evaluations.length).map(({ uci }) => uci);
+    for (let i = evaluations.length; i < positions.length; i++) {
+      const position = positions[i];
       if (position.status !== 'playing') {
-        evaluations.push({ cp: position.status === 'checkmate' ? -1000 : 0 });
+        const mate = position.status === 'checkmate';
+        evaluations.push(mate ? { cp: -1000, mate: 0 } : { cp: 0 });
         break;
       }
       worker.postMessage(
@@ -171,16 +189,30 @@ export async function analyzeChess(
           ? 'position startpos moves ' + played.join(' ')
           : 'position startpos',
       );
-      let cp: number | null = null;
+      let evaluation: Evaluation | null = null;
       const result = await command(
         'go nodes 16000',
         (line) => line.startsWith('bestmove '),
         (line) => {
-          cp = readStockfishScore(line) ?? cp;
+          const cp = readStockfishScore(line);
+          if (cp === null) return;
+          const mate = line.match(/\bscore mate (-?\d+)/);
+          const pv = line.match(/\bpv (.+)$/);
+          evaluation = {
+            cp,
+            ...(mate && { mate: Number(mate[1]) }),
+            line: pv?.[1].split(' ').slice(0, 5),
+          };
         },
       );
-      if (cp === null) throw new Error('Nilai posisi tidak tersedia.');
-      evaluations.push({ cp, best: stockfishMove(result) });
+      if (!evaluation) throw new Error('Nilai posisi tidak tersedia.');
+      const value: Evaluation = evaluation;
+      const best = stockfishMove(result);
+      evaluations.push({
+        ...value,
+        best,
+        line: value.line?.[0] === best ? value.line : undefined,
+      });
       if (history[i]) played.push(history[i].uci);
       onProgress(Math.min(i + 1, history.length));
     }

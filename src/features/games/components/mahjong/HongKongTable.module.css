@@ -464,3 +464,25 @@ button.seatHead:is(:hover, :focus-visible, [aria-expanded='true']) {
     transition: none;
   }
 }
+
+.handProgress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  margin-block: 0.25rem 0.7rem;
+  font-size: 0.8rem;
+  color: #f6e7c9;
+}
+
+.handProgress strong {
+  color: #ffdb83;
+}
+
+.actions button[data-win='true'] {
+  order: -1;
+  background: #ffdb83;
+  color: #352214;
+  border-color: #ffedb5;
+}
