@@ -13,6 +13,36 @@ jest.mock('next/navigation', () => ({
   usePathname: () => '/games/snake/duel',
 }));
 
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+});
+
+it('joins a private invitation without asking a new player for a name', async () => {
+  const session = { code: 'ABCDE', seat: 1, token: 'a'.repeat(32) };
+  const fetchRooms = jest.fn(async (_url: string, init?: RequestInit) => ({
+    ok: true,
+    json: async () => (init?.method === 'POST' ? { session } : { rooms: [] }),
+  }));
+  global.fetch = fetchRooms as unknown as typeof fetch;
+  const onEnter = jest.fn();
+  render(<SnakeDuelLobby invite='ABCDE' onEnter={onEnter} />, {
+    reactStrictMode: true,
+  });
+
+  await waitFor(() => expect(onEnter).toHaveBeenCalledTimes(1));
+  expect(onEnter).toHaveBeenCalledWith(session);
+  const posts = fetchRooms.mock.calls.filter(
+    ([, init]) => init?.method === 'POST',
+  );
+  expect(posts).toHaveLength(1);
+  expect(JSON.parse(String(posts[0][1]?.body))).toMatchObject({
+    action: 'join',
+    code: 'ABCDE',
+    name: 'Tamu',
+  });
+});
+
 it('uses the duel room list and joins from the shared lobby', async () => {
   const session = { code: 'ABCDE', seat: 1, token: 'a'.repeat(32) };
   const fetchRooms = jest.fn((_url: string, init?: RequestInit) =>
