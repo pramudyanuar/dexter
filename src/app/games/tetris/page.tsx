@@ -468,7 +468,7 @@ function Tetris() {
 
 export default function TetrisPage() {
   return (
-    <GameShell name='tetris' xwide fit>
+    <GameShell name='tetris' xwide fit fitSceneryWidth='5xl'>
       <Tetris />
     </GameShell>
   );

@@ -545,7 +545,7 @@ function Wordle({
 export default function WordlePage() {
   const [dailyMode, setDailyMode] = useStoredState('wordle-daily-mode', false);
   return (
-    <GameShell name='wordle' xwide fit bugReportFooter>
+    <GameShell name='wordle' xwide fit fitSceneryWidth='6xl' bugReportFooter>
       <Wordle
         key={dailyMode ? 'daily' : 'practice'}
         dailyMode={dailyMode}

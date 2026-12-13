@@ -357,16 +357,28 @@ export function CraftIcon({
 
 /** Ambient papercraft scenery tucked into the outside corners on wide screens. */
 export function CraftDeskScenery({
-  ultraWideOnly = false,
+  contentWidth,
+  aboveFooter = false,
 }: {
-  ultraWideOnly?: boolean;
+  contentWidth: '2xl' | '3xl' | '4xl' | '5xl' | '6xl' | '7xl';
+  aboveFooter?: boolean;
 }) {
+  const visibility =
+    contentWidth === '7xl'
+      ? 'min-[100rem]:block'
+      : contentWidth === '6xl'
+        ? 'min-[90rem]:block'
+        : 'xl:block';
+
   return (
     <div
       aria-hidden='true'
-      className={`craft-desk-scenery pointer-events-none fixed inset-0 z-0 hidden select-none ${
-        ultraWideOnly ? 'min-[1680px]:block' : 'xl:block'
-      }`}
+      className={`craft-desk-scenery pointer-events-none absolute inset-x-0 top-0 z-0 hidden select-none ${visibility} ${aboveFooter ? 'bottom-13' : 'bottom-0'}`}
+      style={
+        {
+          '--craft-scenery-content-width': `var(--container-${contentWidth})`,
+        } as React.CSSProperties
+      }
     />
   );
 }

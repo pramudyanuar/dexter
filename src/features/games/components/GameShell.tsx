@@ -20,6 +20,7 @@ export default function GameShell({
   fluid,
   xwide,
   fit,
+  fitSceneryWidth,
   fullscreen,
   bugReportFooter,
   className = '',
@@ -43,6 +44,8 @@ export default function GameShell({
    * is kept on one screen too, by scaling it down when it would not fit.
    */
   fit?: boolean;
+  /** Matching width of a centered game inside a full-width fit layout. */
+  fitSceneryWidth?: '4xl' | '5xl' | '6xl';
   /** Edge to edge with no back button: the game supplies its own chrome. */
   fullscreen?: boolean;
   bugReportFooter?: boolean;
@@ -53,10 +56,17 @@ export default function GameShell({
   const game = name
     ? GAME_PAGES.find((g) => g.id === name || g.href === `/games/${name}`)
     : undefined;
+  const sceneryWidth = fit
+    ? fitSceneryWidth
+    : xwide
+      ? '7xl'
+      : wide
+        ? '3xl'
+        : '2xl';
 
   return (
     <div
-      className={`games-ui flex flex-col overflow-x-clip text-[15px] text-ink ${
+      className={`games-ui relative flex flex-col overflow-x-clip text-[15px] text-ink ${
         fullscreen ? 'h-dvh overflow-hidden overscroll-none' : 'min-h-dvh'
       } ${className}`}
     >
@@ -85,8 +95,11 @@ export default function GameShell({
       {name && !bugReportFooter && <GameBugReport game={name} />}
       <DocumentTitle title={title ?? game?.title ?? 'Games'} />
       {game && <Splash id={game.id} title={game.title} />}
-      {!fullscreen && !menu && !fluid && (
-        <CraftDeskScenery ultraWideOnly={Boolean(xwide || fit)} />
+      {!fullscreen && !menu && !fluid && sceneryWidth && (
+        <CraftDeskScenery
+          contentWidth={sceneryWidth}
+          aboveFooter={Boolean(name && bugReportFooter)}
+        />
       )}
 
       <main
@@ -113,7 +126,7 @@ export default function GameShell({
         {fit || menu || fullscreen ? children : <FitBox>{children}</FitBox>}
       </main>
       {name && bugReportFooter && (
-        <footer className='flex shrink-0 justify-end bg-paper px-3 py-1'>
+        <footer className='relative z-10 flex shrink-0 justify-end bg-paper px-3 py-1'>
           <GameBugReport game={name} inline />
         </footer>
       )}

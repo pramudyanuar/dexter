@@ -270,7 +270,7 @@ export default function CardArchivePage() {
     setRun(startArchive(crypto.getRandomValues(new Uint32Array(1))[0]));
 
   return (
-    <GameShell name='card-archive' xwide fit>
+    <GameShell name='card-archive' xwide fit fitSceneryWidth='6xl'>
       <div className='mx-auto my-auto grid w-full max-w-6xl items-start gap-6 pb-6 lg:grid-cols-[1.45fr_0.85fr]'>
         <div className='space-y-4'>
           {run ? (
