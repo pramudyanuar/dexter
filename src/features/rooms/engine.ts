@@ -1,3 +1,7 @@
+import {
+  skipMahjongDecision,
+  type TableState,
+} from '@/features/games/logic/hk-mahjong/game';
 import type { ChatPolicy } from '@/features/rooms/game';
 import { GAMES } from '@/features/rooms/games';
 import { cleanName } from '@/features/rooms/player-name';
@@ -471,6 +475,22 @@ export function kick(
     throw new RoomError('Bot hanya bisa dihapus dari lobby.', 409); // seat already empty
 
   if (room.status === 'playing' && !outOf(room)[target]) {
+    if (room.game === 'mahjong-hk') {
+      const replaced = {
+        ...coverSeat(room, target, now),
+        tokens: put(room.tokens, target, null),
+        names: put(namesOf(room), target, null),
+      };
+      const state = skipMahjongDecision(
+        room.state as TableState,
+        target,
+        rng,
+        now,
+      );
+      return state === room.state
+        ? replaced
+        : withBotState(replaced, state, now);
+    }
     return eliminate(room, target, rng, now, 'kicked');
   }
   return removeSeat(room, target, now);
@@ -759,12 +779,16 @@ export function toView(
   const waitSec =
     waiting && tuning.turnSeconds > 0 ? tuning.turnSeconds : waiting?.seconds;
   const out = outOf(room);
+  const practice =
+    room.game === 'chess' &&
+    room.bots?.some((bot, i) => Boolean(bot) && !room.tokens[i]) === true;
   return {
     code: room.code,
     game: room.game,
     status: room.status,
     seat,
     joined: room.tokens.map((_, i) => occupied(room, i)),
+    ...(practice && { practice }),
     ...(room.bots?.some(Boolean) && {
       bots: room.bots.map((bot) => bot?.level ?? null),
     }),
@@ -780,7 +804,7 @@ export function toView(
     state:
       room.state === null
         ? null
-        : def.view(room.state, seat, { host: hostOf(room), now }),
+        : def.view(room.state, seat, { host: hostOf(room), now, practice }),
     options: room.options ?? def.defaultOptions ?? null,
     out,
     outWhy: whyOf(room),

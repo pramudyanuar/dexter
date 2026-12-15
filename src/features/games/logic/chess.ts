@@ -499,6 +499,15 @@ function applyMove(state: ChessState, chosen: ChessMove): ChessState {
   };
 }
 
+export function previewChessMove(state: ChessView, move: ChessMove) {
+  const chosen = state.legal.find(
+    (candidate) => chessUci(candidate) === chessUci(move),
+  );
+  if (!chosen) return state;
+  const next = applyMove(state, chosen);
+  return { ...next, check: inCheck(next.board, chessColor(next, next.turn)) };
+}
+
 function repeatsOnMove(previous: ChessState, next: ChessState) {
   return (
     next.half > 0 && (previous.positions?.[positionKey(next, [])] ?? 0) >= 2
@@ -665,7 +674,8 @@ export const chessGame: GameDef<ChessState> = {
         : [];
     return {
       ...view,
-      ...(state.status !== 'playing' && history && { history }),
+      ...((state.status !== 'playing' || ctx?.practice) &&
+        history && { history }),
       clock: clockAt(state, ctx?.now ?? Date.now()),
       legal,
       canClaimDraw,

@@ -97,6 +97,7 @@ export interface RoomView<V = unknown> {
   seat: number | null;
   /** Whether each seat is taken */
   joined: boolean[];
+  practice?: boolean;
   bots?: (BotLevel | null)[];
   /** Each seat's display name, or null when the player gave none */
   names: (string | null)[];
