@@ -1,5 +1,6 @@
 'use client';
 
+import { GraduationCap, Lightbulb } from 'lucide-react';
 import * as React from 'react';
 
 import type { ChessHistoryEntry } from '@/features/games/logic/chess';
@@ -138,9 +139,9 @@ export function ChessEvalBar({
       role='img'
       aria-label={metric + ' dari sisi putih ' + label}
       title={metric + ' · ' + label}
-      className='absolute inset-y-0 -left-11 flex w-9 flex-col items-center gap-1 text-ink'
+      className='relative mr-1 flex flex-col items-center text-ink sm:mr-2'
     >
-      <div className='relative w-6 flex-1 overflow-hidden rounded-md border border-line-strong bg-[#292722]'>
+      <div className='relative w-full flex-1 overflow-hidden rounded-md border border-line-strong bg-[#292722]'>
         <div
           className={
             'absolute inset-x-0 bg-[#f6ecd9] motion-safe:transition-[height] motion-safe:duration-300 ' +
@@ -152,9 +153,9 @@ export function ChessEvalBar({
       </div>
       <span
         aria-hidden
-        className='w-full text-center text-[10px] font-bold tabular-nums'
+        className='absolute top-full mt-1 text-center text-[10px] font-bold tabular-nums sm:text-xs'
       >
-        {label}
+        {label === 'Skakmat' ? '#' : label}
       </span>
     </div>
   );
@@ -164,12 +165,14 @@ function EvalChart({ white, selected }: { white: number[]; selected: number }) {
   if (white.length < 2) return null;
   const x = (i: number) => (i / (white.length - 1)) * 240;
   const y = (value: number) => 54 - value * 0.54;
+  const points = white.map((n, i) => x(i) + ',' + y(n)).join(' ');
   return (
     <svg
       viewBox='0 0 240 54'
       role='img'
       aria-label='Perubahan evaluasi putih sepanjang partai'
-      className='h-16 w-full overflow-visible rounded-lg bg-surface px-1 text-accent'
+      preserveAspectRatio='none'
+      className='h-14 w-full overflow-visible rounded-md bg-surface p-1 text-accent'
     >
       <path
         d='M0 27H240'
@@ -177,18 +180,24 @@ function EvalChart({ white, selected }: { white: number[]; selected: number }) {
         opacity='.32'
         strokeDasharray='3 3'
       />
+      <polygon
+        points={`0,27 ${points} 240,27`}
+        fill='currentColor'
+        opacity='.2'
+      />
       <polyline
-        points={white.map((n, i) => x(i) + ',' + y(n)).join(' ')}
+        points={points}
         fill='none'
         stroke='currentColor'
         strokeWidth='2'
         strokeLinejoin='round'
       />
-      <circle
-        cx={x(selected)}
-        cy={y(white[selected])}
-        r='3.5'
-        fill='currentColor'
+      <path
+        d={`M${x(selected)} ${y(white[selected])}h.01`}
+        stroke='currentColor'
+        strokeLinecap='round'
+        strokeWidth='7'
+        vectorEffect='non-scaling-stroke'
       />
     </svg>
   );
@@ -220,10 +229,14 @@ export default function ChessReview({
 
   return (
     <aside
-      className='paper-panel min-w-0 space-y-4 p-4 sm:p-5'
+      className='min-w-0 space-y-3 rounded-xl border border-line bg-card p-4'
       aria-label='Pelatih catur'
+      data-enabled={enabled}
     >
-      <h2 className='text-lg font-bold text-ink'>Pelatih catur</h2>
+      <h2 className='flex items-center gap-2 text-lg font-bold text-ink'>
+        <GraduationCap aria-hidden className='size-6 text-accent' />
+        Pelatih catur
+      </h2>
       {!enabled ? (
         <p className='text-sm leading-relaxed text-mute'>
           {onSelect
@@ -251,12 +264,9 @@ export default function ChessReview({
         </p>
       ) : (
         <>
-          <dl className='grid grid-cols-2 gap-2 text-sm'>
+          <dl className='grid grid-cols-2 divide-x divide-line border-y border-line py-2 text-sm'>
             {result.review.scores.map((score, side) => (
-              <div
-                key={side}
-                className='rounded-lg border border-line px-3 py-2'
-              >
+              <div key={side} className='px-3 first:pl-0'>
                 <dt className='text-xs text-mute'>
                   {side === 0 ? 'Akurasi putih' : 'Akurasi hitam'}
                 </dt>
@@ -267,14 +277,16 @@ export default function ChessReview({
             ))}
           </dl>
           <EvalChart white={result.review.white} selected={ply} />
-          <div className='rounded-xl border border-line bg-surface p-3 text-sm leading-relaxed'>
+          <div className='text-sm leading-relaxed'>
             {move ? (
               <>
                 <p className='flex flex-wrap items-center justify-between gap-1 font-bold text-ink'>
                   <span>
                     {displayMove(move.uci)} · {move.category}
                   </span>
-                  <span className='text-accent tabular-nums'>
+                  <span
+                    className={`tabular-nums ${move.loss >= 10 ? 'text-err' : 'text-accent'}`}
+                  >
                     {percent.format(move.accuracy / 100)}
                   </span>
                 </p>
@@ -298,11 +310,16 @@ export default function ChessReview({
                 )}
               </>
             ) : (
-              <p className='text-mute'>Posisi awal siap dianalisis.</p>
+              <p className='text-mute'>
+                Geser bidak atau ketuk bidak lalu petak tujuan. Titik menandai
+                langkah yang sah.
+              </p>
             )}
             {!onSelect && current?.best && (
-              <p className='mt-2 border-t border-line pt-2 font-medium text-ink'>
-                Saran posisi sekarang <code>{displayMove(current.best)}</code>
+              <p className='mt-2 flex flex-wrap items-center gap-1.5 rounded-lg bg-accent/10 p-2 font-semibold text-accent'>
+                <Lightbulb aria-hidden className='size-4' /> Saran posisi
+                sekarang{' '}
+                <code className='ml-auto'>{displayMove(current.best)}</code>
               </p>
             )}
           </div>
@@ -350,7 +367,7 @@ export default function ChessReview({
               </ol>
             </>
           )}
-          <p className='text-xs leading-relaxed text-mute'>
+          <p className='border-t border-line pt-2 text-xs leading-relaxed text-mute'>
             <a className='underline' href='https://lichess.org/page/accuracy'>
               Metode Lichess
             </a>

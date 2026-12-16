@@ -408,6 +408,7 @@ export default function RoomGate<V>({
   createSettings,
   lobbyHeading,
   inlineNotice,
+  showPlayerStrip = true,
   children,
 }: {
   r: Room<V>;
@@ -417,6 +418,8 @@ export default function RoomGate<V>({
   createSettings?: { fields: React.ReactNode; options: unknown };
   lobbyHeading?: string;
   inlineNotice?: boolean;
+  /** Games with player names beside the board can omit the duplicate row. */
+  showPlayerStrip?: boolean;
   children: (ctx: {
     room: RoomView<V> & { state: V };
     you: number;
@@ -493,7 +496,7 @@ export default function RoomGate<V>({
         }
       />
       {/* games for more players list everyone with their names already */}
-      {room.capacity === 2 && (
+      {showPlayerStrip && room.capacity === 2 && (
         <PlayerStrip names={room.names} joined={room.joined} you={you} />
       )}
       {!inlineNotice && notice}

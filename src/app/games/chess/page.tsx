@@ -1,11 +1,15 @@
 'use client';
 
+import { Clock3, Flag } from 'lucide-react';
 import * as React from 'react';
+
+import styles from './chess.module.css';
 
 import useMounted from '@/hooks/useMounted';
 
 import ConfirmDialog from '@/components/ConfirmDialog';
 
+import ChessPiece from '@/features/games/components/chess/ChessPiece';
 import ChessReview, {
   ChessEvalBar,
   useChessAnalysis,
@@ -29,42 +33,15 @@ import {
   Promo,
 } from '@/features/games/logic/chess';
 import RoomChat from '@/features/rooms/components/RoomChat';
-import RoomGate, { Rematch } from '@/features/rooms/components/RoomGate';
+import RoomGate, {
+  Rematch,
+  seatTitle,
+} from '@/features/rooms/components/RoomGate';
 import { useRoom } from '@/features/rooms/useRoom';
 
-// filled glyphs for both sides; the variation selector keeps ♟ from turning into an emoji
-const GLYPH: Record<string, string> = {
-  K: '♚︎',
-  Q: '♛︎',
-  R: '♜︎',
-  B: '♝︎',
-  N: '♞︎',
-  P: '♟︎',
-};
 const NAME = { w: 'putih', b: 'hitam' };
 const PROMOS: Promo[] = ['Q', 'R', 'B', 'N'];
-const BOARD_WIDTH =
-  'mx-auto w-full max-w-[36.5rem] pl-[3.25rem] sm:pr-[3.25rem]';
-
 const same = (a: Point, b: Point) => a[0] === b[0] && a[1] === b[1];
-
-function Glyph({ piece, small }: { piece: Piece; small?: boolean }) {
-  const white = piece[0] === 'w';
-  return (
-    <span
-      aria-hidden
-      className={`leading-none select-none ${small ? 'text-lg' : 'text-[min(8vw,2.6rem)]'}`}
-      style={{
-        color: white ? '#fff' : '#18181b',
-        textShadow: white
-          ? '0 0 2px #000, 0 0 2px #000, 0 1px 3px rgb(0 0 0 / 0.6)'
-          : '0 0 1px rgb(255 255 255 / 0.5), 0 1px 2px rgb(0 0 0 / 0.4)',
-      }}
-    >
-      {GLYPH[piece[1]]}
-    </span>
-  );
-}
 
 const label = (piece: Piece) =>
   `${piece[0] === 'w' ? 'putih' : 'hitam'} ${
@@ -90,8 +67,9 @@ function Clock({
     <span
       role='timer'
       aria-label={`Waktu ${name}`}
-      className={`ml-auto rounded-md border px-2 py-0.5 text-sm font-bold tabular-nums ${deadline === null ? 'border-line text-mute' : 'border-accent text-ink'}`}
+      className={`flex shrink-0 items-center justify-center gap-2 rounded-lg px-3 py-1 font-mono text-lg font-bold tabular-nums sm:text-xl ${deadline === null ? 'bg-card text-mute' : seconds <= 30 ? 'bg-err text-paper' : 'bg-ink text-paper'}`}
     >
+      <Clock3 aria-hidden className='size-4' />
       {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
     </span>
   );
@@ -135,9 +113,11 @@ function Chess() {
     r.room?.practice || r.room?.status === 'over' ? state?.history : undefined;
   const analysis = useChessAnalysis(coaching);
 
-  return (
+  const game = (
     <RoomGate
       r={r}
+      showPlayerStrip={false}
+      inlineNotice={!!state?.clock}
       blurb='# Chess lengkap (rokade, en passant, promosi) untuk dua pemain di device berbeda.'
       createSettings={{
         options: { mode, hostColor },
@@ -176,9 +156,11 @@ function Chess() {
       barRight={
         r.session &&
         state && (
-          <span className='text-mute'>
+          <span className='text-mute max-[29rem]:sr-only'>
             {state.clock && `${CHESS_MODES[state.clock.mode].label} · `}
-            kamu: {NAME[chessColor(state, r.session.you)]}
+            {r.spectating
+              ? 'Penonton'
+              : 'kamu: ' + NAME[chessColor(state, r.session.you)]}
           </span>
         )
       }
@@ -229,7 +211,8 @@ function Chess() {
               setPending(null);
             });
         };
-        const mine = chessColor(s, you);
+        const bottom = r.spectating ? s.starter : you;
+        const mine = chessColor(s, bottom);
         const flip = mine === 'b';
         const claiming = myTurn && claimAt === room.version;
         const legal = claiming ? (s.drawMoves ?? []) : s.legal;
@@ -296,7 +279,16 @@ function Chess() {
           : null;
 
         let status: React.ReactNode;
-        if (s.status === 'checkmate') {
+        if (r.spectating) {
+          status =
+            room.status === 'playing'
+              ? 'Giliran ' +
+                NAME[chessColor(s, s.turn)] +
+                (s.check ? ' (skak)' : '')
+              : s.winner === null
+                ? 'Seri.'
+                : 'Pemenang: ' + NAME[chessColor(s, s.winner)];
+        } else if (s.status === 'checkmate') {
           status =
             s.winner === you ? (
               <span className='text-accent'>Skakmat! Kamu menang!</span>
@@ -336,339 +328,365 @@ function Chess() {
         }
 
         const order = Array.from({ length: 8 }, (_, i) => (flip ? 7 - i : i));
-        const taken = (color: 'w' | 'b') =>
-          display.taken.filter((p) => p[0] === color);
         const advantage = materialAdvantage(display.board, mine);
-        const clock = (seat: number, name: string) => {
-          if (!s.clock) return null;
-          const remaining = s.clock.remaining[seat];
+        const player = (seat: number) => {
+          const color = chessColor(s, seat);
+          const captured = display.taken.filter((p) => p[0] !== color);
+          const lead = seat === bottom ? advantage : -advantage;
+          const title = seatTitle(seat, you, room.names);
+          const active = room.status === 'playing' && s.turn === seat;
           return (
-            <Clock
-              remaining={remaining}
-              name={name}
-              deadline={
-                room.status === 'playing' && s.turn === seat
-                  ? r.receivedAt + remaining
-                  : null
-              }
-            />
-          );
-        };
-
-        return (
-          <div className='mx-auto grid w-full max-w-[70rem] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,21rem)]'>
-            <div className='min-w-0'>
-              {s.winner === you && <Confetti />}
-              <div
-                className={`${BOARD_WIDTH} mb-1 flex min-h-8 flex-wrap items-center gap-0.5 text-xs text-mute`}
+            <div className='flex h-12 min-w-0 items-center gap-2 sm:h-14'>
+              <span
+                aria-hidden
+                className={`grid size-9 shrink-0 place-items-center rounded-lg border border-line-strong text-lg font-bold uppercase ${color === 'w' ? 'bg-[#faf5e8] text-[#292723]' : 'bg-[#292723] text-[#faf5e8]'}`}
               >
-                <span className='mr-1'>lawan memakan</span>
-                {taken(mine).map((p, i) => (
-                  <Glyph key={i} piece={p} small />
-                ))}
-                {advantage < 0 && (
-                  <span
-                    className='ml-1 font-bold text-ink'
-                    title='Keunggulan material'
-                  >
-                    +{-advantage}
-                  </span>
-                )}
-                {clock(1 - you, 'lawan')}
-              </div>
-
-              <div className={`${BOARD_WIDTH} relative`}>
-                <div className='relative mx-auto max-w-[30rem]'>
-                  <ChessEvalBar
-                    evaluation={evaluation}
-                    whiteToMove={
-                      chessColor(reviewed ?? s, (reviewed ?? s).turn) === 'w'
-                    }
-                    whiteBottom={!flip}
-                    material={materialAdvantage(display.board, 'w')}
-                  />
+                {Array.from(title)[0]}
+              </span>
+              <div className='min-w-0 flex-1'>
+                <p
+                  className='truncate text-sm font-bold sm:text-base'
+                  title={title}
+                >
+                  {title}
+                </p>
+                {captured.length > 0 && (
                   <div
-                    role='grid'
-                    aria-label='Papan chess'
-                    aria-busy={moving}
-                    className='relative mx-auto grid w-full max-w-[30rem] grid-cols-8 overflow-hidden rounded-md border-2 border-hash/60 shadow-lg'
-                    onPointerDownCapture={() => {
-                      suppressClick.current = false;
-                    }}
-                    onPointerMove={(event) => {
-                      const active = drag.current;
-                      if (active?.id !== event.pointerId) return;
-                      if (!active.moved) {
-                        if (
-                          Math.hypot(
-                            event.clientX - active.x,
-                            event.clientY - active.y,
-                          ) < 6
-                        )
-                          return;
-                        active.moved = true;
-                        setFrom(active.square);
-                        setGhost(active.piece);
-                      }
-                      const board = event.currentTarget.getBoundingClientRect();
-                      event.currentTarget.style.setProperty(
-                        '--drag-x',
-                        `${event.clientX - board.left}px`,
-                      );
-                      event.currentTarget.style.setProperty(
-                        '--drag-y',
-                        `${event.clientY - board.top}px`,
-                      );
-                    }}
-                    onPointerUp={(event) => {
-                      const active = clearDrag(event.pointerId);
-                      if (!active?.moved) return;
-                      suppressClick.current = true;
-                      const target = document
-                        .elementFromPoint(event.clientX, event.clientY)
-                        ?.closest<HTMLElement>('[data-square]');
-                      if (
-                        target?.dataset.square &&
-                        event.currentTarget.contains(target)
-                      ) {
-                        const [row, col] = target.dataset.square
-                          .split(',')
-                          .map(Number);
-                        if (moveTo(active.square, row, col)) return;
-                      }
-                      setFrom(null);
-                    }}
-                    onPointerCancel={(event) => {
-                      if (clearDrag(event.pointerId)?.moved) setFrom(null);
-                    }}
-                    onLostPointerCapture={(event) => {
-                      if (clearDrag(event.pointerId)?.moved) setFrom(null);
-                    }}
-                    onClickCapture={(event) => {
-                      if (suppressClick.current && event.detail > 0)
-                        event.stopPropagation();
-                    }}
+                    className='flex items-center'
+                    role='img'
+                    aria-label={`Bidak yang dimakan ${title}: ${captured.map(label).join(', ')}`}
                   >
-                    {order.flatMap((row) =>
-                      order.map((col) => {
-                        const piece = display.board[row][col];
-                        const light = (row + col) % 2 === 0;
-                        const target = targets.find(
-                          (m) => m.to[0] === row && m.to[1] === col,
-                        );
-                        const isFrom =
-                          from && from[0] === row && from[1] === col;
-                        const draggable =
-                          myTurn &&
-                          !r.busy &&
-                          !promotion &&
-                          !!piece &&
-                          fromsWithMoves.has(`${row},${col}`);
-                        const wasLast =
-                          display.last &&
-                          (same(display.last.from, [row, col]) ||
-                            same(display.last.to, [row, col]));
-                        const checked = kingInCheck === `${row},${col}`;
-                        return (
-                          <button
-                            key={`${row}-${col}`}
-                            type='button'
-                            role='gridcell'
-                            data-piece={piece ?? ''}
-                            data-square={`${row},${col}`}
-                            aria-label={`${String.fromCharCode(97 + col)}${8 - row}${piece ? ` ${label(piece)}` : ''}`}
-                            onClick={() => click(row, col)}
-                            onPointerDown={(event) => {
-                              if (
-                                !draggable ||
-                                !event.isPrimary ||
-                                event.button !== 0
-                              )
-                                return;
-                              event.currentTarget.setPointerCapture(
-                                event.pointerId,
-                              );
-                              drag.current = {
-                                square: [row, col],
-                                piece,
-                                id: event.pointerId,
-                                x: event.clientX,
-                                y: event.clientY,
-                                moved: false,
-                              };
-                            }}
-                            className={`relative flex aspect-square items-center justify-center ${
-                              light ? 'bg-[#F8E9C8]' : 'bg-[#8CBF5A]'
-                            } ${wasLast ? 'brightness-110 saturate-150' : ''} ${
-                              isFrom ? 'ring-4 ring-accent ring-inset' : ''
-                            } ${draggable ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
-                          >
-                            {checked && (
-                              <span className='a-glow absolute inset-0 bg-err/50' />
-                            )}
-                            {target && (
-                              <span
-                                className={`absolute z-10 rounded-full ${
-                                  piece
-                                    ? 'size-[88%] border-4 border-accent/70'
-                                    : 'a-glow size-1/3 bg-accent/70'
-                                }`}
-                              />
-                            )}
-                            {piece && (
-                              <span
-                                key={`${piece}-${row}-${col}`}
-                                className={`relative motion-safe:animate-[g-pop_120ms_ease-out_both] ${isFrom && ghost ? 'invisible' : ''}`}
-                              >
-                                <Glyph piece={piece} />
-                              </span>
-                            )}
-                          </button>
-                        );
-                      }),
-                    )}
-
-                    {ghost && (
+                    {captured.map((p, i) => (
+                      <ChessPiece
+                        key={i}
+                        piece={p}
+                        className='-mr-1.5 size-4 min-w-0 drop-shadow-[0_0_1px_#fff] sm:size-5'
+                      />
+                    ))}
+                    {lead > 0 && (
                       <span
-                        aria-hidden='true'
-                        className='pointer-events-none absolute top-0 left-0 z-20 grid place-items-center'
-                        style={{
-                          transform:
-                            'translate3d(var(--drag-x),var(--drag-y),0) translate(-50%,-50%)',
-                        }}
+                        className='ml-2 text-xs font-bold'
+                        title='Keunggulan material'
                       >
-                        <Glyph piece={ghost} />
+                        +{lead}
                       </span>
                     )}
-
-                    {promotion && (
-                      <div className='a-fade absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-paper/85 backdrop-blur-sm'>
-                        <p className='text-sm'>Promosikan pion menjadi:</p>
-                        <div className='flex gap-2'>
-                          {PROMOS.map((p) => (
-                            <button
-                              key={p}
-                              type='button'
-                              aria-label={`Promosi ${p}`}
-                              onClick={() => {
-                                sendMove({
-                                  from: promotion.from,
-                                  to: promotion.to,
-                                  promo: p,
-                                });
-                                setPromoting(null);
-                                setFrom(null);
-                              }}
-                              className='rounded-lg border-2 border-ink bg-[#8CBF5A] p-2 shadow-[0_2px_0_#62472F] transition-transform hover:scale-110'
-                            >
-                              <Glyph piece={`${mine}${p}`} />
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
                   </div>
+                )}
+              </div>
+              {s.clock && (
+                <Clock
+                  remaining={s.clock.remaining[seat]}
+                  name={r.spectating ? title : seat === you ? 'kamu' : 'lawan'}
+                  deadline={
+                    active ? r.receivedAt + s.clock.remaining[seat] : null
+                  }
+                />
+              )}
+            </div>
+          );
+        };
+        return (
+          <div className={styles.match}>
+            <section className={styles.table} aria-label='Partai catur'>
+              {s.winner === you && <Confetti />}
+              {player(1 - bottom)}
+              <div className={styles.boardRow}>
+                <ChessEvalBar
+                  evaluation={evaluation}
+                  whiteToMove={
+                    chessColor(reviewed ?? s, (reviewed ?? s).turn) === 'w'
+                  }
+                  whiteBottom={!flip}
+                  material={materialAdvantage(display.board, 'w')}
+                />
+                <div
+                  role='grid'
+                  aria-label='Papan chess'
+                  aria-busy={moving}
+                  className={styles.board}
+                  onPointerDownCapture={() => {
+                    suppressClick.current = false;
+                  }}
+                  onPointerMove={(event) => {
+                    const active = drag.current;
+                    if (active?.id !== event.pointerId) return;
+                    if (!active.moved) {
+                      if (
+                        Math.hypot(
+                          event.clientX - active.x,
+                          event.clientY - active.y,
+                        ) < 6
+                      )
+                        return;
+                      active.moved = true;
+                      setFrom(active.square);
+                      setGhost(active.piece);
+                    }
+                    const board = event.currentTarget.getBoundingClientRect();
+                    event.currentTarget.style.setProperty(
+                      '--drag-x',
+                      `${event.clientX - board.left}px`,
+                    );
+                    event.currentTarget.style.setProperty(
+                      '--drag-y',
+                      `${event.clientY - board.top}px`,
+                    );
+                  }}
+                  onPointerUp={(event) => {
+                    const active = clearDrag(event.pointerId);
+                    if (!active?.moved) return;
+                    suppressClick.current = true;
+                    const target = document
+                      .elementFromPoint(event.clientX, event.clientY)
+                      ?.closest<HTMLElement>('[data-square]');
+                    if (
+                      target?.dataset.square &&
+                      event.currentTarget.contains(target)
+                    ) {
+                      const [row, col] = target.dataset.square
+                        .split(',')
+                        .map(Number);
+                      if (moveTo(active.square, row, col)) return;
+                    }
+                    setFrom(null);
+                  }}
+                  onPointerCancel={(event) => {
+                    if (clearDrag(event.pointerId)?.moved) setFrom(null);
+                  }}
+                  onLostPointerCapture={(event) => {
+                    if (clearDrag(event.pointerId)?.moved) setFrom(null);
+                  }}
+                  onClickCapture={(event) => {
+                    if (suppressClick.current && event.detail > 0)
+                      event.stopPropagation();
+                  }}
+                >
+                  {order.flatMap((row) =>
+                    order.map((col) => {
+                      const piece = display.board[row][col];
+                      const light = (row + col) % 2 === 0;
+                      const target = targets.find(
+                        (m) => m.to[0] === row && m.to[1] === col,
+                      );
+                      const isFrom = from && from[0] === row && from[1] === col;
+                      const draggable =
+                        myTurn &&
+                        !r.busy &&
+                        !promotion &&
+                        !!piece &&
+                        fromsWithMoves.has(`${row},${col}`);
+                      const wasLast =
+                        display.last &&
+                        (same(display.last.from, [row, col]) ||
+                          same(display.last.to, [row, col]));
+                      const checked = kingInCheck === `${row},${col}`;
+                      return (
+                        <button
+                          key={`${row}-${col}`}
+                          type='button'
+                          role='gridcell'
+                          data-piece={piece ?? ''}
+                          data-square={`${row},${col}`}
+                          aria-label={`${String.fromCharCode(97 + col)}${8 - row}${piece ? ` ${label(piece)}` : ''}`}
+                          onClick={() => click(row, col)}
+                          onPointerDown={(event) => {
+                            if (
+                              !draggable ||
+                              !event.isPrimary ||
+                              event.button !== 0
+                            )
+                              return;
+                            event.currentTarget.setPointerCapture(
+                              event.pointerId,
+                            );
+                            drag.current = {
+                              square: [row, col],
+                              piece,
+                              id: event.pointerId,
+                              x: event.clientX,
+                              y: event.clientY,
+                              moved: false,
+                            };
+                          }}
+                          className={`${styles.square} ${light ? styles.light : styles.dark} ${wasLast ? styles.last : ''} ${isFrom ? styles.selected : ''} ${draggable ? styles.draggable : ''}`}
+                        >
+                          {col === order[0] && (
+                            <span
+                              aria-hidden
+                              className='absolute top-[3%] left-[4%]'
+                            >
+                              {8 - row}
+                            </span>
+                          )}
+                          {row === order[7] && (
+                            <span
+                              aria-hidden
+                              className='absolute right-[5%] bottom-[2%]'
+                            >
+                              {String.fromCharCode(97 + col)}
+                            </span>
+                          )}
+                          {checked && (
+                            <span className='a-glow absolute inset-0 bg-err/50' />
+                          )}
+                          {target && (
+                            <span
+                              className={`absolute inset-0 z-10 m-auto rounded-full ${
+                                piece
+                                  ? 'border-[0.9cqw] border-[#243923]/40'
+                                  : 'size-[31%] bg-[#243923]/34'
+                              }`}
+                            />
+                          )}
+                          {piece && (
+                            <ChessPiece
+                              key={`${piece}-${row}-${col}`}
+                              piece={piece}
+                              className={`${styles.piece} motion-safe:animate-[g-pop_120ms_ease-out_both] ${isFrom && ghost ? 'invisible' : ''}`}
+                            />
+                          )}
+                        </button>
+                      );
+                    }),
+                  )}
+
+                  {ghost && (
+                    <span
+                      aria-hidden='true'
+                      className='pointer-events-none absolute top-0 left-0 z-20 size-[12.5%]'
+                      style={{
+                        transform:
+                          'translate3d(var(--drag-x),var(--drag-y),0) translate(-50%,-50%)',
+                      }}
+                    >
+                      <ChessPiece piece={ghost} className={styles.piece} />
+                    </span>
+                  )}
+
+                  {promotion && (
+                    <div className='a-fade absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-paper/85 backdrop-blur-sm'>
+                      <p className='text-sm'>Promosikan pion menjadi:</p>
+                      <div className='flex gap-2'>
+                        {PROMOS.map((p) => (
+                          <button
+                            key={p}
+                            type='button'
+                            aria-label={`Promosi ${p}`}
+                            onClick={() => {
+                              sendMove({
+                                from: promotion.from,
+                                to: promotion.to,
+                                promo: p,
+                              });
+                              setPromoting(null);
+                              setFrom(null);
+                            }}
+                            className='size-[18cqw] rounded-lg bg-[#8aa36c] transition-transform hover:scale-105'
+                          >
+                            <ChessPiece
+                              piece={`${mine}${p}`}
+                              className='size-full'
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
-                {room.status === 'playing' && !promotion && (
-                  <DrawMenu
-                    key={`${room.code}:${s.drawOffer ?? 'none'}`}
-                    state={s}
-                    you={you}
-                    busy={r.busy || moving}
-                    claiming={claiming}
-                    onAction={(type) => r.move({ type })}
-                    onClaimMove={() => {
-                      setFrom(null);
-                      setPromoting(null);
-                      setClaimAt(claiming ? null : room.version);
-                    }}
-                  />
-                )}
               </div>
+              {player(bottom)}
+            </section>
 
-              <div
-                className={`${BOARD_WIDTH} mt-1 flex min-h-8 flex-wrap items-center gap-0.5 text-xs text-mute`}
-              >
-                <span className='mr-1'>kamu memakan</span>
-                {taken(mine === 'w' ? 'b' : 'w').map((p, i) => (
-                  <Glyph key={i} piece={p} small />
-                ))}
-                {advantage > 0 && (
-                  <span
-                    className='ml-1 font-bold text-ink'
-                    title='Keunggulan material'
-                  >
-                    +{advantage}
-                  </span>
+            <div className={styles.sidebar}>
+              <div className='flex min-h-12 flex-wrap items-center justify-between gap-2 text-sm'>
+                <p
+                  key={`${s.turn}-${s.status}-${s.check}`}
+                  className='min-w-20 flex-1 font-bold'
+                  aria-live='polite'
+                >
+                  {claiming
+                    ? 'Pilih langkah yang mengulang posisi.'
+                    : moving
+                      ? 'Mengonfirmasi langkah…'
+                      : status}
+                </p>
+                {room.status === 'playing' && !r.spectating && (
+                  <>
+                    {!promotion && (
+                      <DrawMenu
+                        key={`${room.code}:${s.drawOffer ?? 'none'}`}
+                        state={s}
+                        you={you}
+                        busy={r.busy || moving}
+                        claiming={claiming}
+                        onAction={(type) => r.move({ type })}
+                        onClaimMove={() => {
+                          setFrom(null);
+                          setPromoting(null);
+                          setClaimAt(claiming ? null : room.version);
+                        }}
+                      />
+                    )}
+                    <button
+                      type='button'
+                      className='flex min-h-11 items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 text-sm font-semibold text-err transition-colors hover:border-err disabled:opacity-50'
+                      disabled={r.busy || moving}
+                      onClick={() => setConfirmResign(roomVersion)}
+                    >
+                      <Flag className='size-4' aria-hidden />
+                      Menyerah
+                    </button>
+                    {confirmResign === roomVersion && (
+                      <ConfirmDialog
+                        title='Menyerah?'
+                        message='Pertandingan berakhir dengan kemenangan lawan.'
+                        confirmLabel='Menyerah'
+                        cancelLabel='Batal'
+                        danger
+                        onCancel={() => setConfirmResign(null)}
+                        onConfirm={() => {
+                          setConfirmResign(null);
+                          r.move({ type: 'resign' });
+                        }}
+                      />
+                    )}
+                  </>
                 )}
-                {clock(you, 'kamu')}
+                {room.status === 'over' && !r.spectating && <Rematch r={r} />}
               </div>
-
-              <p
-                key={`${s.turn}-${s.status}-${s.check}`}
-                className='a-slide-up mt-3 text-center text-sm'
-                aria-live='polite'
-              >
-                {claiming
-                  ? 'Pilih langkah yang mengulang posisi.'
-                  : moving
-                    ? 'Mengonfirmasi langkah…'
-                    : status}
-              </p>
               {rejection?.code === room.code && (
-                <p role='alert' className='mt-2 text-center text-sm text-err'>
+                <p role='alert' className='text-sm text-err'>
                   {rejection.message}
                 </p>
               )}
-
-              {room.status === 'playing' && (
-                <div className='mt-3 flex flex-wrap items-center justify-center gap-2 text-sm'>
-                  <button
-                    type='button'
-                    className='text-err'
-                    disabled={r.busy || moving}
-                    onClick={() => setConfirmResign(roomVersion)}
-                  >
-                    Menyerah
-                  </button>
-                  {confirmResign === roomVersion && (
-                    <ConfirmDialog
-                      title='Menyerah?'
-                      message='Pertandingan berakhir dengan kemenangan lawan.'
-                      confirmLabel='Menyerah'
-                      cancelLabel='Batal'
-                      danger
-                      onCancel={() => setConfirmResign(null)}
-                      onConfirm={() => {
-                        setConfirmResign(null);
-                        r.move({ type: 'resign' });
-                      }}
-                    />
-                  )}
-                </div>
-              )}
-
-              {room.status === 'over' && <Rematch r={r} />}
-              <p className='mt-auto pt-4 text-center text-xs text-mute'>
-                Geser bidak atau klik bidak lalu petak tujuan. Titik hijau
-                menandai langkah yang sah. Room hilang sendiri setelah 2 jam.
-              </p>
+              <ChessReview
+                analysis={analysis}
+                enabled={coaching !== undefined}
+                moveCount={coaching?.length ?? 0}
+                ply={ply}
+                onSelect={
+                  room.status === 'over'
+                    ? (next) => setReplay({ match, ply: next })
+                    : undefined
+                }
+              />
+              <div className={styles.chat}>
+                <RoomChat game='chess' names={room.names} inline />
+              </div>
             </div>
-            <ChessReview
-              analysis={analysis}
-              enabled={coaching !== undefined}
-              moveCount={coaching?.length ?? 0}
-              ply={ply}
-              onSelect={
-                room.status === 'over'
-                  ? (next) => setReplay({ match, ply: next })
-                  : undefined
-              }
-            />
           </div>
         );
       }}
     </RoomGate>
+  );
+  return (
+    <>
+      {game}
+      {(!state || r.room?.seat === null) && (
+        <RoomChat game='chess' corner='top' />
+      )}
+    </>
   );
 }
 
@@ -676,13 +694,8 @@ export default function ChessPage() {
   const mounted = useMounted();
 
   return (
-    <GameShell name='chess' wide>
-      {mounted ? (
-        <>
-          <Chess />
-          <RoomChat game='chess' />
-        </>
-      ) : null}
+    <GameShell name='chess' fit fluid bugReportFooter className={styles.shell}>
+      {mounted && <Chess />}
     </GameShell>
   );
 }

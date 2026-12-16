@@ -57,10 +57,7 @@ export default function DrawMenu({
   const canOffer = state.drawOffer == null && !state.drawOfferUsed?.[you];
 
   return (
-    <div
-      ref={container}
-      className='absolute top-1/2 left-0 z-30 -translate-y-1/2'
-    >
+    <div ref={container} className='relative'>
       <button
         ref={trigger}
         type='button'
@@ -68,16 +65,17 @@ export default function DrawMenu({
         aria-label={incoming ? 'Remis, tawaran masuk' : 'Remis'}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        className={`grid size-11 cursor-pointer place-items-center rounded-lg border bg-card shadow-sm ${incoming || claiming ? 'border-accent text-accent' : 'border-line-strong text-ink hover:border-accent'}`}
+        className={`flex min-h-11 items-center gap-1.5 rounded-lg border bg-card px-2.5 text-sm font-semibold transition-colors hover:bg-surface ${incoming || claiming ? 'border-accent text-accent' : 'border-line-strong text-ink hover:border-accent'}`}
         onClick={() => setOpen((value) => !value)}
       >
-        <Handshake aria-hidden className='size-5' />
+        <Handshake aria-hidden className='size-4' />
+        Remis
       </button>
       {open && (
         <section
           id={id}
           aria-label='Opsi remis'
-          className='absolute top-1/2 left-full ml-2 w-44 -translate-y-1/2 space-y-1.5 rounded-lg border border-line-strong bg-card p-2 shadow-lg lg:right-full lg:left-auto lg:mr-2 lg:ml-0'
+          className='absolute top-full right-0 z-30 mt-1 w-44 space-y-1.5 rounded-lg border border-line-strong bg-card p-2 shadow-lg [@media(max-width:55.99rem)_and_(max-height:42rem)]:top-auto [@media(max-width:55.99rem)_and_(max-height:42rem)]:bottom-full'
         >
           {incoming ? (
             <>
