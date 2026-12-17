@@ -107,17 +107,12 @@ function Game2048() {
   const ladder = [2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048];
 
   return (
-    <div className='mx-auto my-auto grid w-full max-w-6xl items-start gap-6 lg:grid-cols-[260px_minmax(0,500px)_260px] lg:justify-center'>
+    <div className='mx-auto my-auto grid w-full max-w-6xl items-start gap-3 sm:gap-6 lg:grid-cols-[260px_minmax(0,500px)_260px] lg:justify-center'>
       {/* Left craft panel: score, actions, status */}
-      <aside className='paper-panel order-1 flex flex-col gap-4 p-4'>
-        <div>
-          <CraftTape tone='yellow' className='text-xs'>
-            Papan Angka
-          </CraftTape>
-          <h1 className='mt-2 text-3xl font-black tracking-tight text-ink'>
-            2048
-          </h1>
-        </div>
+      <aside className='paper-panel order-1 flex flex-col gap-2.5 p-3 sm:gap-4 sm:p-4'>
+        <h1 className='text-2xl font-black tracking-tight text-ink sm:text-3xl'>
+          2048
+        </h1>
 
         <div className='grid grid-cols-2 gap-2.5'>
           <div className='rounded-xl border-2 border-line-strong bg-paper px-3 py-2'>
@@ -143,11 +138,15 @@ function Game2048() {
             type='button'
             disabled={!previous}
             onClick={() => play('undo')}
-            className='text-mute'
+            className='paper-btn paper-btn-cream'
           >
             Undo
           </button>
-          <button type='button' onClick={restart} className='text-info'>
+          <button
+            type='button'
+            onClick={restart}
+            className='paper-btn paper-btn-yellow'
+          >
             game baru
           </button>
         </div>
@@ -268,7 +267,7 @@ export default function Page2048() {
   const mounted = useMounted();
 
   return (
-    <GameShell name='2048' xwide fit>
+    <GameShell name='2048' xwide fit fitSceneryWidth='6xl' bugReportFooter>
       {mounted ? <Game2048 /> : null}
     </GameShell>
   );

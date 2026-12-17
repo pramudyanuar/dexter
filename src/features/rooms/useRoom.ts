@@ -3,7 +3,7 @@ import * as React from 'react';
 import useStoredState from '@/hooks/useStoredState';
 
 import usePlayerName from '@/features/games/hooks/usePlayerName';
-import { normalizeCode } from '@/features/rooms/code-format';
+import { CODE_PATTERN, normalizeCode } from '@/features/rooms/code-format';
 import { callRoom } from '@/features/rooms/room-request';
 import {
   forgetSeat,
@@ -20,6 +20,20 @@ export interface RoomSession {
 }
 
 const POLL_MS = 1000;
+
+function announceLeave(session: RoomSession) {
+  void callRoom(`/api/rooms/${session.code}`, {
+    body: { action: 'leave', token: session.token },
+    token: session.token,
+  }).catch(() => {});
+}
+
+function clearInviteFromUrl() {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has('room')) return;
+  url.searchParams.delete('room');
+  window.history.replaceState(window.history.state, '', url);
+}
 
 /**
  * Everything a room page needs: creating and joining, keeping the view fresh by
@@ -43,6 +57,7 @@ export function useRoom<V>(game: GameId) {
   const [spectateCode, setSpectateCode] = React.useState('');
   const version = React.useRef(0);
   const backgroundPoll = React.useRef(false);
+  const joiningRoom = React.useRef(false);
   const roomEpoch = React.useRef(0);
 
   React.useEffect(() => {
@@ -98,6 +113,7 @@ export function useRoom<V>(game: GameId) {
     const poll = async () => {
       if (
         polling ||
+        joiningRoom.current ||
         !active() ||
         (!backgroundPoll.current && document.visibilityState !== 'visible')
       )
@@ -111,7 +127,12 @@ export function useRoom<V>(game: GameId) {
           token,
           signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(8000)]),
         });
-        if (!active() || !data.changed || data.room.version < version.current)
+        if (
+          !active() ||
+          joiningRoom.current ||
+          !data.changed ||
+          data.room.version < version.current
+        )
           return;
         if (!spectating && data.room.seat === null) {
           leave('Kursimu sudah tidak tersedia di room ini.');
@@ -119,7 +140,7 @@ export function useRoom<V>(game: GameId) {
         }
         adopt(data.room);
       } catch (err) {
-        if (!active()) return;
+        if (!active() || joiningRoom.current) return;
         if ((err as { status?: number }).status === 404) {
           if (code) forgetSeat(game, code);
           leave('Room sudah kedaluwarsa atau tidak ada lagi.');
@@ -175,14 +196,14 @@ export function useRoom<V>(game: GameId) {
     }
   }, [seatNow, session, setSession, game]);
 
-  const run = async (fn: () => Promise<void>) => {
+  const run = async (fn: () => Promise<void>, signal?: AbortSignal) => {
     const epoch = roomEpoch.current;
     setBusy(true);
     setError('');
     try {
       await fn();
     } catch (err) {
-      if (epoch === roomEpoch.current)
+      if (!signal?.aborted && epoch === roomEpoch.current)
         setError(err instanceof Error ? err.message : 'Terjadi kesalahan');
     } finally {
       setBusy(false);
@@ -201,29 +222,58 @@ export function useRoom<V>(game: GameId) {
       version.current = 0;
       setSession({ code: data.code, token: data.token, you: data.you });
       adopt(data.room);
+      clearInviteFromUrl();
     });
 
-  const join = (input: string) =>
-    run(async () => {
-      const epoch = roomEpoch.current;
-      const target = normalizeCode(input);
-      // coming back to a room you were already in gives you the same seat
-      const before = await recallSeat(game, target);
-      if (epoch !== roomEpoch.current) return;
-      const data = await callRoom(`/api/rooms/${target}`, {
-        body: { action: 'join', game, name, token: before?.token },
-      });
-      if (epoch !== roomEpoch.current) return;
-      if (data.room.game !== game) throw new Error('Kode ini untuk game lain');
-      if (session?.code !== target || session.token !== data.token) {
-        roomEpoch.current++;
-        version.current = 0;
-      }
-      rememberSeat(game, target, data);
-      setSession({ code: target, token: data.token, you: data.you });
-      adopt(data.room);
-      window.history.replaceState(null, '', window.location.pathname);
-    });
+  const join = async (input: string, signal?: AbortSignal) => {
+    if (joiningRoom.current || signal?.aborted) return;
+    joiningRoom.current = true;
+    try {
+      await run(async () => {
+        const epoch = roomEpoch.current;
+        const target = normalizeCode(input);
+        // coming back to a room you were already in gives you the same seat
+        const before =
+          session?.code === target ? session : await recallSeat(game, target);
+        if (signal?.aborted || epoch !== roomEpoch.current) return;
+        const data = await callRoom(`/api/rooms/${target}`, {
+          body: { action: 'join', game, name, token: before?.token },
+          signal,
+        });
+        if (signal?.aborted || epoch !== roomEpoch.current) return;
+        if (data.room.game !== game)
+          throw new Error('Kode ini untuk game lain');
+        if (session && session.code !== target) announceLeave(session);
+        if (session?.code !== target || session.token !== data.token) {
+          roomEpoch.current++;
+          version.current = 0;
+        }
+        rememberSeat(game, target, data);
+        setSession({ code: target, token: data.token, you: data.you });
+        adopt(data.room);
+        clearInviteFromUrl();
+      }, signal);
+    } finally {
+      joiningRoom.current = false;
+    }
+  };
+
+  const followInvite = React.useEffectEvent(
+    (code: string, signal: AbortSignal) => join(code, signal),
+  );
+  React.useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = normalizeCode(params.get('room') ?? '');
+    if (!CODE_PATTERN.test(code) || params.has('spectate')) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void followInvite(code, controller.signal);
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [game]);
 
   const commit = async (
     action: string,
@@ -264,12 +314,7 @@ export function useRoom<V>(game: GameId) {
     leave: () => {
       // tell the server now, so the others are not left waiting for a sign
       // that never comes; coming back soon cancels it
-      if (session) {
-        void callRoom(`/api/rooms/${session.code}`, {
-          body: { action: 'leave', token: session.token },
-          token: session.token,
-        }).catch(() => {});
-      }
+      if (session) announceLeave(session);
       leave();
     },
     create,

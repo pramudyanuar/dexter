@@ -58,6 +58,59 @@ beforeEach(() => {
   fakeLocks();
 });
 
+afterEach(() => window.history.replaceState(null, '', '/'));
+
+describe('room invitations', () => {
+  it('joins once from a valid link and preserves unrelated URL state', async () => {
+    const { joins } = mockApi();
+    window.history.replaceState(
+      null,
+      '',
+      '/games/chess?room=abcde&from=qr#board',
+    );
+    const { result } = renderHook(() => useRoom('chess'), {
+      reactStrictMode: true,
+    });
+
+    await waitFor(() => expect(result.current.session?.code).toBe('ABCDE'));
+    expect(joins).toHaveLength(1);
+    expect(window.location.search).toBe('?from=qr');
+    expect(window.location.hash).toBe('#board');
+  });
+
+  it('keeps an expired link available for manual retry without looping', async () => {
+    const requests = jest.fn(async () => ({
+      ok: false,
+      status: 404,
+      json: async () => ({ error: 'Room tidak ditemukan' }),
+    }));
+    global.fetch = requests as unknown as typeof fetch;
+    window.history.replaceState(null, '', '/games/chess?room=ABCDE');
+    const { result } = renderHook(() => useRoom('chess'));
+
+    await waitFor(() =>
+      expect(result.current.error).toBe('Room tidak ditemukan'),
+    );
+    expect(result.current.session).toBeNull();
+    expect(result.current.busy).toBe(false);
+    expect(window.location.search).toBe('?room=ABCDE');
+    expect(requests).toHaveBeenCalledTimes(1);
+  });
+
+  it('reuses a seat already open in this tab', async () => {
+    const { joins } = mockApi();
+    sessionStorage.setItem(
+      'room-session-chess',
+      JSON.stringify({ code: 'ABCDE', token: 'same-seat', you: 1 }),
+    );
+    window.history.replaceState(null, '', '/games/chess?room=ABCDE');
+    renderHook(() => useRoom('chess'));
+
+    await waitFor(() => expect(window.location.search).toBe(''));
+    expect(joins).toEqual([{ token: 'same-seat' }]);
+  });
+});
+
 describe('useRoom: coming back to a room', () => {
   it('rejoins with the same seat after leaving by accident', async () => {
     const { joins } = mockApi();

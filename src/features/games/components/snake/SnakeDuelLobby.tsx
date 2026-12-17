@@ -5,6 +5,7 @@ import * as React from 'react';
 import useStoredState from '@/hooks/useStoredState';
 
 import usePlayerName from '@/features/games/hooks/usePlayerName';
+import { CODE_PATTERN } from '@/features/rooms/code-format';
 import { newToken } from '@/features/rooms/codes';
 import RoomLobby from '@/features/rooms/components/RoomLobby';
 import { cleanName } from '@/features/rooms/player-name';
@@ -58,6 +59,7 @@ export default function SnakeDuelLobby({
   const ticket = search ?? savedTicket;
   const admission = React.useRef<{ key: string; token: string } | null>(null);
   const searchToken = React.useRef<string | null>(null);
+  const attemptedInvite = React.useRef('');
   const displayName = cleanName(name);
 
   function handleTicket(data: TicketResponse, id: string) {
@@ -125,7 +127,9 @@ export default function SnakeDuelLobby({
 
   function enter(action: 'create' | 'join', isPublic: boolean, code?: string) {
     return run(async () => {
-      const key = JSON.stringify([action, code, isPublic, displayName]);
+      const roomName =
+        displayName ?? (action === 'join' && code === invite ? 'Tamu' : null);
+      const key = JSON.stringify([action, code, isPublic, roomName]);
       if (admission.current?.key !== key)
         admission.current = { key, token: newToken() };
       const { session }: { session: DuelSession } = await callRoom(
@@ -133,7 +137,7 @@ export default function SnakeDuelLobby({
         {
           body: {
             action,
-            name: displayName,
+            name: roomName,
             token: admission.current.token,
             public: isPublic,
             code,
@@ -143,6 +147,17 @@ export default function SnakeDuelLobby({
       onEnter(session);
     });
   }
+
+  const followInvite = React.useEffectEvent(() => {
+    if (busy || attemptedInvite.current === invite) return;
+    attemptedInvite.current = invite;
+    void enter('join', false, invite);
+  });
+  React.useEffect(() => {
+    if (!CODE_PATTERN.test(invite) || ticket) return;
+    const timer = setTimeout(() => followInvite(), 0);
+    return () => clearTimeout(timer);
+  }, [invite, ticket]);
 
   function find() {
     return run(async () => {

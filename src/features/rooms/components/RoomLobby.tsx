@@ -211,6 +211,11 @@ export default function RoomLobby({
       </div>
 
       {actions?.(disabled)}
+      {busy && invited && !error && (
+        <p role='status' className='mt-3 text-center text-sm text-mute'>
+          Menghubungkan ke room…
+        </p>
+      )}
       {error && (
         <p
           role='alert'

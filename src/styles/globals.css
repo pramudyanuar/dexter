@@ -333,22 +333,39 @@ html[data-craft-theme='dark'] .games-ui {
 }
 
 .craft-desk-scenery {
-  --craft-scenery-width: min(12vw, 29vh, 14rem);
+  --craft-scenery-inset: clamp(0.75rem, 1.5vw, 1.75rem);
+  --craft-scenery-width: min(
+    13.5rem,
+    24svh,
+    max(
+      0px,
+      (100% - var(--craft-scenery-content-width)) / 2 - 2 *
+        var(--craft-scenery-inset)
+    )
+  );
 
   background-image:
     url('/games/arcade/desk-woodland.webp'),
     url('/games/arcade/desk-windmill.webp');
   background-position:
-    left 1.5vw bottom 1.5rem,
-    right 1.5vw bottom 1.5rem;
+    left var(--craft-scenery-inset) bottom var(--craft-scenery-inset),
+    right var(--craft-scenery-inset) bottom var(--craft-scenery-inset);
   background-size: var(--craft-scenery-width) auto;
   background-repeat: no-repeat;
   opacity: 0.8;
 }
 
 html[data-craft-theme='dark'] .games-ui .craft-desk-scenery {
-  filter: brightness(0.82) saturate(0.8);
-  opacity: 0.55;
+  background-image:
+    url('/games/arcade/desk-woodland-night.webp'),
+    url('/games/arcade/desk-windmill-night.webp');
+  opacity: 0.88;
+}
+
+@media (height < 36rem), (forced-colors: active) {
+  .craft-desk-scenery {
+    display: none;
+  }
 }
 
 html[data-craft-theme='dark'] .games-ui .paper-kraft {

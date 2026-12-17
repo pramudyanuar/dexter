@@ -608,7 +608,7 @@ function Minesweeper() {
 
 export default function MinesweeperPage() {
   return (
-    <GameShell name='minesweeper' fit>
+    <GameShell name='minesweeper' fit fitSceneryWidth='4xl'>
       <Minesweeper />
     </GameShell>
   );
